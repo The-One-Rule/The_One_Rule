@@ -121,7 +121,7 @@ jobs:
             echo "deployer=oui" >> "$GITHUB_OUTPUT"
           fi
 
-      - uses: actions/setup-node@v6
+      - uses: actions/setup-node@v7
         if: steps.change.outputs.deployer == 'oui'
         with:
           node-version: 22
