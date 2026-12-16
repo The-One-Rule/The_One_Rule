@@ -1,0 +1,87 @@
+# LA MESURE QUOTIDIENNE — la chaîne de mesure marche-t-elle, et l'archive.
+#
+# Audit Data Engineer du 16/12/2026, point 1. Le même jour, on a mesuré :
+#
+#   · aucune donnée du 25/11 au 14/12 — trois semaines perdues, que personne
+#     n'avait vues : `VITE_COLLECT_URL` manquait au build de production, et
+#     `/api/collect` répond 204 dans TOUS les cas ;
+#   · des listes Redis qui EXPIRENT au bout de 40 jours : même vue à temps,
+#     une panne effaçait l'historique de sa période.
+#
+# Trois étapes, dans l'ordre où la chaîne se casse :
+#
+#   1. LE SITE EST BRANCHÉ — `check-deploy.mjs` : le paquet servi contient
+#      l'adresse de la collecte (la panne du 25/11) ;
+#   2. LA COLLECTE ENREGISTRE — `sonde-mesure.mjs` envoie un événement témoin
+#      à la vraie collecte et le retrouve dans Redis. C'est la CHAÎNE qui est
+#      testée, pas l'audience : « zéro événement hier » sonnerait faux un jour
+#      sur deux (17 jours actifs sur 41 au relevé du 16/12) ;
+#   3. L'HISTOIRE EST GARDÉE — `archive-evenements.mjs` recopie dans la table
+#      `evenement` (migration 5) les 39 derniers jours écoulés. Rejouable :
+#      un jour sauté se rattrape seul au passage suivant.
+#
+# Un échec rend le flux ROUGE, et GitHub prévient par courriel la personne
+# qui a modifié le `schedule` en dernier (réglages de notification du compte).
+#
+# Prérequis, dans l'environnement « mesure » du dépôt (Settings →
+# Environments) — SANS « Required reviewers », sinon le passage planifié
+# attend une approbation que personne ne donne :
+#   · KV_REST_API_URL + KV_REST_API_TOKEN : la base Upstash de la production
+#     (Vercel → Storage). Le jeton en LECTURE SEULE suffit, et vaut mieux ;
+#   · MESURE_DIRECT_URL : PostgreSQL de production, pooler en mode SESSION.
+#     Absent, l'archivage est sauté et le dit — les deux premières étapes
+#     tournent quand même.
+name: Mesure quotidienne
+
+on:
+  schedule:
+    # 05:17 UTC (06:17 à Paris l'hiver) : la journée UTC de la veille est
+    # close, sa liste Redis ne bougera plus. Pas à l'heure pile, où GitHub
+    # retarde les flux planifiés.
+    - cron: "17 5 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: mesure-quotidienne
+  cancel-in-progress: false
+
+jobs:
+  mesure:
+    name: chaîne de mesure et archive
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment: mesure
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22
+          cache: npm
+      # Les scripts n'utilisent que `pg` : pas besoin du client Prisma généré.
+      - run: npm ci --ignore-scripts
+
+      - name: 1. le site est branché
+        run: node scripts/check-deploy.mjs https://www.theonerule.party
+
+      - name: 2. la collecte enregistre
+        env:
+          KV_REST_API_URL: ${{ secrets.KV_REST_API_URL }}
+          KV_REST_API_TOKEN: ${{ secrets.KV_REST_API_TOKEN }}
+        run: node scripts/sonde-mesure.mjs https://www.theonerule.party
+
+      - name: 3. l'histoire est gardée
+        env:
+          KV_REST_API_URL: ${{ secrets.KV_REST_API_URL }}
+          KV_REST_API_TOKEN: ${{ secrets.KV_REST_API_TOKEN }}
+          DIRECT_URL: ${{ secrets.MESURE_DIRECT_URL }}
+        run: |
+          if [ -z "$DIRECT_URL" ]; then
+            echo "::warning::MESURE_DIRECT_URL absent : archivage sauté — les mesures expirent toujours au bout de 40 jours"
+            exit 0
+          fi
+          node scripts/archive-evenements.mjs

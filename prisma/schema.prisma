@@ -422,3 +422,27 @@ model ProgressionChapitre {
   @@index([chapitreId], map: "progression_chapitre_par_chapitre")
   @@map("progression_chapitre")
 }
+
+// -------------------------------------------------------------------
+// LES MESURES — l'archive des événements (migration 5).
+// Écrite par `scripts/archive-evenements.mjs` depuis Redis, jamais par
+// l'application : aucune route ne la lit ni ne l'écrit.
+// -------------------------------------------------------------------
+
+model Evenement {
+  /// Jour UTC de RÉCEPTION : celui de la liste Redis `ev:AAAA-MM-JJ`.
+  jour     DateTime @db.Date
+  /// Position dans la liste du jour : stable, donc clé de la recopie rejouable.
+  rang     Int
+  recuLe   DateTime @map("recu_le") @db.Timestamptz(6)
+  ev       String
+  /// Identifiant ALÉATOIRE de l'appareil, jamais un compte (décision n°12).
+  appareil String
+  /// La ligne Redis entière, telle que `report.mjs` la lit.
+  donnees  Json
+
+  @@id([jour, rang], map: "evenement_pkey")
+  @@index([ev, recuLe], map: "evenement_par_type")
+  @@index([appareil, recuLe], map: "evenement_par_appareil")
+  @@map("evenement")
+}

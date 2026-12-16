@@ -30,6 +30,7 @@ import type { Depot, Perf } from "../api/_depot";
 import { agregatsVides } from "../shared/compte";
 import type { Agregats } from "../shared/compte";
 import { FICHIER, ecrisModule, litCatalogue } from "../scripts/catalogue.mjs";
+import { archive } from "../scripts/archive-evenements.mjs";
 import { MAX_IMPORT_PIECES } from "../shared/boutique";
 
 const URL_BASE = process.env.TOR_BASE_TEST_URL?.trim() || null;
@@ -437,6 +438,78 @@ describe.each(FABRIQUES)("le dépôt (%s)", (nom, fabrique) => {
      */
     it.skipIf(!!JUSQUA)("le module généré est ce que la base contient (toutes migrations appliquées)", async () => {
       expect(ecrisModule(await litCatalogue(URL_BASE!))).toBe(readFileSync(FICHIER, "utf8"));
+    });
+
+    /*
+     * L'ARCHIVE DES ÉVÉNEMENTS (migration 5) sur la vraie table : elle est
+     * dans ce fichier, et pas dans le sien, parce que vitest lance les
+     * fichiers en parallèle et que ce contrat VIDE le schéma au démarrage.
+     */
+    it.skipIf(!!JUSQUA)("l'archive recopie les jours écoulés, sans doublon, et rattrape un jour sauté", async () => {
+      await sql("truncate evenement");
+      const ligne = (ev: string, id: string, at: number, extra: Record<string, unknown> = {}) =>
+        JSON.stringify({ id, day: 1, ev, at, ...extra });
+      const redis = new Map<string, string[]>([
+        // Quarante jours avant le 16/12 : hors de la fenêtre, l'expiration le guette.
+        ["ev:2026-11-06", [ligne("first_open", "b", Date.UTC(2026, 10, 6))]],
+        // Trente-neuf jours avant : le plus ancien relu.
+        ["ev:2026-11-07", [ligne("first_open", "c", Date.UTC(2026, 10, 7))]],
+        ["ev:2026-12-15", [
+          ligne("first_open", "a", Date.UTC(2026, 11, 15, 10)),
+          ligne("run_start", "a", Date.UTC(2026, 11, 15, 10, 1), { rule: "sang" }),
+        ]],
+        // Aujourd'hui : la liste se remplit encore, jamais recopiée.
+        ["ev:2026-12-16", [ligne("run_end", "a", Date.UTC(2026, 11, 16, 1))]],
+      ]);
+      const lireListes = async (cles: string[]) => cles.map((c) => redis.get(c) ?? []);
+      const maintenant = Date.UTC(2026, 11, 16, 5, 17);
+      const client = new pg.Client({ connectionString: URL_BASE! });
+      await client.connect();
+      try {
+        const premier = await archive({ lireListes, client, maintenant });
+        expect(premier.bilan).toEqual([
+          { jour: "2026-11-07", lues: 1, nouvelles: 1 },
+          { jour: "2026-12-15", lues: 2, nouvelles: 2 },
+        ]);
+        expect(premier.illisibles).toBe(0);
+
+        // Rejouée, la recopie n'ajoute rien : c'est ce qui la rend sûre.
+        const second = await archive({ lireListes, client, maintenant });
+        expect(second.bilan.reduce((n, b) => n + b.nouvelles, 0)).toBe(0);
+
+        // Un passage plus tard, le 16 est écoulé ; une ligne illisible est
+        // comptée sans empêcher les autres.
+        redis.set("ev:2026-12-14", ["pas du json", ligne("visit_end", "d", Date.UTC(2026, 11, 14, 8))]);
+        const lendemain = await archive({ lireListes, client, maintenant: maintenant + 86_400_000 });
+        expect(lendemain.illisibles).toBe(1);
+        expect(lendemain.bilan.filter((b) => b.nouvelles > 0)).toEqual([
+          { jour: "2026-12-14", lues: 2, nouvelles: 1 },
+          { jour: "2026-12-16", lues: 1, nouvelles: 1 },
+        ]);
+
+        const rangees = await sql<{ jour: string; rang: number; ev: string; appareil: string; regle: string | null }>(
+          "select jour::text as jour, rang, ev, appareil, donnees->>'rule' as regle from evenement order by jour, rang",
+        );
+        expect(rangees).toEqual([
+          { jour: "2026-11-07", rang: 0, ev: "first_open", appareil: "c", regle: null },
+          { jour: "2026-12-14", rang: 1, ev: "visit_end", appareil: "d", regle: null },
+          { jour: "2026-12-15", rang: 0, ev: "first_open", appareil: "a", regle: null },
+          { jour: "2026-12-15", rang: 1, ev: "run_start", appareil: "a", regle: "sang" },
+          { jour: "2026-12-16", rang: 0, ev: "run_end", appareil: "a", regle: null },
+        ]);
+      } finally {
+        await client.end();
+      }
+    });
+
+    it.skipIf(!!JUSQUA)("la base refuse une rangée d'archive mal formée", async () => {
+      const pose = (rang: number, ev: string, appareil: string, donnees: string) =>
+        sql("insert into evenement (jour, rang, recu_le, ev, appareil, donnees) values ('2026-01-01', $1, now(), $2, $3, $4::jsonb)",
+          [rang, ev, appareil, donnees]);
+      await expect(pose(-1, "x", "a", "{}")).rejects.toThrow(/evenement_rang_positif/);
+      await expect(pose(900, "", "a", "{}")).rejects.toThrow(/evenement_ev/);
+      await expect(pose(901, "x", "a".repeat(17), "{}")).rejects.toThrow(/evenement_appareil/);
+      await expect(pose(902, "x", "a", "[1]")).rejects.toThrow(/evenement_donnees_objet/);
     });
 
     /*
