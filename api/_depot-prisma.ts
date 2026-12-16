@@ -335,7 +335,8 @@ export class DepotPrisma implements Depot {
     if (!estIdCompte(id)) return;
     await this.db.$transaction(async (tx) => {
       await tx.utilisateur.updateMany({
-        where: { id },
+        // Jamais un compte supprimé : son pseudo et son apparence sont partis.
+        where: { id, supprimeLe: null },
         data: {
           pseudo,
           apparence: apparence as Prisma.InputJsonObject,
@@ -404,17 +405,25 @@ export class DepotPrisma implements Depot {
     // Sans intérêt fonctionnel immédiat, et sans conséquence si elle échoue :
     // elle sert à savoir plus tard quels comptes sont morts.
     if (!estIdCompte(id)) return;
-    await this.db.utilisateur.updateMany({ where: { id }, data: { vuLe: new Date() } }).catch(() => undefined);
+    await this.db.utilisateur.updateMany({ where: { id, supprimeLe: null }, data: { vuLe: new Date() } }).catch(() => undefined);
   }
 
   /**
    * Pose ou améliore une performance, et tient `statistique` et
    * `meilleur_score` dans la même transaction. Améliorer, jamais remplacer
    * par moins bien. Le verrou du compte sérialise deux envois du même joueur.
+   *
+   * ⚠️ Le verrou ne prend qu'un compte VIVANT (audit du 16/12/2026) : la route
+   * lit le compte AVANT d'appeler, et une suppression tombée entre les deux
+   * recréait performance, statistique et record d'un compte effacé — que le
+   * test « aucune colonne ne désigne plus le compte » ne voyait pas, puisqu'il
+   * passe juste après la suppression. La suppression prend le même verrou :
+   * l'une attend l'autre, et celle qui passe en second voit l'état final.
    */
   async posePerf(p: Perf): Promise<boolean> {
+    if (!estIdCompte(p.utilisateurId)) return false;
     return this.db.$transaction(async (tx) => {
-      await tx.$queryRaw`select 1 from utilisateur where id = ${p.utilisateurId}::uuid for update`;
+      if (!(await this.verrouVivant(tx, p.utilisateurId))) return false;
       const avant = await tx.performance.findUnique({
         where: { utilisateurId_cle: { utilisateurId: p.utilisateurId, cle: p.cle } },
         select: { id: true, valeur: true, valeur2: true },
@@ -542,13 +551,13 @@ export class DepotPrisma implements Depot {
    * l'index unique de la base tranche une collision, qu'on retente, bornée.
    */
   async codeAmi(id: string, hasard: () => number): Promise<string> {
-    const lu = await this.db.utilisateur.findUnique({ where: { id }, select: { codeAmi: true } });
+    const lu = await this.db.utilisateur.findFirst({ where: { id, supprimeLe: null }, select: { codeAmi: true } });
     if (!lu) throw new Error("code ami : compte inconnu");
     if (lu.codeAmi) return lu.codeAmi;
     for (let i = 0; i < 8; i++) {
       const c = nouveauCodeAmi(hasard);
       try {
-        const ecrit = await this.db.utilisateur.updateMany({ where: { id, codeAmi: null }, data: { codeAmi: c } });
+        const ecrit = await this.db.utilisateur.updateMany({ where: { id, codeAmi: null, supprimeLe: null }, data: { codeAmi: c } });
         if (ecrit.count > 0) return c;
         return this.codeAmi(id, hasard); // un autre onglet l'a posé entre-temps
       } catch (e) {
