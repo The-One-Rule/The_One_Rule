@@ -520,6 +520,12 @@ describe.each(FABRIQUES)("le dépôt (%s)", (nom, fabrique) => {
       await d.posePerf(perf(A, 12, 30));
       await d.posePerf(perf(A, 7, 10, { cle: "daily|v|j:301", jour: 301 }));
       await d.majAgregats(A, 0, carnet({ sang: { best: 12, cleared: true, pieges: 3, runs: 4 } } as Agregats["carnet"]));
+      // Un achat GRATUIT (audit du 16/12 au soir, P3-9) : `acheteSkin` n'écrit
+      // AUCUN mouvement à 0 pièce (`delta <> 0` l'interdirait). Le contrôle
+      // « achat » exigeait exactement un mouvement : la tâche du matin aurait
+      // été rouge chaque jour dès le premier style gratuit achetable.
+      await sql("delete from skin_utilisateur where utilisateur_id = $1", [B]);
+      expect((await d.acheteSkin(B, "sticker", cle(9))).issue).toBe("ok");
 
       const c = new pg.Client({ connectionString: URL_BASE! });
       await c.connect();
