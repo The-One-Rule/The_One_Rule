@@ -26,7 +26,7 @@
 
 import { agregatsVides } from "../shared/compte.js";
 import type { Agregats, Apparence } from "../shared/compte.js";
-import { litReponseAchat } from "../shared/boutique.js";
+import { MAX_IMPORT_PIECES, litReponseAchat } from "../shared/boutique.js";
 import type { EtatBoutiqueCompte, ReponseAchat, ReponseImport } from "../shared/boutique.js";
 import { projette } from "./_projection.js";
 import { SKINS, SKIN_DEFAUT } from "../src/game/boutique.js";
@@ -647,6 +647,8 @@ export class DepotMemoire implements Depot {
   /** L'historique : il survit à la suppression du compte (restrict). */
   readonly achats: Array<{ id: string; code: string; prix: number; cle: string }> = [];
   private imports = new Set<string>();
+  /** Le total importé par compte — le plafond est CUMULÉ (voir `DepotPrisma.importeBoutique`). */
+  private importe = new Map<string, number>();
 
   private vivant(id: string): boolean {
     const u = this.users.get(id);
@@ -690,8 +692,13 @@ export class DepotMemoire implements Depot {
     if (!this.vivant(id)) return { pieces: 0, porte: null, possedes: [], issue: "inconnu" };
     const cle = `${id}|import:${appareil}`;
     if (this.imports.has(cle)) return { ...this.etat(id), issue: "deja" };
-    this.imports.add(cle);
-    if (pieces > 0) this.pieces.set(id, (this.pieces.get(id) ?? 0) + pieces);
+    const credit = Math.min(pieces, Math.max(0, MAX_IMPORT_PIECES - (this.importe.get(id) ?? 0)));
+    // Comme le grand livre : sans crédit, aucune ligne — donc l'appareil n'est pas marqué.
+    if (credit > 0) {
+      this.imports.add(cle);
+      this.importe.set(id, (this.importe.get(id) ?? 0) + credit);
+      this.pieces.set(id, (this.pieces.get(id) ?? 0) + credit);
+    }
     const mien = this.possedes.get(id) ?? new Map<string, "offert" | "achat" | "import">();
     for (const c of codes) if (SKINS.some((x) => x.id === c) && !mien.has(c)) mien.set(c, "import");
     this.possedes.set(id, mien);

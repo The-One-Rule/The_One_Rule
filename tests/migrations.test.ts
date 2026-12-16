@@ -43,6 +43,17 @@ describe("migrations — forme", () => {
 });
 
 describe("migrations — accès", () => {
+  /*
+   * `_prisma_migrations` n'est créée par AUCUNE migration — Prisma la pose
+   * lui-même — donc le test ci-dessous ne la voit pas. En production elle
+   * était lisible et modifiable par la clé publique (audit du 16/12/2026).
+   */
+  it("la table de Prisma a son RLS, et la clé publique perd ses droits, y compris par défaut", () => {
+    expect(tout).toMatch(/alter table public\._prisma_migrations enable row level security/i);
+    expect(tout).toMatch(/revoke all on all tables\s+in schema public from anon, authenticated/i);
+    expect(tout).toMatch(/alter default privileges in schema public revoke all on tables\s+from anon, authenticated/i);
+  });
+
   it("toute table créée active le RLS", () => {
     const tables = [...tout.matchAll(/create table (?:if not exists )?"?(\w+)"?/gi)].map((m) => m[1]!);
     expect(tables.length).toBeGreaterThan(15);
