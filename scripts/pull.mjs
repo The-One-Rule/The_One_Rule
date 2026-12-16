@@ -42,7 +42,15 @@ if (!URL_BASE || !TOKEN) {
   process.exit(1);
 }
 
-/** Un aller-retour par appel : le quota gratuit se compte en commandes. */
+/**
+ * Un aller-retour par appel : le quota gratuit se compte en commandes.
+ *
+ * ⚠️ Upstash répond 200 au PIPELINE même quand il REFUSE une commande : le
+ * refus voyage dans l'entrée (`{ error: "NOPERM …" }`), pas dans le statut. Lire
+ * `result` sans regarder `error` changeait un refus en « aucun événement » —
+ * vu le 16/12/2026 avec un jeton en lecture seule : 17 clés en base, et un
+ * rapport à zéro. Toute erreur arrête donc le script en la NOMMANT.
+ */
 async function pipeline(commands) {
   const res = await fetch(`${URL_BASE}/pipeline`, {
     method: "POST",
@@ -53,28 +61,49 @@ async function pipeline(commands) {
     console.error(`Upstash a répondu ${res.status} ${res.statusText}`);
     process.exit(1);
   }
-  return res.json();
+  const reponses = await res.json();
+  const refus = reponses.find((r) => r && r.error);
+  if (refus) {
+    console.error(`Upstash a refusé une commande : ${refus.error}`);
+    process.exit(1);
+  }
+  return reponses;
 }
 
-// KEYS plutôt que SCAN : les clés expirent au bout de 40 jours, il y en a donc
-// quarante au maximum. Sur un keyspace de cette taille, itérer serait de la
-// cérémonie.
-const [{ result: keys }] = await pipeline([["KEYS", "ev:*"]]);
+/**
+ * Les clés à lire, sans les LISTER. `api/collect.ts` en écrit une par jour de
+ * réception (`ev:AAAA-MM-JJ`, `dayKey`) et chacune expire au bout de 40 jours
+ * (`TTL_S`) : les 41 derniers jours les couvrent toutes, celui d'aujourd'hui
+ * compris. On n'a donc besoin ni de `KEYS` ni de `SCAN` — le jeton en LECTURE
+ * SEULE d'Upstash refuse `KEYS` (catégorie « dangereuse »), alors que `LRANGE`
+ * passe avec n'importe quel jeton. Une clé absente rend une liste vide.
+ */
+const JOURS_CONSERVES = 41;
+const clesDesJours = (maintenant = Date.now()) =>
+  Array.from({ length: JOURS_CONSERVES }, (_, k) => {
+    const jour = new Date(maintenant - (JOURS_CONSERVES - 1 - k) * 86_400_000);
+    return `ev:${jour.toISOString().slice(0, 10)}`;
+  });
 
-if (!keys?.length) {
-  console.error("Aucun événement stocké. La collecte a-t-elle déjà tourné ?");
+const toutes = clesDesJours();
+const lues = await pipeline(toutes.map((k) => ["LRANGE", k, "0", "-1"]));
+const jours = toutes
+  .map((cle, k) => ({ cle, lignes: lues[k].result ?? [] }))
+  .filter((j) => j.lignes.length > 0);
+
+if (!jours.length) {
+  console.error(
+    `Aucun événement sur les ${JOURS_CONSERVES} derniers jours : la base ne contient rien sous ev:*.`,
+  );
   process.exit(0);
 }
 
-keys.sort();
-const lists = await pipeline(keys.map((k) => ["LRANGE", k, "0", "-1"]));
-
 let total = 0;
-for (const entry of lists) {
-  for (const line of entry.result ?? []) {
+for (const { lignes } of jours) {
+  for (const line of lignes) {
     process.stdout.write(line + "\n");
     total++;
   }
 }
 
-console.error(`${total} événements sur ${keys.length} jour(s) : ${keys[0]} → ${keys.at(-1)}`);
+console.error(`${total} événements sur ${jours.length} jour(s) : ${jours[0].cle} → ${jours.at(-1).cle}`);

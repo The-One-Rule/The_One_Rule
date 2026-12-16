@@ -335,6 +335,12 @@ tableau de bord Upstash → ta base → l'encart `.env.local`. Il te faut
 n'ouvre pas de connexion TCP, donc `KV_URL` et `REDIS_URL` ne servent à rien
 ici).
 
+Pour lire, le jeton en **lecture seule** (`KV_REST_API_READ_ONLY_TOKEN`)
+suffit et vaut mieux — à poser sous le nom `KV_REST_API_TOKEN` dans
+`.env.local`. `pull.mjs` ne liste pas les clés (`KEYS` est refusé à ce jeton) :
+il lit directement les 41 derniers jours. Et il NOMME tout refus d'Upstash —
+jusqu'au 16/12/2026, un refus passait pour « aucun événement stocké ».
+
 > ⚠️ `vercel env pull .env.local` **écrase** le fichier. Si tu l'utilises pour
 > autre chose, remets ensuite ton `VITE_WS_URL=ws://localhost:8787` de dev et
 > tes identifiants Upstash.
