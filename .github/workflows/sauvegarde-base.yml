@@ -114,6 +114,18 @@ jobs:
           # sur une base neuve, où ce schéma existe déjà (vide), la restauration
           # échouait à la première instruction (mesuré au premier essai).
           docker exec copie psql -p 55432 -U postgres -qc "drop schema public cascade"
+          # Les RÔLES ne sont pas dans un dump (ils sont globaux au serveur),
+          # mais les politiques RLS de la migration 6 les NOMMENT (`… to
+          # tor_lecture`) : sur une base vierge, la restauration échouait sur
+          # « role "tor_lecture" does not exist » (premier passage réel, le
+          # 16/12/2026). On crée, sans connexion, chaque rôle que les politiques
+          # de la source citent — lus dans la source, pas recopiés ici, pour
+          # suivre seuls la prochaine migration qui en ajoutera un.
+          roles=$(docker run --rm --network host "postgres:$MAJEURE" psql "$SOURCE_URL" -Atc \
+            "select distinct r from pg_policies, unnest(roles) r where schemaname = 'public' and r <> 'public' order by 1")
+          for r in $roles; do
+            docker exec copie psql -p 55432 -U postgres -qc "create role \"$r\" nologin"
+          done
           # Les droits et propriétaires de Supabase (anon, authenticated…)
           # n'existent pas ici : on restaure le CONTENU et la structure.
           docker run --rm --network host -v "$RUNNER_TEMP/s:/s:ro" "postgres:$MAJEURE" \
