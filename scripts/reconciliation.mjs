@@ -67,11 +67,16 @@ export const CONTROLES = [
     code: "achat",
     gravite: "erreur",
     titre: "achat sans son débit exact au grand livre",
-    pourquoi: "Un achat = un mouvement, du même compte, de −prix_payé.",
+    pourquoi: "Un achat payant = un mouvement, du même compte, de −prix_payé ; un achat gratuit = aucun (`delta <> 0`).",
+    // ⚠️ À 0 pièce, `acheteSkin` n'écrit AUCUN mouvement — un delta nul est
+    // refusé par la base. Exiger « exactement un » rendait la tâche du matin
+    // rouge chaque jour dès le premier achat gratuit (audit du 16/12 au soir).
     sql: `
       select a.utilisateur_id, a.prix_paye, count(m.id)::int as mouvements, coalesce(sum(m.delta), 0)::int as debit
       from achat a left join mouvement_pieces m on m.achat_id = a.id and m.utilisateur_id = a.utilisateur_id
-      group by a.id having count(m.id) <> 1 or coalesce(sum(m.delta), 0) <> -a.prix_paye`,
+      group by a.id
+      having count(m.id) <> case when a.prix_paye > 0 then 1 else 0 end
+          or coalesce(sum(m.delta), 0) <> -a.prix_paye`,
   },
   {
     code: "record_absent",
