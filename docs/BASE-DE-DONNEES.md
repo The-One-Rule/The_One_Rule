@@ -273,6 +273,34 @@ Deux familles, qui ne se mélangent jamais (décision n°14) :
   carnet déjà fusionné ; la maîtrise est jugée par `estMaitrisee`, la même
   fonction que l'écran.
 
+### Les copies se réconcilient chaque matin
+
+Quatre colonnes ou tables sont des COPIES tenues à la main par le code
+d'écriture, jamais recalculées : `utilisateur.pieces` (← `mouvement_pieces`),
+`meilleur_score` et `statistique` (← `performance`), `carte_utilisateur`
+(← `utilisateur.agregats`). Une copie qui diverge n'échoue nulle part : elle
+affiche un faux chiffre. `scripts/reconciliation.mjs` les compare à leur
+source, en transaction `read only`, dans la tâche du matin (étape 4).
+
+- **erreur** (sortie 1) : impossible par construction — solde ≠ grand livre,
+  achat sans son débit, record absent, en retard ou mal lié, statistique
+  absente ou ≠ nombre de performances, carte projetée sous le carnet ;
+- **avertissement** : écart expliqué — record sans preuve (ci-dessous),
+  carnet sous sa projection (des agrégats ont reculé), projection manquante
+  (compte pas resynchronisé depuis 0008).
+
+Ce qu'un CHECK tient déjà n'est pas recontrôlé : un débit est toujours un
+achat, `runs_verifies ≥ jours_classes`. Chaque contrôle est éprouvé dans
+`tests/depot-contrat.test.ts` : muet sur des écritures du dépôt, il tombe
+sous SON code quand on fausse sa copie à la main.
+
+⚠️ **Le record sans preuve est produit par le dépôt lui-même.** `performance`
+n'a qu'une ligne par compte et par jour : un run MEILLEUR mais jugé douteux
+l'écrase. Le record garde la valeur humaine d'avant, dont plus rien ne
+témoigne, et le compte SORT du podium de ce jour (le classement ne lit que
+l'humain). À trancher : garder la meilleure performance humaine à part, ou
+ne pas écraser une humaine par une douteuse.
+
 ---
 
 ## 8. Migration

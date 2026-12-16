@@ -18,7 +18,12 @@
 #      sur deux (17 jours actifs sur 41 au relevé du 16/12) ;
 #   3. L'HISTOIRE EST GARDÉE — `archive-evenements.mjs` recopie dans la table
 #      `evenement` (migration 5) les 45 derniers jours écoulés. Rejouable :
-#      un jour sauté se rattrape seul au passage suivant.
+#      un jour sauté se rattrape seul au passage suivant ;
+#   4. LES COPIES DISENT VRAI — `reconciliation.mjs` (audit, point 4) compare
+#      en LECTURE SEULE chaque copie de la base à sa source : solde ↔ grand
+#      livre, record ↔ performances, statistique ↔ performances, collection ↔
+#      carnet. Rouge sur un écart impossible par construction ; aucun
+#      identifiant de compte dans le journal (dépôt PUBLIC, journaux publics).
 #
 # Un échec rend le flux ROUGE, et GitHub prévient par courriel la personne
 # qui a modifié le `schedule` en dernier (réglages de notification du compte).
@@ -85,3 +90,14 @@ jobs:
             exit 0
           fi
           node scripts/archive-evenements.mjs
+
+      - name: 4. les copies disent vrai
+        if: ${{ !cancelled() }}
+        env:
+          DIRECT_URL: ${{ secrets.MESURE_DIRECT_URL }}
+        run: |
+          if [ -z "$DIRECT_URL" ]; then
+            echo "::warning::MESURE_DIRECT_URL absent : réconciliation sautée"
+            exit 0
+          fi
+          node scripts/reconciliation.mjs

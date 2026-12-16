@@ -31,6 +31,7 @@ import { agregatsVides } from "../shared/compte";
 import type { Agregats } from "../shared/compte";
 import { FICHIER, ecrisModule, litCatalogue } from "../scripts/catalogue.mjs";
 import { archive } from "../scripts/archive-evenements.mjs";
+import { bilan, erreurs, reconcilie } from "../scripts/reconciliation.mjs";
 import { MAX_IMPORT_PIECES } from "../shared/boutique";
 
 const URL_BASE = process.env.TOR_BASE_TEST_URL?.trim() || null;
@@ -465,6 +466,100 @@ describe.each(FABRIQUES)("le dépôt (%s)", (nom, fabrique) => {
       await sql("insert into archive_demande_ami_0008 (de_id, a_id, cree_le) values ($1, $2, now()), ($2, $1, now())", [A, B]);
       await d.supprime(A);
       expect(await sql("select 1 from archive_demande_ami_0008 where $1 in (de_id, a_id)", [A])).toEqual([]);
+    });
+
+    /*
+     * LA RÉCONCILIATION (audit Data Engineer, point 4). Un compte qui a TOUT
+     * écrit par le dépôt — import, achat, deux runs dont un meilleur, un
+     * carnet projeté — ne doit lever AUCUN écart, pas même un avertissement :
+     * sinon le contrôle crierait au loup chaque matin. Puis chaque copie est
+     * faussée À LA MAIN, une à la fois, et doit tomber sous SON code — c'est
+     * ce qui prouve que chaque contrôle a des dents.
+     */
+    it.skipIf(!!JUSQUA)("la réconciliation : muette sur des écritures du dépôt, chaque copie faussée tombe sous son code", async () => {
+      await cree(A, B);
+      await d.importeBoutique(A, "app", 300, []);
+      await d.acheteSkin(A, "neon", cle(8));
+      await d.posePerf(perf(A, 9, 40));
+      await d.posePerf(perf(A, 12, 30));
+      await d.posePerf(perf(A, 7, 10, { cle: "daily|v|j:301", jour: 301 }));
+      await d.majAgregats(A, 0, carnet({ sang: { best: 12, cleared: true, pieges: 3, runs: 4 } } as Agregats["carnet"]));
+
+      const c = new pg.Client({ connectionString: URL_BASE! });
+      await c.connect();
+      const ecarts = async () =>
+        (await reconcilie(c)).filter((r) => r.lignes.length > 0).map((r) => r.code).sort();
+      try {
+        expect(await ecarts()).toEqual([]);
+
+        const fausse = async (avant: string, apres: string, attendu: string[]) => {
+          await c.query(avant, [A]);
+          expect(await ecarts(), avant).toEqual(attendu);
+          await c.query(apres, [A]);
+          expect(await ecarts(), apres).toEqual([]);
+        };
+        await fausse("update utilisateur set pieces = pieces + 1 where id = $1",
+          "update utilisateur set pieces = pieces - 1 where id = $1", ["solde"]);
+        await fausse("update meilleur_score set valeur = 11 where utilisateur_id = $1",
+          "update meilleur_score set valeur = 12 where utilisateur_id = $1", ["record_en_retard"]);
+        await fausse("update meilleur_score set valeur = 13 where utilisateur_id = $1",
+          "update meilleur_score set valeur = 12 where utilisateur_id = $1", ["record_sans_preuve"]);
+        await fausse("update statistique set jours_classes = 1 where utilisateur_id = $1",
+          "update statistique set jours_classes = 2 where utilisateur_id = $1", ["statistique"]);
+        await fausse("update carte_utilisateur set meilleur = 11 where utilisateur_id = $1",
+          "update carte_utilisateur set meilleur = 12 where utilisateur_id = $1", ["projection_en_retard"]);
+        await fausse("update carte_utilisateur set runs = 5 where utilisateur_id = $1",
+          "update carte_utilisateur set runs = 4 where utilisateur_id = $1", ["carnet_recule"]);
+
+        // Un débit d'achat effacé : le solde ET l'achat tombent.
+        const [m] = (await c.query("select * from mouvement_pieces where utilisateur_id = $1 and motif = 'achat'", [A])).rows;
+        await c.query("delete from mouvement_pieces where id = $1", [m.id]);
+        expect(await ecarts()).toEqual(["achat", "solde"]);
+        await c.query("insert into mouvement_pieces select * from json_populate_record(null::mouvement_pieces, $1)", [JSON.stringify(m)]);
+
+        // Le record perdu, puis lié à la performance d'un autre compte.
+        const [ms] = (await c.query("select * from meilleur_score where utilisateur_id = $1", [A])).rows;
+        await c.query("delete from meilleur_score where id = $1", [ms.id]);
+        expect(await ecarts()).toEqual(["record_absent"]);
+        await c.query("insert into meilleur_score select * from json_populate_record(null::meilleur_score, $1)", [JSON.stringify(ms)]);
+        await d.posePerf(perf(B, 3, 3));
+        await c.query("update meilleur_score set performance_id = (select id from performance where utilisateur_id = $2) where utilisateur_id = $1", [A, B]);
+        expect(await ecarts()).toEqual(["record_mal_lie"]);
+        await c.query("update meilleur_score set performance_id = $2 where utilisateur_id = $1", [A, ms.performance_id]);
+
+        // La statistique perdue ; la projection perdue (compte jamais resynchronisé).
+        await c.query("delete from statistique where utilisateur_id = $1", [A]);
+        expect(await ecarts()).toEqual(["statistique_absente"]);
+        await c.query("insert into statistique (utilisateur_id, runs_verifies, jours_classes) values ($1, 3, 2)", [A]);
+        await c.query("delete from carte_utilisateur where utilisateur_id = $1", [A]);
+        expect(await ecarts()).toEqual(["projection_manquante"]);
+
+        // Lecture seule, pour de vrai : la transaction refuse toute écriture.
+        await c.query("begin transaction read only");
+        await expect(c.query("update utilisateur set pieces = 0")).rejects.toThrow(/read-only/);
+        await c.query("rollback");
+
+        // ⚠️ CONNU, et produit par le dépôt lui-même : un run MEILLEUR mais
+        // douteux écrase la performance humaine du jour (une ligne par jour),
+        // le record garde la valeur humaine, sans plus rien pour la prouver —
+        // et le compte sort du podium de ce jour. Le jour où c'est corrigé,
+        // cette assertion tombe : c'est voulu.
+        await cree(C);
+        await d.posePerf(perf(C, 9, 9));
+        await d.posePerf(perf(C, 15, 9, { verdictBot: "douteux" }));
+        expect(await ecarts()).toEqual(["projection_manquante", "record_sans_preuve"]);
+        // Le podium du jour : A (12) et B (3) ; le 9 humain de C a disparu.
+        expect((await d.classement("daily|v|j:300", 10)).map((x) => x.valeur)).toEqual([12, 3]);
+
+        // Le bilan public ne contient AUCUN identifiant de compte.
+        await c.query("update utilisateur set pieces = pieces + 1 where id = $1", [A]);
+        const r = await reconcilie(c);
+        expect(erreurs(r)).toBeGreaterThan(0);
+        expect(bilan(r)).not.toContain(A);
+        expect(bilan(r, { ids: true })).toContain(A);
+      } finally {
+        await c.end();
+      }
     });
 
     /*
