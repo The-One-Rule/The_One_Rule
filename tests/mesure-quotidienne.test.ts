@@ -7,6 +7,7 @@
  * vitest lance les fichiers en parallèle.
  */
 import { execFileSync } from "node:child_process";
+import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import handler from "../api/collect";
@@ -120,5 +121,27 @@ describe("l'archive : quels jours, quelles lignes", () => {
     expect(rangee("j", 0, JSON.stringify({ id: "a", ev: "x" }))).toBeNull(); // sans `at`
     expect(rangee("j", 0, JSON.stringify({ ev: "x", at: 1 }))).toBeNull(); // sans appareil
     expect(rangee("j", 0, JSON.stringify({ id: "a".repeat(17), ev: "x", at: 1 }))).toBeNull();
+  });
+});
+
+describe("le flux du matin ne se tait jamais en vert", () => {
+  const flux = readFileSync(join(__dirname, "..", ".github", "workflows", "mesure-quotidienne.yml"), "utf8");
+
+  /** Le bloc shell d'une étape, de son nom à l'étape suivante. */
+  const etape = (nom: string): string => {
+    const debut = flux.indexOf(`- name: ${nom}`);
+    expect(debut, `étape « ${nom} » introuvable`).toBeGreaterThan(-1);
+    const fin = flux.indexOf("- name:", debut + 1);
+    return flux.slice(debut, fin === -1 ? undefined : fin);
+  };
+
+  // Audit du 16/12/2026 au soir, P1-2 : un secret absent sortait en 0 avec un
+  // simple avertissement. Flux vert, aucun courriel, et Redis efface au bout
+  // de 40 jours — la panne du 25/11 au 14/12 sous une autre forme.
+  it.each(["3. l'histoire est gardée", "4. les copies disent vrai"])("« %s » : secret absent = échec", (nom) => {
+    const bloc = etape(nom);
+    expect(bloc).toMatch(/if \[ -z "\$DIRECT_URL" \]; then[\s\S]*?exit 1/);
+    expect(bloc).not.toMatch(/exit 0/);
+    expect(bloc).not.toMatch(/::warning::/);
   });
 });
