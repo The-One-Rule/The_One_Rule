@@ -188,7 +188,7 @@ Get-ChildItem -Recurse -Include *.ts,*.mjs,*.css,*.html -Path src,server,shared,
 Vue d'ensemble pour un nouveau venu : `docs/ARCHITECTURE.md`. Les décisions
 structurantes ont chacune leur ADR dans `docs/adr/` (0002 moteur pur, 0003
 fil, 0004 instance unique, 0005 comptes, 0006 rejoué, 0007 HMAC, 0008
-négociation, 0011 base normalisée, 0012 Prisma). La base : `docs/BASE-DE-DONNEES.md`. Ce qui suit est l'arborescence détaillée et ce qui ne s'écrit
+négociation, 0011 base normalisée, 0012 Prisma, 0013 catalogue en base). La base : `docs/BASE-DE-DONNEES.md`. Ce qui suit est l'arborescence détaillée et ce qui ne s'écrit
 pas dans une ADR.
 
 ```
@@ -210,7 +210,8 @@ src/
     escalade     tirage de la pile de règles (ici, pas dans game/ : `verify`
                  en a besoin côté serveur)
     rng, scene (grille 5×3), instructions/ (19 dont 15 tactiles),
-    rules/ (16 règles + withoutHold), round, multiround, resolve,
+    rules/ (le COMPORTEMENT des 16 règles + withoutHold), round, multiround, resolve,
+    catalogue.genere  ⚠️ GÉNÉRÉ depuis la base (ADR 0013) — ne pas éditer
     verify, difficulty (windowMs, windowForSteps, STEP_MS)
   game/        daily (ruleOfDay, trainingRule), session, quests, progress, replay
   i18n.ts      FR/EN : chaînes statiques, dynamiques, et COMPOSITION des
@@ -235,7 +236,7 @@ prisma/
 public/        servi tel quel à la racine — favicon, icônes, og.png, manifeste
   brand/       le kit d'identité d'origine, son README et ses tokens
 scripts/       pull, report (mesure) · check-deploy, check-salons (production)
-               · integration-image, taille-paquet (CI)
+               · integration-image, taille-paquet (CI) · catalogue (base → code)
 .github/       verification (chaque PR), preversion, deploiement-salons et
                retour-arriere-salons (MANUELS), dependabot
 docs/          DEPLOIEMENT · audits/ · archives/
@@ -782,6 +783,47 @@ Deux façons propres de s'en passer, toutes deux en place :
 
 **Branche** `master`, travail en branches et PR. **Vérification** : la
 liste du §2, toute reprise par la CI.
+
+### Le catalogue vit en base (16/12/2026) — branche `refonte/catalogue-en-base`
+
+Directive de Pierre : « je ne veux pas que regle, carte etc recopie des
+constantes du code, je veux que ce soit stocké en base puis utilisé par le
+code ». Il a choisi la lecture À LA CONSTRUCTION et « données seulement ».
+Tout est dans l'ADR 0013 et `docs/BASE-DE-DONNEES.md` §8 ; ce qui ne s'y lit
+pas :
+
+- **Le sens s'est inversé.** `tests/migrations` vérifiait que la base
+  recopiait le code ; c'est maintenant le module `src/engine/catalogue.genere.ts`
+  qui doit être ce que les migrations ont mis en base (`npm run
+  catalogue:verifie` en CI, et le contrat sur PostgreSQL). **On n'édite
+  jamais ce fichier** : une migration, puis `npm run catalogue:genere`.
+- ⚠️ **Le jeu ne lit JAMAIS la base**, et c'est la condition de tout le
+  reste : hors ligne, sans compte (n°12), Fly sans base, même catalogue pour
+  le client, le rejeu et les salons (n°3).
+- ⚠️ **`regle.ordre` est du jeu** : remplaçants d'appareil et mélange des
+  salons en dépendent.
+- Mesuré : catalogue joué identique au caractère près avant/après (extraction
+  des 16 règles, textes FR/EN, chapitres, styles), `VERSION_CONTENU`
+  inchangée (`bi44iq`), 1 433 tests, e2e salons 166/166 au second passage —
+  le premier, lancé juste après la couverture et le build, a rendu [001] et
+  [005], les deux faux échecs de charge connus (§12). Le code neuf passe le
+  contrat sur la base d'AVANT la migration 2 (38 + 1 sauté) : l'ordre de mise
+  en production est libre.
+- **Trouvé en route, pas corrigé** : `carteValide` (`shared/profil.ts`)
+  n'accepte que `^[a-z]{2,20}$`, donc la carte de LA MAIN GAUCHE
+  (`mainGauche`) ne peut pas servir de carte de visite. Un correctif touche le
+  fil des DEUX côtés.
+- ⚠️ **Ma première version de cette section a CORROMPU ce fichier** : écrite
+  par un `String.replace` JavaScript, elle portait l'expression
+  `^[a-z]{2,20}$` suivie d'un accent grave — or `$`` dans une chaîne de
+  remplacement veut dire « tout le texte AVANT la correspondance ». 777 lignes
+  (le début du fichier) recopiées au milieu du §12, invisibles aux tests, qui
+  ne lisent pas ce fichier. **Un texte à insérer se passe en FONCTION de
+  remplacement (`() => texte`), jamais en chaîne** — ou par l'outil Edit.
+- Non éprouvé d'ici : `npm run base:derive` (le moteur de schéma de Prisma ne
+  se télécharge pas dans les sessions cloud, §3). La migration 2 est écrite à
+  la main pour aboutir au schéma ; c'est le job « base » de la CI qui le dira.
+- **À faire par Pierre** : fusionner, puis `DIRECT_URL=… npm run base:migre`.
 
 ### Les cartes d'amélioration du kanban (25/11/2026) — branche `feat/cartes-equipe`, jamais vues par un joueur
 

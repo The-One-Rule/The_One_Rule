@@ -261,14 +261,46 @@ que Prisma n'écrit jamais, et qu'il faut ajouter à la main dans la migration :
 - `alter table <t> enable row level security;` pour toute table neuve
   (`tests/migrations.test.ts` le refuse sinon) ;
 - les `check` (Prisma ne les décrit pas, il ne les défait pas non plus) ;
-- le remplissage du catalogue (une règle neuve = une ligne dans `regle` et
-  `carte` ; `tests/depot-contrat` compare la base au code).
+- le CONTENU du catalogue (une règle neuve = une ligne dans `regle` et
+  `carte`), puis `npm run catalogue:genere` — voir « Le catalogue » ci-dessous.
 
 ⚠️ **Ce que Prisma voit mal, et qu'une migration générée peut vouloir défaire**
 — le lire avant d'accepter : l'index d'expression `demande_ami_paire`
 (`least`, `greatest`), les clés `NOT VALID` de 0007, la table
 `archive_demande_ami_0008` (`@@ignore`). La CI (`npm run base:derive`) dit si
 le schéma et les migrations divergent.
+
+### Le catalogue vit en base (ADR 0013)
+
+`regle`, `carte`, `chapitre` et `skin` sont la SOURCE des données du
+catalogue : ordre des règles, noms et briefs en deux langues, brief court du
+bandeau, images, ordre du parcours, styles et prix. Le jeu ne lit JAMAIS la
+base : il importe `src/engine/catalogue.genere.ts`, écrit depuis elle et
+commité. Le comportement d'une règle (`judge`…) reste du code, rattaché au
+`code`.
+
+Changer un texte, un prix, l'ordre des chapitres, ajouter une règle :
+
+```bash
+# 1. une migration qui modifie la base (update / insert), relue
+DIRECT_URL=postgresql://…/tor_dev npx prisma migrate dev --create-only --name catalogue_<sujet>
+# 2. l'appliquer sur une base locale, puis régénérer le module
+DIRECT_URL=postgresql://…/tor_dev npm run base:migre
+DIRECT_URL=postgresql://…/tor_dev npm run catalogue:genere
+# 3. committer la migration ET le module ; la CI vérifie qu'ils s'accordent
+```
+
+- ⚠️ `regle.ordre` est du JEU : les remplaçants d'appareil prennent « le
+  suivant du catalogue » et les salons mélangent dans cet ordre.
+- ⚠️ Une règle neuve demande AUSSI son comportement dans
+  `src/engine/rules/index.ts` (sinon le moteur refuse de charger) ; un style
+  neuf, son dessin dans `src/render/skins.ts` (sinon `tsc` refuse).
+- ⚠️ Toute modification du catalogue de règles change `VERSION_CONTENU` si
+  elle touche ce qui est haché (codes) : les records d'entraînement repartent
+  d'une clé neuve. Un texte ou un prix ne la touche pas.
+- Une retouche faite à la main dans l'éditeur Supabase n'atteint pas le jeu
+  sans régénération, et la CI la contredira tant qu'elle n'est pas dans une
+  migration.
 
 ### L'histoire, gardée
 
