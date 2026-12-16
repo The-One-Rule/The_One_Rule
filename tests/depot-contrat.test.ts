@@ -29,9 +29,8 @@ import { DepotPrisma, clientPour } from "../api/_depot-prisma";
 import type { Depot, Perf } from "../api/_depot";
 import { agregatsVides } from "../shared/compte";
 import type { Agregats } from "../shared/compte";
-import { ONE_RULES } from "../src/engine/rules";
-import { SKINS } from "../src/game/boutique";
-import { CHAPITRES } from "../src/game/parcours";
+import { FICHIER, ecrisModule, litCatalogue } from "../scripts/catalogue.mjs";
+import { MAX_IMPORT_PIECES } from "../shared/boutique";
 
 const URL_BASE = process.env.TOR_BASE_TEST_URL?.trim() || null;
 
@@ -312,6 +311,21 @@ describe.each(FABRIQUES)("le dépôt (%s)", (nom, fabrique) => {
       expect(await d.porteSkin(A, "pixel")).toBe(false);
     });
 
+    /*
+     * L'appareil est nommé par le CLIENT. Sans plafond CUMULÉ, inventer un
+     * appareil par appel créditait MAX_IMPORT_PIECES à chaque fois (audit de
+     * la base, 16/12/2026).
+     */
+    it("le plafond d'import est CUMULÉ sur tous les appareils d'un compte", async () => {
+      await cree(A);
+      expect((await d.importeBoutique(A, "app-1", MAX_IMPORT_PIECES - 100, [])).pieces).toBe(MAX_IMPORT_PIECES - 100);
+      expect((await d.importeBoutique(A, "app-2", 500, [])).pieces).toBe(MAX_IMPORT_PIECES);
+      // Un troisième appareil inventé n'ajoute plus rien, mais ses styles passent.
+      const r = await d.importeBoutique(A, "app-3", 500, ["bonbon"]);
+      expect(r).toMatchObject({ pieces: MAX_IMPORT_PIECES, issue: "ok" });
+      expect(r.possedes).toContain("bonbon");
+    });
+
     it("un compte inconnu n'a pas de boutique", async () => {
       expect(await d.boutique(D)).toBeNull();
       expect((await d.acheteSkin(D, "neon", cle(1))).issue).toBe("inconnu");
@@ -380,16 +394,49 @@ describe.each(FABRIQUES)("le dépôt (%s)", (nom, fabrique) => {
       }
     });
 
-    it("le catalogue en base suit le code (toutes migrations appliquées)", async () => {
-      const regles = await sql<{ code: string; piege: boolean; maintien: boolean }>(
-        "select code, piege, maintien from regle where retire_le is null order by code");
-      expect(regles).toEqual(
-        ONE_RULES.map((r) => ({ code: r.id, piege: r.traps, maintien: !!r.watchRelease })).sort((a, b) => (a.code < b.code ? -1 : 1)));
-      const skins = await sql<{ code: string; prix: number }>("select code, prix from skin where retire_le is null order by ordre");
-      expect(skins).toEqual(SKINS.map((x) => ({ code: x.id, prix: x.prix })));
-      const chapitres = await sql<{ code: string }>(
-        "select r.code from chapitre c join regle r on r.id = c.regle_id join mode_jeu m on m.id = c.mode_jeu_id where m.code = 'parcours' order by c.numero");
-      expect(chapitres.map((c) => c.code)).toEqual([...CHAPITRES]);
+    it("RGPD — la suppression efface aussi l'archive des demandes croisées (0008)", async () => {
+      await cree(A, B);
+      await sql("insert into archive_demande_ami_0008 (de_id, a_id, cree_le) values ($1, $2, now()), ($2, $1, now())", [A, B]);
+      await d.supprime(A);
+      expect(await sql("select 1 from archive_demande_ami_0008 where $1 in (de_id, a_id)", [A])).toEqual([]);
+    });
+
+    /*
+     * Les CHECK de la migration 3 : la base refuse ce que le code n'écrit
+     * jamais — c'est elle qui tient quand quelqu'un écrit ailleurs que par le
+     * dépôt (éditeur SQL de Supabase, script). Sautés sous TOR_BASE_JUSQUA.
+     */
+    it.skipIf(!!JUSQUA)("la base refuse une performance négative, un verdict inconnu, un run du jour sans jour", async () => {
+      await cree(A);
+      const pose = (valeur: number, verdict: string, jour: number | null) =>
+        sql("insert into performance (utilisateur_id, mode, cle, version_contenu, jour, graine, regle, valeur, verdict_bot) values ($1, 'daily', $2, 'v', $3, 1, 'sang', $4, $5)",
+          [A, `daily|v|j:${Math.random()}`, jour, valeur, verdict]);
+      await expect(pose(-1, "humain", 300)).rejects.toThrow(/performance_valeurs_positives/);
+      await expect(pose(3, "robot", 300)).rejects.toThrow(/performance_verdict_bot/);
+      await expect(pose(3, "humain", null)).rejects.toThrow(/performance_jour_du_daily/);
+      await expect(pose(3, "automatisé", 300)).resolves.toBeDefined();
+    });
+
+    it.skipIf(!!JUSQUA)("la base refuse un fournisseur, un pseudo ou un code d'ami hors des formes du code", async () => {
+      await cree(A);
+      await expect(sql("insert into lien_plateforme (fournisseur, id_externe, utilisateur_id) values ('steam', 'x', $1)", [A]))
+        .rejects.toThrow(/lien_plateforme_fournisseur/);
+      await expect(sql("update utilisateur set pseudo = 'QUINZECARACTERE' where id = $1", [A])).rejects.toThrow(/utilisateur_pseudo_longueur/);
+      await expect(sql("update utilisateur set code_ami = 'ABCDE1' where id = $1", [A])).rejects.toThrow(/utilisateur_code_ami_format/);
+      await expect(sql("update utilisateur set code_ami = 'ABCDE2' where id = $1", [A])).resolves.toBeDefined();
+    });
+
+    /*
+     * LA BASE EST LA SOURCE DU CATALOGUE (ADR 0013) : le module que le jeu
+     * importe doit être, octet pour octet, ce que le générateur écrit depuis
+     * une base reconstruite par les migrations. Un fichier édité à la main, ou
+     * une migration de catalogue sans régénération, tombe ici.
+     *
+     * Sauté sous `TOR_BASE_JUSQUA` : une base arrêtée avant une migration de
+     * catalogue n'a pas le catalogue d'aujourd'hui, et c'est voulu.
+     */
+    it.skipIf(!!JUSQUA)("le module généré est ce que la base contient (toutes migrations appliquées)", async () => {
+      expect(ecrisModule(await litCatalogue(URL_BASE!))).toBe(readFileSync(FICHIER, "utf8"));
     });
 
     /*

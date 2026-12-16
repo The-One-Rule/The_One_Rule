@@ -3,11 +3,13 @@ import { rChance, rInt } from "../rng.js";
 import { STEP_MS } from "../difficulty.js";
 import { INSTRUCTIONS } from "../instructions/index.js";
 import { COLOR_IDS, FIELD_H, FIELD_W } from "../types.js";
-import type { ColorId, Entity, OneRule } from "../types.js";
+import type { ColorId, Comportement, Entity, OneRule } from "../types.js";
 import { VOWELS } from "../instructions/index.js";
 import { targets } from "./cibles.js";
 import { regleRancuneDepuisId } from "./rancune.js";
 import { regleCachee, regleSalonDepuisId } from "./salon.js";
+import { REGLES_CATALOGUE } from "../catalogue.genere.js";
+
 
 /* ------------------------------------------------------------------ *
  * Helpers partagés
@@ -38,11 +40,7 @@ const noJudge = () => null;
  * enfreindre, la manche bascule et il faut ne rien faire.
  * ================================================================== */
 
-const LE_SANG: OneRule = {
-  id: "sang",
-  name: "LE SANG",
-  brief: "Ne clique jamais sur du rouge. Une consigne finira par te le demander.",
-  traps: true,
+const LE_SANG: Comportement = {
   forbids: (want, ents) => targets(want, ents).some((e) => e.color === "garance"),
   judge: (a) =>
     a.kind === "click" && a.ent?.color === "garance" ? MOTIFS.rouge : null,
@@ -60,20 +58,12 @@ const LE_SANG: OneRule = {
  * d'obtenir une règle qui piège ET qui se lit en 200 ms. Sans imagination,
  * exprès.
  */
-const L_AZUR: OneRule = {
-  id: "azur",
-  name: "L'AZUR",
-  brief: "Ne clique jamais sur du bleu. Une consigne finira par te le demander.",
-  traps: true,
+const L_AZUR: Comportement = {
   forbids: (want, ents) => targets(want, ents).some((e) => e.color === "azur"),
   judge: (a) => (a.kind === "click" && a.ent?.color === "azur" ? MOTIFS.bleu : null),
 };
 
-const LA_POINTE: OneRule = {
-  id: "pointe",
-  name: "LA POINTE",
-  brief: "Ne clique jamais un triangle, même quand la consigne le désigne.",
-  traps: true,
+const LA_POINTE: Comportement = {
   forbids: (want, ents) => targets(want, ents).some((e) => e.shape === "triangle"),
   judge: (a) =>
     a.kind === "click" && a.ent?.shape === "triangle" ? MOTIFS.triangle : null,
@@ -87,31 +77,19 @@ const LA_POINTE: OneRule = {
  * mécanique, mais elle mord plus souvent — et c'est voulu : le catalogue
  * manquait de règles piégeantes FACILES, pas de règles astucieuses.
  */
-const LA_ROUE: OneRule = {
-  id: "roue",
-  name: "LA ROUE",
-  brief: "Ne clique jamais un rond, même quand la consigne le désigne.",
-  traps: true,
+const LA_ROUE: Comportement = {
   forbids: (want, ents) => targets(want, ents).some((e) => e.shape === "rond"),
   judge: (a) => (a.kind === "click" && a.ent?.shape === "rond" ? MOTIFS.rond : null),
 };
 
-const LA_VOYELLE: OneRule = {
-  id: "voyelle",
-  name: "LA VOYELLE",
-  brief: "Ne tape jamais A E I O U Y, même si la consigne l'exige.",
-  traps: true,
+const LA_VOYELLE: Comportement = {
   forbids: (want) =>
     (want.kind === "key" && VOWELS.includes(want.key)) ||
     false,
   judge: (a) => (a.kind === "key" && VOWELS.includes(a.key) ? MOTIFS.voyelle : null),
 };
 
-const LE_COLOSSE: OneRule = {
-  id: "colosse",
-  name: "LE COLOSSE",
-  brief: "Ne clique jamais la plus grosse forme de l'écran. Repère-la avant d'agir.",
-  traps: true,
+const LE_COLOSSE: Comportement = {
   forbids: (want, ents) => {
     const big = uniqueBiggest(ents);
     return !!big && targets(want, ents).some((e) => e === big);
@@ -129,11 +107,7 @@ const LE_COLOSSE: OneRule = {
  */
 const BANNED_X = FIELD_W * 0.2;
 
-const LE_GAUCHER: OneRule = {
-  id: "gaucher",
-  name: "LE GAUCHER",
-  brief: "Ne clique jamais la première colonne. Elle est hachurée, aucun clic n'y est toléré.",
-  traps: true,
+const LE_GAUCHER: Comportement = {
   zone: [{ x0: 0, x1: BANNED_X, y0: 0, y1: FIELD_H }],
   forbids: (want, ents) => targets(want, ents).some((e) => e.x < BANNED_X),
   judge: (a) => (a.kind === "click" && a.x < BANNED_X ? MOTIFS.zoneInterdite : null),
@@ -153,11 +127,7 @@ const LE_GAUCHER: OneRule = {
 const seuleDeSaForme = (e: Entity, ents: Entity[]): boolean =>
   ents.filter((x) => x.shape === e.shape).length === 1;
 
-const LE_SOLITAIRE: OneRule = {
-  id: "solitaire",
-  name: "LE SOLITAIRE",
-  brief: "Ne clique jamais une forme seule de son genre à l'écran. Compte avant d'agir.",
-  traps: true,
+const LE_SOLITAIRE: Comportement = {
   forbids: (want, ents) => targets(want, ents).some((e) => seuleDeSaForme(e, ents)),
   judge: (a, ctx) =>
     a.kind === "click" && a.ent && seuleDeSaForme(a.ent, ctx.round.ents)
@@ -191,11 +161,7 @@ const CELL_H = FIELD_H / 3;
 const dansUnAngle = (e: Entity): boolean =>
   (e.ox < CELL_W || e.ox > FIELD_W - CELL_W) && (e.oy < CELL_H || e.oy > FIELD_H - CELL_H);
 
-const LES_ANGLES: OneRule = {
-  id: "angles",
-  name: "LES ANGLES",
-  brief: "Ne clique jamais dans les quatre coins. Ils sont hachurés.",
-  traps: true,
+const LES_ANGLES: Comportement = {
   zone: [
     { x0: 0, x1: CELL_W, y0: 0, y1: CELL_H },
     { x0: FIELD_W - CELL_W, x1: FIELD_W, y0: 0, y1: CELL_H },
@@ -206,11 +172,7 @@ const LES_ANGLES: OneRule = {
   judge: (a) => (a.kind === "click" && a.ent && dansUnAngle(a.ent) ? MOTIFS.angle : null),
 };
 
-const LA_SECONDE: OneRule = {
-  id: "seconde",
-  name: "LA SECONDE",
-  brief: "N'agis jamais dans les 400 premières millisecondes d'une manche. Attends.",
-  traps: false,
+const LA_SECONDE: Comportement = {
   forbids: noForbid,
   judge: (a, ctx) =>
     a.kind !== "release" && ctx.elapsedMs < 400 ? MOTIFS.tropTot : null,
@@ -221,11 +183,7 @@ const LA_SECONDE: OneRule = {
  * Elles ne créent pas de pièges : elles altèrent la présentation.
  * ================================================================== */
 
-const L_ECLAIR: OneRule = {
-  id: "eclair",
-  name: "L'ÉCLAIR",
-  brief: "La consigne ne s'affiche qu'un instant, puis disparaît. Lis vite, retiens.",
-  traps: false,
+const L_ECLAIR: Comportement = {
   forbids: noForbid,
   judge: noJudge,
   transform: (round, _rng, level) => ({
@@ -234,11 +192,7 @@ const L_ECLAIR: OneRule = {
   }),
 };
 
-const LE_MENTEUR: OneRule = {
-  id: "menteur",
-  name: "LE MENTEUR",
-  brief: "Une consigne sur cinq est fausse et se corrige après un instant. Ne te fie pas au premier regard.",
-  traps: false,
+const LE_MENTEUR: Comportement = {
   forbids: noForbid,
   judge: noJudge,
   transform: (round, rng) => {
@@ -255,11 +209,7 @@ const LE_MENTEUR: OneRule = {
   },
 };
 
-const LE_DALTONIEN: OneRule = {
-  id: "daltonien",
-  name: "LE DALTONIEN",
-  brief: "Les noms de couleur s'affichent dans la mauvaise couleur. Lis le mot, ignore l'encre.",
-  traps: false,
+const LE_DALTONIEN: Comportement = {
   forbids: noForbid,
   judge: noJudge,
   transform: (round, rng) => {
@@ -269,11 +219,7 @@ const LE_DALTONIEN: OneRule = {
   },
 };
 
-const LE_JUMEAU: OneRule = {
-  id: "jumeau",
-  name: "LE JUMEAU",
-  brief: "Chaque action doit être faite deux fois de suite. Une seule ne compte pas.",
-  traps: false,
+const LE_JUMEAU: Comportement = {
   forbids: noForbid,
   judge: noJudge,
   /*
@@ -296,11 +242,7 @@ const LE_JUMEAU: OneRule = {
         },
 };
 
-const L_ACCELERATION: OneRule = {
-  id: "acceleration",
-  name: "L'ACCÉLÉRATION",
-  brief: "Tout va 30 % plus vite, du début à la fin. Aucun interdit, juste moins de temps.",
-  traps: false,
+const L_ACCELERATION: Comportement = {
   forbids: noForbid,
   judge: noJudge,
   transform: (round) => ({ ...round, durationMs: Math.round(round.durationMs * 0.7) }),
@@ -310,11 +252,7 @@ const L_ACCELERATION: OneRule = {
  * FAMILLE 3 — LA CONTRAINTE PHYSIQUE
  * ================================================================== */
 
-const LA_MAIN_GAUCHE: OneRule = {
-  id: "mainGauche",
-  name: "LA MAIN GAUCHE",
-  brief: "Garde ESPACE enfoncée du début à la fin. Joue avec la souris et l'autre main.",
-  traps: false,
+const LA_MAIN_GAUCHE: Comportement = {
   watchRelease: " ",
   forbids: noForbid,
   judge: (a) => (a.kind === "release" && a.key === " " ? MOTIFS.espace : null),
@@ -398,24 +336,51 @@ export function withoutLetters(rule: OneRule, pool: OneRule[] = ONE_RULES): OneR
   return rule;
 }
 
-export const ONE_RULES: OneRule[] = [
-  LE_SANG,
-  L_AZUR,
-  LA_POINTE,
-  LA_ROUE,
-  LE_SOLITAIRE,
-  LES_ANGLES,
-  LA_VOYELLE,
-  LE_COLOSSE,
-  LE_GAUCHER,
-  LA_SECONDE,
-  L_ECLAIR,
-  LE_MENTEUR,
-  LE_DALTONIEN,
-  LE_JUMEAU,
-  L_ACCELERATION,
-  LA_MAIN_GAUCHE,
-];
+/**
+ * Le COMPORTEMENT de chaque règle, par son code.
+ *
+ * Les DONNÉES — ordre, nom, brief, piège — viennent de la base, par le module
+ * généré `catalogue.genere.ts` (ADR 0013). Ce qui reste ici est ce qu'une
+ * table ne sait pas porter : des fonctions. Une règle ajoutée en base sans
+ * comportement ici fait échouer le chargement du moteur, et
+ * `tests/catalogue.test.ts` le dit avant : c'est une erreur de livraison, pas
+ * un cas à rattraper en silence.
+ */
+const COMPORTEMENTS: Readonly<Record<string, Comportement>> = {
+  sang: LE_SANG,
+  azur: L_AZUR,
+  pointe: LA_POINTE,
+  roue: LA_ROUE,
+  solitaire: LE_SOLITAIRE,
+  angles: LES_ANGLES,
+  voyelle: LA_VOYELLE,
+  colosse: LE_COLOSSE,
+  gaucher: LE_GAUCHER,
+  seconde: LA_SECONDE,
+  eclair: L_ECLAIR,
+  menteur: LE_MENTEUR,
+  daltonien: LE_DALTONIEN,
+  jumeau: LE_JUMEAU,
+  acceleration: L_ACCELERATION,
+  mainGauche: LA_MAIN_GAUCHE,
+};
+
+/** Les codes qui ont un comportement — exposés pour le test d'accord avec la base. */
+export const CODES_AVEC_COMPORTEMENT: readonly string[] = Object.keys(COMPORTEMENTS);
+
+/**
+ * Le catalogue joué : chaque ligne de la base, dans SON ordre, unie à son
+ * comportement. ⚠️ L'ordre est du jeu (« le suivant du catalogue », mélange
+ * des salons) : il vient de `regle.ordre`, jamais d'ici.
+ *
+ * Le nom et le brief du moteur sont le FRANÇAIS canonique, comme avant ;
+ * l'affichage traduit depuis le même catalogue (`src/i18n.ts`).
+ */
+export const ONE_RULES: OneRule[] = REGLES_CATALOGUE.map((r) => {
+  const c = COMPORTEMENTS[r.code];
+  if (!c) throw new Error(`catalogue : la règle « ${r.code} » est en base sans comportement dans src/engine/rules`);
+  return { id: r.code, name: r.nom.fr, brief: r.brief.fr, traps: r.piege, ...c };
+});
 
 /**
  * La règle d'un identifiant — celui du catalogue, ou celui qu'envoie le salon.

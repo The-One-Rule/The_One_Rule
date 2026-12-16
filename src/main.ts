@@ -32,7 +32,7 @@ import { actionsDeFin } from "./render/finactions";
 import { dessineCarte, donneesCarte } from "./render/partage";
 import { estMaitrisee, resteAMaitriser } from "./game/maitrise";
 import { classementDuJour, scoresDuJour } from "./compte";
-import { etatCarte } from "./render/carte";
+import { etatCarte, imageDeCarte } from "./render/carte";
 import type { EtatCarte } from "./render/carte";
 import * as P from "./game/progress";
 import { doitDemanderAvis, nettoieAvis } from "./game/avis";
@@ -1950,7 +1950,7 @@ function renderCodex(): void {
   const montreResiste = !!resiste && (recResiste?.runs ?? 0) >= 2;
   $("resiste").classList.toggle("hidden", !montreResiste);
   if (montreResiste && resiste) {
-    $<HTMLImageElement>("resisteImg").src = `/cartes/${resiste.id}.png`;
+    $<HTMLImageElement>("resisteImg").src = imageDeCarte(resiste.id) ?? "";
     $("resisteNom").textContent = nomDeRegle(resiste.id, resiste.name);
     $("resisteNote").textContent = t("resisteNote")(
       recResiste?.runs ?? 0,
@@ -2081,7 +2081,7 @@ function renderCodex(): void {
     const verrou = etat === "verrouillee";
     const vue = verrou
       ? `<div class="carte__censure" aria-hidden="true"><span class="carte__interro">?</span></div>`
-      : `<img class="carte__img" src="/cartes/${r.id}.png" width="64" height="64" alt="" loading="lazy" decoding="async" />`;
+      : `<img class="carte__img" src="${imageDeCarte(r.id) ?? ""}" width="64" height="64" alt="" loading="lazy" decoding="async" />`;
     /*
      * TROIS ZONES, comme la maquette : la FAMILLE et l'avancement en bandeau,
      * la scène au milieu, le NOM et l'ÉTAT en pied. Le cadre entier prend la
@@ -2917,9 +2917,10 @@ function ligneDemande(d: Demandeur, boutons: HTMLButtonElement[]): HTMLLIElement
   const visage = document.createElement("span");
   visage.className = "ami__visage";
   const carte = carteValide(d.carte);
-  if (carte) {
+  const image = carte ? imageDeCarte(carte) : null;
+  if (image) {
     visage.classList.add("a-vignette");
-    visage.innerHTML = `<img class="ami__carte" src="/cartes/${carte}.png" width="40" height="40" alt="" loading="lazy" />`;
+    visage.innerHTML = `<img class="ami__carte" src="${image}" width="40" height="40" alt="" loading="lazy" />`;
   }
   visage.insertAdjacentHTML("beforeend", `<i class="ami__signe">${glyphSvg(glyphFromIndex(d.glyphe), carte ? 14 : 22)}</i>`);
   const nom = document.createElement("b");
@@ -3016,11 +3017,12 @@ function peintCercle(c: Cercle): void {
     li.querySelector<HTMLElement>(".ami__rang")!.textContent = a.rang ? t("rangEme")(a.rang) : "—";
     const visage = li.querySelector<HTMLElement>(".ami__visage")!;
     const carte = carteValide(a.carte);
-    if (carte) {
+    const image = carte ? imageDeCarte(carte) : null;
+    if (image) {
       // La carte de visite en vignette ; le signe par-dessus, dans un coin,
       // pour que deux amis à la même carte se distinguent encore.
       visage.classList.add("a-vignette");
-      visage.innerHTML = `<img class="ami__carte" src="/cartes/${carte}.png" width="40" height="40" alt="" loading="lazy" />`;
+      visage.innerHTML = `<img class="ami__carte" src="${image}" width="40" height="40" alt="" loading="lazy" />`;
     }
     visage.insertAdjacentHTML("beforeend", `<i class="ami__signe">${glyphSvg(glyphFromIndex(a.glyphe), carte ? 14 : 22)}</i>`);
     // `textContent` et jamais `innerHTML` : un pseudo vient d'un joueur.
@@ -4466,7 +4468,7 @@ function ouvreFiche(r: OneRule): void {
 
   const T = tp();
   $("ficheVue").innerHTML =
-    `<img class="fiche__img" src="/cartes/${r.id}.png" width="64" height="64" alt="" />`;
+    `<img class="fiche__img" src="${imageDeCarte(r.id) ?? ""}" width="64" height="64" alt="" />`;
   const taux = tauxPiege(r);
   $("ficheFamille").textContent =
     NOM_FAMILLE[familleDe(r)]() + (taux !== null ? `  ·  ${t("ficheTaux")(`${taux.toFixed(1)} %`)}` : "");
@@ -5831,8 +5833,9 @@ function carteVignette(ruleId: string): string {
    * son texte, et un cadre vide se lit comme un chargement raté — c'est
    * exactement pourquoi le podium se tait quand il n'a rien à montrer.
    */
-  if (!ONE_RULES.some((r) => r.id === ruleId)) return "";
-  return `<img class="vignette" src="/cartes/${ruleId}.png" width="64" height="64" alt="" decoding="async" />`;
+  const image = imageDeCarte(ruleId);
+  if (!image) return "";
+  return `<img class="vignette" src="${image}" width="64" height="64" alt="" decoding="async" />`;
 }
 
 function majGouttieres(): void {
@@ -5852,7 +5855,7 @@ function majGouttieres(): void {
 
   el.classList.remove("hidden");
 
-  $<HTMLImageElement>("goutImg").src = `/cartes/${r.id}.png`;
+  $<HTMLImageElement>("goutImg").src = imageDeCarte(r.id) ?? "";
   $("goutNom").textContent = nomDeRegle(r.id, r.name);
   /*
    * La jauge : les cinq niveaux du CHAPITRE, allumés quand ils ont au moins

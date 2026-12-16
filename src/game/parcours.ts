@@ -27,6 +27,7 @@
  * forme exacte, donc la plomberie de `main.ts` et de `Session` n'a pas bougé.
  */
 import type { Annonce, Palier } from "./escalier.js";
+import { CHAPITRES_CATALOGUE } from "../engine/catalogue.genere.js";
 
 /* ------------------------------------------------------------------ *
  * Les chapitres
@@ -44,25 +45,11 @@ import type { Annonce, Palier } from "./escalier.js";
  *     5 à 7 : LE GAUCHER, LE SOLITAIRE) pour la seconde moitié ;
  *   · les trois règles qui dépendent de l'appareil ferment la marche — elles
  *     sont sautées là où elles sont injouables, sans rien bloquer.
+ *
+ * ⚠️ Cet ordre vit en BASE depuis le 16/12/2026 (`chapitre.numero`, ADR 0013) :
+ * le changer, c'est une migration puis `npm run catalogue:genere`.
  */
-export const CHAPITRES: readonly string[] = [
-  "sang",
-  "azur",
-  "roue",
-  "jumeau",
-  "pointe",
-  "colosse",
-  "seconde",
-  "angles",
-  "eclair",
-  "gaucher",
-  "menteur",
-  "solitaire",
-  "acceleration",
-  "voyelle",
-  "daltonien",
-  "mainGauche",
-];
+export const CHAPITRES: readonly string[] = CHAPITRES_CATALOGUE;
 
 /* ------------------------------------------------------------------ *
  * Les niveaux

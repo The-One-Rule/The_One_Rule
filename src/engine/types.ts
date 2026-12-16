@@ -315,6 +315,12 @@ export interface OneRule {
   zone?: readonly ZoneRect[];
 }
 
+/**
+ * Ce qu'une règle EST, moins ce que la base en dit (ADR 0013) : le nom, le
+ * brief et le drapeau de piège viennent du module généré, le reste du code.
+ */
+export type Comportement = Omit<OneRule, "id" | "name" | "brief" | "traps">;
+
 export type Outcome =
   | { kind: "pending" }
   | { kind: "survive"; trap: boolean }

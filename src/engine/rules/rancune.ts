@@ -33,6 +33,7 @@
  * Module PUR : aucune horloge, aucun hasard non seedé.
  */
 
+import { donneesDeSalon } from "./salon.js";
 import { MOTIFS } from "../motifs.js";
 import { hashStr, mulberry32, rInt } from "../rng.js";
 import { SHAPE_IDS } from "../types.js";
@@ -77,9 +78,9 @@ export function rancune(forme: ShapeId): OneRule {
   if (connue) return connue;
   const regle: OneRule = {
     id: `${RANCUNE}:${forme}`,
-    name: "LA RANCUNE",
-    brief: `Ne clique jamais un ${NOM_FR[forme]} : il t'a coûté une vie. Chaque vie perdue change ta rancune.`,
-    traps: true,
+    name: BASE.nom.fr,
+    brief: composeRancune(BASE.brief.fr, NOM_FR[forme]),
+    traps: BASE.piege,
     forbids: (want, ents) => targets(want, ents).some((e) => e.shape === forme),
     judge: (a) => (a.kind === "click" && a.ent?.shape === forme ? MOTIFS.rancune : null),
   };
@@ -88,6 +89,18 @@ export function rancune(forme: ShapeId): OneRule {
 }
 
 const NOM_FR: Record<ShapeId, string> = { carre: "carré", rond: "rond", triangle: "triangle" };
+
+/** Ce que la base dit de LA RANCUNE (migration 4) : nom, gabarits de brief, piège. */
+const BASE = donneesDeSalon(RANCUNE);
+
+/**
+ * Un brief de LA RANCUNE, depuis son GABARIT en base : `{forme}` devient le nom
+ * de la forme, `{FORME}` le même en capitales — le mot qu'on cherche des yeux
+ * sur le terrain. Partagée avec l'affichage (`i18n.ts`), qui lui passe le nom
+ * de la forme dans la langue courante.
+ */
+export const composeRancune = (gabarit: string, forme: string): string =>
+  gabarit.replaceAll("{FORME}", forme.toUpperCase()).replaceAll("{forme}", forme);
 
 /** La règle d'un identifiant de salon, ou `undefined` s'il n'en est pas une. */
 export function regleRancuneDepuisId(id: string): OneRule | undefined {

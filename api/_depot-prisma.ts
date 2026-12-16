@@ -16,7 +16,7 @@
 
 import { agregatsVides, estIdCompte, litApparence } from "../shared/compte.js";
 import type { Agregats, Apparence } from "../shared/compte.js";
-import { litEtatBoutique, litReponseAchat } from "../shared/boutique.js";
+import { MAX_IMPORT_PIECES, litEtatBoutique, litReponseAchat } from "../shared/boutique.js";
 import type { EtatBoutiqueCompte, ReponseAchat, ReponseImport } from "../shared/boutique.js";
 import { projette } from "./_projection.js";
 import { cleanEnv } from "../src/env.js";
@@ -376,6 +376,9 @@ export class DepotPrisma implements Depot {
       await tx.progressionChapitre.deleteMany({ where: { utilisateurId: id } });
       await tx.amitie.deleteMany({ where: { OR: [{ utilisateurId: id }, { amiId: id }] } });
       await tx.demandeAmi.deleteMany({ where: { OR: [{ deId: id }, { aId: id }] } });
+      // RGPD : l'archive de 0008 (`@@ignore`, donc hors du client) gardait qui
+      // avait voulu être ami avec qui. Elle part avec le reste.
+      await tx.$executeRaw`delete from archive_demande_ami_0008 where de_id = ${id}::uuid or a_id = ${id}::uuid`;
       // Le style porté AVANT les possessions : la clé composée l'exige.
       await tx.utilisateur.update({ where: { id }, data: { skinPorteId: null } });
       await tx.skinUtilisateur.deleteMany({ where: { utilisateurId: id } });
@@ -735,6 +738,12 @@ export class DepotPrisma implements Depot {
    * L'IMPORT d'un appareil : ses pièces et ses styles rejoignent le compte, UNE
    * fois par appareil (clé « import:<appareil> » du grand livre). Les styles
    * importés ne sont pas débités : ils ont été payés sur l'appareil.
+   *
+   * ⚠️ PLAFOND CUMULÉ PAR COMPTE (audit de la base, 16/12). L'appareil est
+   * nommé par le CLIENT : « une fois par appareil » se contournait en
+   * inventant un appareil à chaque appel, et chaque appel créditait
+   * `MAX_IMPORT_PIECES`. Le total importé, tous appareils confondus, ne
+   * dépasse plus ce plafond — lu dans le grand livre, sous le verrou du compte.
    */
   async importeBoutique(id: string, appareil: string, pieces: number, codes: readonly string[]): Promise<ReponseImport> {
     const inconnu: ReponseImport = { pieces: 0, porte: null, possedes: [], issue: "inconnu" };
@@ -747,9 +756,11 @@ export class DepotPrisma implements Depot {
         issue,
       });
       if (await tx.mouvementPieces.findUnique({ where: { utilisateurId_cle: { utilisateurId: id, cle } } })) return etat("deja");
-      if (pieces > 0) {
-        await tx.mouvementPieces.create({ data: { utilisateurId: id, delta: pieces, motif: "import", cle } });
-        await tx.utilisateur.update({ where: { id }, data: { pieces: { increment: pieces } } });
+      const deja = await tx.mouvementPieces.aggregate({ where: { utilisateurId: id, motif: "import" }, _sum: { delta: true } });
+      const credit = Math.min(pieces, Math.max(0, MAX_IMPORT_PIECES - (deja._sum.delta ?? 0)));
+      if (credit > 0) {
+        await tx.mouvementPieces.create({ data: { utilisateurId: id, delta: credit, motif: "import", cle } });
+        await tx.utilisateur.update({ where: { id }, data: { pieces: { increment: credit } } });
       }
       const skins = await tx.skin.findMany({ where: { code: { in: [...codes] } }, select: { id: true } });
       if (skins.length > 0) {

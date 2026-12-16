@@ -16,3 +16,4 @@
 # `git diff` — un changement de dépendance se relit, c'est de la sécurité.
 # En conflit, le régénérer (`npm install`) plutôt que le résoudre à la main.
 package-lock.json linguist-generated=true
+src/engine/catalogue.genere.ts linguist-generated=true
