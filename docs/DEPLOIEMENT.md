@@ -486,8 +486,16 @@ garantit : durée, PITR) ; celle-ci est la copie HORS de Supabase.
 **À poser une fois** — sur le poste de Pierre :
 
 ```bash
-age-keygen -o tor-sauvegarde.txt   # affiche « Public key: age1… »
+age-keygen -pq=false -o tor-sauvegarde.txt   # affiche « Public key: age1… »
 ```
+
+⚠️ **`-pq=false` est nécessaire.** Depuis age 1.4.0 (01/12/2026),
+`age-keygen` produit par défaut une clé POST-QUANTIQUE (`age1pq1…`, près de
+2 000 caractères), et l'`age` du runner (Ubuntu, 1.1.1) ne sait pas
+l'utiliser : le flux échouait au chiffrement, après tout le reste (premier
+passage réel, 16/12/2026). Il la refuse désormais d'entrée. Si `age-keygen`
+répond que `-pq` est inconnu, votre version est antérieure à 1.4.0 et
+produit déjà une clé classique : retirer l'option.
 
 `tor-sauvegarde.txt` est la clé PRIVÉE : hors du dépôt, en **deux** lieux
 (gestionnaire de mots de passe + un second support). Perdue, toutes les

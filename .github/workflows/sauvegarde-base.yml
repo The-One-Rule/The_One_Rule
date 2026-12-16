@@ -30,7 +30,7 @@
 #   · SAUVEGARDE_DIRECT_URL : la base de production, connexion directe ou
 #     pooler en mode SESSION (pg_dump tient une transaction longue) — sous le
 #     rôle `tor_lecture` dès la migration 6 : la sauvegarde ne fait que lire ;
-#   · SAUVEGARDE_CLE_AGE : la clé PUBLIQUE `age1…` (`age-keygen -o cle.txt`,
+#   · SAUVEGARDE_CLE_AGE : la clé PUBLIQUE `age1…` CLASSIQUE (`age-keygen -pq=false -o cle.txt`,
 #     la ligne « public key »). Garder `cle.txt` hors du dépôt, en deux lieux.
 #
 # Restaurer pour de vrai : docs/DEPLOIEMENT.md, « La sauvegarde ».
@@ -69,6 +69,12 @@ jobs:
             exit 1
           fi
           case "$CLE_AGE" in
+            # Clé POST-QUANTIQUE (`age1pq1…`) : `age-keygen` en produit par
+            # défaut depuis age 1.4.0 (01/12/2026), et l'`age` d'Ubuntu (1.1.1)
+            # ne sait pas l'utiliser — « couldn't start plugin: age-plugin-pq »,
+            # APRÈS dump et restauration (premier passage réel, 16/12/2026).
+            # Refusée ici, avant tout travail, en disant quoi faire.
+            age1pq1*) echo "::error::SAUVEGARDE_CLE_AGE est une clé post-quantique (age1pq1…), que l'age du runner ne sait pas utiliser. En générer une classique : age-keygen -pq=false -o tor-sauvegarde.txt"; exit 1 ;;
             age1*) ;;
             *) echo "::error::SAUVEGARDE_CLE_AGE doit être une clé PUBLIQUE age (age1…), jamais la clé privée."; exit 1 ;;
           esac
