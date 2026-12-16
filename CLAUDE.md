@@ -784,6 +784,43 @@ Deux façons propres de s'en passer, toutes deux en place :
 **Branche** `master`, travail en branches et PR. **Vérification** : la
 liste du §2, toute reprise par la CI.
 
+### Audit de la base : sécurité et intégrité (16/12/2026) — branche `correctif/integrite-base`
+
+Suite de l'inspection de la base de production. Migration `3_securite_et_integrite`
+et deux corrections du dépôt ; ce qui ne se déduit pas du code :
+
+- ⚠️ **`_prisma_migrations` était lisible ET modifiable par la clé publique.**
+  Prisma la crée hors des migrations (le test « toute table a son RLS » ne la
+  voyait pas), et Supabase donne par défaut tous les droits à `anon` et
+  `authenticated` : 140 droits relevés en production. Une ligne ajoutée y fait
+  sauter une migration future en silence. Simulé sur une base aux rôles de
+  Supabase : 140 → 0, RLS posé, et une table créée ensuite naît sans droits.
+- ⚠️ **Le pré-contrôle s'arrête AVANT tout changement** s'il trouve une ligne
+  qui violerait un CHECK neuf, et la nomme. Éprouvé : 0 contrainte posée sur
+  une base fautive.
+- **L'import de pièces est plafonné CUMULÉ** par compte : l'appareil vient du
+  client, et « une fois par appareil » se contournait en en inventant un par
+  appel. ⚠️ Le plafond reste `MAX_IMPORT_PIECES` = 1 000 000, soit plus de
+  600 fois la boutique entière (1 500) : UN import suffit encore à tout
+  acheter. Le baisser est une décision (la boutique du compte n'est branchée
+  sur aucun écran).
+- **RGPD** : `supprime()` efface l'archive de 0008 ; la migration purge celle
+  des comptes déjà supprimés.
+- ⚠️ **Retiré de l'audit, c'était mon erreur** : « `vu_le` réécrit à chaque
+  requête ». `touche` n'est appelée qu'à la connexion et au renouvellement.
+- Mesuré : 1 439 tests sur PostgreSQL ; chaque correctif retiré fait tomber
+  son test (plafond, archive, CHECK verdict, CHECK code ami — ces deux-là en
+  les retirant de la MIGRATION : le contrat reconstruit la base, une
+  contrainte ôtée à la main revient). Le code passe le contrat sur la base
+  d'avant la migration 3 : ordre de mise en production libre.
+- **Reste, côté Pierre** : couper l'API Data de Supabase ; vérifier que
+  `DATABASE_URL` n'est posée que pour l'environnement Production de Vercel
+  (sinon les préversions écrivent en prod). **Reste, décisions** : le plafond
+  d'import, une seule source pour le carnet (JSONB ou tables), les vues à la
+  place de `statistique`/`meilleur_score`, une table d'événements en base, et
+  — de la revue de sécurité — une limite de débit sur `/api/collect` et des
+  en-têtes de sécurité (CSP).
+
 ### Le catalogue vit en base (16/12/2026) — branche `refonte/catalogue-en-base`
 
 Directive de Pierre : « je ne veux pas que regle, carte etc recopie des
