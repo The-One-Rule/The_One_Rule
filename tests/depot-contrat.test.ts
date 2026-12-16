@@ -30,6 +30,7 @@ import type { Depot, Perf } from "../api/_depot";
 import { agregatsVides } from "../shared/compte";
 import type { Agregats } from "../shared/compte";
 import { FICHIER, ecrisModule, litCatalogue } from "../scripts/catalogue.mjs";
+import { MAX_IMPORT_PIECES } from "../shared/boutique";
 
 const URL_BASE = process.env.TOR_BASE_TEST_URL?.trim() || null;
 
@@ -310,6 +311,21 @@ describe.each(FABRIQUES)("le dépôt (%s)", (nom, fabrique) => {
       expect(await d.porteSkin(A, "pixel")).toBe(false);
     });
 
+    /*
+     * L'appareil est nommé par le CLIENT. Sans plafond CUMULÉ, inventer un
+     * appareil par appel créditait MAX_IMPORT_PIECES à chaque fois (audit de
+     * la base, 16/12/2026).
+     */
+    it("le plafond d'import est CUMULÉ sur tous les appareils d'un compte", async () => {
+      await cree(A);
+      expect((await d.importeBoutique(A, "app-1", MAX_IMPORT_PIECES - 100, [])).pieces).toBe(MAX_IMPORT_PIECES - 100);
+      expect((await d.importeBoutique(A, "app-2", 500, [])).pieces).toBe(MAX_IMPORT_PIECES);
+      // Un troisième appareil inventé n'ajoute plus rien, mais ses styles passent.
+      const r = await d.importeBoutique(A, "app-3", 500, ["bonbon"]);
+      expect(r).toMatchObject({ pieces: MAX_IMPORT_PIECES, issue: "ok" });
+      expect(r.possedes).toContain("bonbon");
+    });
+
     it("un compte inconnu n'a pas de boutique", async () => {
       expect(await d.boutique(D)).toBeNull();
       expect((await d.acheteSkin(D, "neon", cle(1))).issue).toBe("inconnu");
@@ -376,6 +392,38 @@ describe.each(FABRIQUES)("le dépôt (%s)", (nom, fabrique) => {
       for (const t of ["lien_plateforme", "performance", "statistique", "meilleur_score", "carte_utilisateur", "progression_chapitre", "skin_utilisateur"]) {
         expect(await sql(`select 1 from ${t} where utilisateur_id = $1`, [A]), t).toEqual([]);
       }
+    });
+
+    it("RGPD — la suppression efface aussi l'archive des demandes croisées (0008)", async () => {
+      await cree(A, B);
+      await sql("insert into archive_demande_ami_0008 (de_id, a_id, cree_le) values ($1, $2, now()), ($2, $1, now())", [A, B]);
+      await d.supprime(A);
+      expect(await sql("select 1 from archive_demande_ami_0008 where $1 in (de_id, a_id)", [A])).toEqual([]);
+    });
+
+    /*
+     * Les CHECK de la migration 3 : la base refuse ce que le code n'écrit
+     * jamais — c'est elle qui tient quand quelqu'un écrit ailleurs que par le
+     * dépôt (éditeur SQL de Supabase, script). Sautés sous TOR_BASE_JUSQUA.
+     */
+    it.skipIf(!!JUSQUA)("la base refuse une performance négative, un verdict inconnu, un run du jour sans jour", async () => {
+      await cree(A);
+      const pose = (valeur: number, verdict: string, jour: number | null) =>
+        sql("insert into performance (utilisateur_id, mode, cle, version_contenu, jour, graine, regle, valeur, verdict_bot) values ($1, 'daily', $2, 'v', $3, 1, 'sang', $4, $5)",
+          [A, `daily|v|j:${Math.random()}`, jour, valeur, verdict]);
+      await expect(pose(-1, "humain", 300)).rejects.toThrow(/performance_valeurs_positives/);
+      await expect(pose(3, "robot", 300)).rejects.toThrow(/performance_verdict_bot/);
+      await expect(pose(3, "humain", null)).rejects.toThrow(/performance_jour_du_daily/);
+      await expect(pose(3, "automatisé", 300)).resolves.toBeDefined();
+    });
+
+    it.skipIf(!!JUSQUA)("la base refuse un fournisseur, un pseudo ou un code d'ami hors des formes du code", async () => {
+      await cree(A);
+      await expect(sql("insert into lien_plateforme (fournisseur, id_externe, utilisateur_id) values ('steam', 'x', $1)", [A]))
+        .rejects.toThrow(/lien_plateforme_fournisseur/);
+      await expect(sql("update utilisateur set pseudo = 'QUINZECARACTERE' where id = $1", [A])).rejects.toThrow(/utilisateur_pseudo_longueur/);
+      await expect(sql("update utilisateur set code_ami = 'ABCDE1' where id = $1", [A])).rejects.toThrow(/utilisateur_code_ami_format/);
+      await expect(sql("update utilisateur set code_ami = 'ABCDE2' where id = $1", [A])).resolves.toBeDefined();
     });
 
     /*
