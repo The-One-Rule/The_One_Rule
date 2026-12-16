@@ -294,6 +294,12 @@ base : il importe `src/engine/catalogue.genere.ts`, écrit depuis elle et
 commité. Le comportement d'une règle (`judge`…) reste du code, rattaché au
 `code`.
 
+Les règles de SALON y sont aussi (migration 4) : `regle.salon = true`, ni
+carte ni chapitre, et le module les range à part (`REGLES_SALON_CATALOGUE`) —
+le solo, le run du jour, le carnet et `VERSION_CONTENU` ne les voient pas.
+Les briefs de LA RANCUNE sont des gabarits : `{forme}` (et `{FORME}`, en
+capitales) se remplacent par la forme visée.
+
 Changer un texte, un prix, l'ordre des chapitres, ajouter une règle :
 
 ```bash

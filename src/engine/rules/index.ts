@@ -3,15 +3,13 @@ import { rChance, rInt } from "../rng.js";
 import { STEP_MS } from "../difficulty.js";
 import { INSTRUCTIONS } from "../instructions/index.js";
 import { COLOR_IDS, FIELD_H, FIELD_W } from "../types.js";
-import type { ColorId, Entity, OneRule } from "../types.js";
+import type { ColorId, Comportement, Entity, OneRule } from "../types.js";
 import { VOWELS } from "../instructions/index.js";
 import { targets } from "./cibles.js";
 import { regleRancuneDepuisId } from "./rancune.js";
 import { regleCachee, regleSalonDepuisId } from "./salon.js";
 import { REGLES_CATALOGUE } from "../catalogue.genere.js";
 
-/** Ce qu'une règle EST, moins ce que la base en dit (ADR 0013). */
-type Comportement = Omit<OneRule, "id" | "name" | "brief" | "traps">;
 
 /* ------------------------------------------------------------------ *
  * Helpers partagés

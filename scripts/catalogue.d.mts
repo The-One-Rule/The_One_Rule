@@ -4,6 +4,8 @@ export interface LigneRegle {
   code: string;
   piege: boolean;
   maintien: boolean;
+  /** Règle de salon seulement (migration 4). Absent = false. */
+  salon?: boolean;
   nom_fr: string;
   nom_en: string;
   brief_fr: string;

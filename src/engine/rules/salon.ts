@@ -33,11 +33,37 @@
  * Module PUR : aucune horloge, aucun hasard non seedé (`architecture.test`).
  */
 
+import { REGLES_SALON_CATALOGUE } from "../catalogue.genere.js";
 import { MOTIFS } from "../motifs.js";
 import { hashStr, mulberry32, rChance, rInt } from "../rng.js";
 import { FIELD_H, FIELD_W } from "../types.js";
-import type { ColorId, Entity, OneRule, Round, Step } from "../types.js";
+import type { ColorId, Comportement, Entity, OneRule, Round, Step } from "../types.js";
 import { targets } from "./cibles.js";
+
+/**
+ * Les règles de salon que le code sait JOUER. Une ligne en base absente d'ici
+ * serait une règle qu'aucun salon ne tire, sans erreur : `tests/catalogue`
+ * exige que les deux listes soient égales.
+ */
+export const CODES_SALON_AVEC_COMPORTEMENT = new Set<string>();
+
+/**
+ * Une règle de salon : ce que la BASE en dit (nom, brief, piège — migration
+ * 4, `regle.salon`), plus son comportement, qui reste du code. Une règle en
+ * base sans comportement, ou l'inverse, fait refuser le chargement du moteur :
+ * mieux vaut une panne au démarrage qu'une règle muette en partie.
+ */
+export function donneesDeSalon(code: string): (typeof REGLES_SALON_CATALOGUE)[number] {
+  CODES_SALON_AVEC_COMPORTEMENT.add(code);
+  const d = REGLES_SALON_CATALOGUE.find((r) => r.code === code);
+  if (!d) throw new Error(`catalogue : la règle de salon « ${code} » a un comportement mais n'est pas en base`);
+  return d;
+}
+
+const deLaBase = (code: string, c: Comportement): OneRule => {
+  const d = donneesDeSalon(code);
+  return { id: code, name: d.nom.fr, brief: d.brief.fr, traps: d.piege, ...c };
+};
 
 /**
  * La version du jeu de consignes à partir de laquelle un salon peut tirer ces
@@ -79,11 +105,7 @@ export function bougeSousImmobile(e: Entity, ents: readonly Entity[]): boolean {
   return !ents.some((x) => x.moving) && frac(e.phase * 3.7) < PART_MOBILE;
 }
 
-const L_IMMOBILE: OneRule = {
-  id: "immobile",
-  name: "L'IMMOBILE",
-  brief: "Ne clique jamais une forme qui bouge, même quand la consigne la désigne.",
-  traps: true,
+const L_IMMOBILE = deLaBase("immobile", {
   forbids: (want, ents) => targets(want, ents).some((e) => bougeSousImmobile(e, ents)),
   judge: (a) => (a.kind === "click" && a.ent?.moving ? MOTIFS.immobile : null),
   transform: (round) => {
@@ -93,7 +115,7 @@ const L_IMMOBILE: OneRule = {
     for (const e of bougent) e.moving = true;
     return round;
   },
-};
+});
 
 /* ------------------------------------------------------------------ *
  * LE VOISIN — jamais une forme collée à une forme rouge.
@@ -121,15 +143,11 @@ export function voisineDuRouge(e: Entity, ents: readonly Entity[]): boolean {
   });
 }
 
-const LE_VOISIN: OneRule = {
-  id: "voisin",
-  name: "LE VOISIN",
-  brief: "Ne clique jamais une forme collée par un côté à une forme rouge. Le rouge lui-même ne compte pas.",
-  traps: true,
+const LE_VOISIN = deLaBase("voisin", {
   forbids: (want, ents) => targets(want, ents).some((e) => voisineDuRouge(e, ents)),
   judge: (a, ctx) =>
     a.kind === "click" && a.ent && voisineDuRouge(a.ent, ctx.round.ents) ? MOTIFS.voisin : null,
-};
+});
 
 /* ------------------------------------------------------------------ *
  * LA FOULE — jamais la couleur la plus nombreuse.
@@ -152,11 +170,7 @@ export function couleurDeLaFoule(ents: readonly Entity[]): ColorId | null {
   return !ex && max >= 2 ? best : null;
 }
 
-const LA_FOULE: OneRule = {
-  id: "foule",
-  name: "LA FOULE",
-  brief: "Ne clique jamais la couleur la plus nombreuse de l'écran. Compte avant d'agir.",
-  traps: true,
+const LA_FOULE = deLaBase("foule", {
   forbids: (want, ents) => {
     const foule = couleurDeLaFoule(ents);
     return !!foule && targets(want, ents).some((e) => e.color === foule);
@@ -165,7 +179,7 @@ const LA_FOULE: OneRule = {
     if (a.kind !== "click" || !a.ent) return null;
     return a.ent.color === couleurDeLaFoule(ctx.round.ents) ? MOTIFS.foule : null;
   },
-};
+});
 
 /* ------------------------------------------------------------------ *
  * LE MIROIR — gauche veut dire droite.
@@ -208,11 +222,7 @@ function pieceMiroir(round: Round, cible: number): number | null {
   }
 }
 
-const LE_MIROIR: OneRule = {
-  id: "miroir",
-  name: "LE MIROIR",
-  brief: "Gauche veut dire droite, et l'inverse. Le plus gros veut dire le plus petit. Fais ce que dit le miroir.",
-  traps: false,
+const LE_MIROIR = deLaBase("miroir", {
   forbids: noForbid,
   judge: (a, ctx) => {
     const r = ctx.round;
@@ -234,7 +244,7 @@ const LE_MIROIR: OneRule = {
     if (m === null) return round;
     return { ...round, steps: [{ kind: "click", idx: m }], leurre: step.idx };
   },
-};
+});
 
 /* ------------------------------------------------------------------ *
  * L'INSOUMIS — une consigne écrite en rouge, il faut faire le contraire.
@@ -259,11 +269,7 @@ const PART_INSOUMISE = 0.3;
  * `.is-insoumise`), pour tout le monde. L'encre rouge éteint aussi le dessin
  * de la consigne (`pictogramme`), qui ne doit rien trancher à sa place.
  */
-const L_INSOUMIS: OneRule = {
-  id: "insoumis",
-  name: "L'INSOUMIS",
-  brief: "Une consigne écrite en ROUGE dit le contraire : touche n'importe quoi, SAUF ce qu'elle désigne.",
-  traps: false,
+const L_INSOUMIS = deLaBase("insoumis", {
   forbids: noForbid,
   judge: (a, ctx) =>
     a.kind === "click" && ctx.round.insoumise && a.ent?.idx === ctx.round.leurre ? MOTIFS.insoumis : null,
@@ -280,7 +286,7 @@ const L_INSOUMIS: OneRule = {
       inkColor: "garance",
     };
   },
-};
+});
 
 /* ------------------------------------------------------------------ *
  * LE GONG — si tu entends le gong, ne fais rien.
@@ -311,18 +317,14 @@ export const gongPossible = (idx: number): boolean => idx % 2 === 1;
  * Le serveur juge `round.trap`, pas `forbids` : client et serveur appliquent
  * la même `transform` sur le même RNG, donc le même gong (n°3).
  */
-const LE_GONG: OneRule = {
-  id: "gong",
-  name: "LE GONG",
-  brief: "Quand le gong sonne à l'ouverture d'une manche, ne fais rien. Garde le son allumé.",
-  traps: true,
+const LE_GONG = deLaBase("gong", {
   forbids: noForbid,
   judge: (a, ctx) => (ctx.round.gong && (a.kind === "click" || a.kind === "key") ? MOTIFS.gong : null),
   transform: (round, rng, idx) => {
     if (!gongPossible(idx) || !rChance(rng, CHANCE_GONG)) return round;
     return { ...round, steps: [], trap: true, gong: true };
   },
-};
+});
 
 /* ------------------------------------------------------------------ *
  * L'INCONNUE — ta règle est cachée.
@@ -362,22 +364,18 @@ export function inconnue(dessous: OneRule): OneRule {
   const r: OneRule = {
     ...dessous,
     id: `${INCONNUE}:${dessous.id}`,
-    name: "L'INCONNUE",
-    brief: "Ta règle est cachée. Elle se révèle au premier piège raté, ou après cinq manches.",
+    name: L_INCONNUE_POOL.name,
+    brief: L_INCONNUE_POOL.brief,
   };
   voiles.set(dessous.id, r);
   return r;
 }
 
 /** Le représentant de L'INCONNUE dans le pool : `rulesAt` le remplace par le voile de l'équipe. */
-const L_INCONNUE_POOL: OneRule = {
-  id: INCONNUE,
-  name: "L'INCONNUE",
-  brief: "Ta règle est cachée.",
-  traps: true,
+const L_INCONNUE_POOL = deLaBase("inconnue", {
   forbids: noForbid,
   judge: () => null,
-};
+});
 
 const SEL_INCONNUE = 0x51ed27c5 | 0;
 

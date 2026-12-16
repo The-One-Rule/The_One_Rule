@@ -72,3 +72,21 @@ partie, et elles ont été rappelées avant de décider :
 - Mesuré : catalogue joué identique avant/après (règles, ordre, textes FR/EN,
   chapitres, styles), `VERSION_CONTENU` inchangée (`bi44iq`), 1 433 tests
   verts, e2e des salons 166/166.
+
+## Avenant (16/12/2026) : les règles de SALON aussi
+
+Directive de Pierre : « je veux que les nouvelles règles soient stockées en
+base, rien dans le code ». Les huit règles de salon (LA RANCUNE et les sept
+de `rules/salon.ts`) entrent dans `regle` par la migration 4, avec une
+colonne `salon` qui les tient HORS du solo : le générateur les écrit dans une
+liste à part (`REGLES_SALON_CATALOGUE`), donc `ONE_RULES`, le run du jour, le
+carnet et `VERSION_CONTENU` n'en savent rien. Même partage que les seize :
+données en base, comportement en code ; une ligne sans comportement (ou
+l'inverse) fait tomber `tests/catalogue.test.ts`.
+
+LA RANCUNE porte sa cible dans son identifiant : ses briefs sont des
+GABARITS (`{forme}`, `{FORME}`), composés à l'affichage avec le nom de la
+forme. Les noms des formes et les messages de mort (`motifs.ts`) restent du
+code, pour les vingt-quatre règles : ce sont le vocabulaire du jeu, pas des
+données de règle. Mesuré : affichage FR/EN, noms, pièges, pools de salon et
+`VERSION_CONTENU` identiques au caractère près avant/après.

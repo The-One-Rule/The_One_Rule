@@ -18,7 +18,10 @@
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { CHAPITRES_CATALOGUE, REGLES_CATALOGUE, SKINS_CATALOGUE } from "../src/engine/catalogue.genere";
+import { CHAPITRES_CATALOGUE, REGLES_CATALOGUE, REGLES_SALON_CATALOGUE, SKINS_CATALOGUE } from "../src/engine/catalogue.genere";
+import { CODES_SALON_AVEC_COMPORTEMENT, REGLES_SALON, REGLE_GONG } from "../src/engine/rules/salon";
+import { rancune } from "../src/engine/rules/rancune";
+import { RANCUNE_TEXTES, poseLangue, briefDeRegle, briefCourtDeRegle, nomDeRegle } from "../src/i18n";
 import { CODES_AVEC_COMPORTEMENT, ONE_RULES } from "../src/engine/rules";
 import { VERSION_CONTENU } from "../src/engine/version";
 import { BRIEFS_COURTS_REGLES, BRIEFS_REGLES, NOMS_REGLES } from "../src/i18n";
@@ -100,6 +103,65 @@ describe("la couture base ↔ code", () => {
   });
 });
 
+describe("les règles de SALON en base (migration 4)", () => {
+  const codes = REGLES_SALON_CATALOGUE.map((r) => r.code);
+
+  it("chaque règle de salon en base a un comportement, et chaque comportement une ligne", () => {
+    expect([...CODES_SALON_AVEC_COMPORTEMENT].sort()).toEqual([...codes].sort());
+    expect(codes).toHaveLength(8);
+  });
+
+  it("aucune n'entre au solo : ni ONE_RULES, ni le catalogue, ni une carte", () => {
+    const solo = new Set(ONE_RULES.map((r) => r.id));
+    for (const c of codes) {
+      expect(solo.has(c), c).toBe(false);
+      expect(REGLES_CATALOGUE.some((r) => (r.code as string) === c), c).toBe(false);
+      expect(imageDeCarte(c), c).toBeNull();
+    }
+  });
+
+  it("le pool joue les règles dans l'ORDRE de la base, et le piège est celui de la base", () => {
+    const pool = [...REGLES_SALON, REGLE_GONG];
+    expect(pool.map((r) => r.id)).toEqual(codes.filter((c) => c !== "rancune"));
+    for (const r of pool) {
+      const d = REGLES_SALON_CATALOGUE.find((x) => x.code === r.id)!;
+      expect([r.name, r.brief, r.traps]).toEqual([d.nom.fr, d.brief.fr, d.piege]);
+    }
+    const base = REGLES_SALON_CATALOGUE.find((x) => x.code === "rancune")!;
+    expect([rancune("rond").name, rancune("rond").traps]).toEqual([base.nom.fr, base.piege]);
+  });
+
+  it("LA RANCUNE compose ses gabarits : la forme, jamais l'accolade, et le court tient dans 31", () => {
+    for (const l of ["fr", "en"] as const) {
+      poseLangue(l);
+      for (const f of ["carre", "rond", "triangle"] as const) {
+        const [long, court] = [RANCUNE_TEXTES[l].long(f), RANCUNE_TEXTES[l].court(f)];
+        expect(long + court).not.toContain("{");
+        expect(court.length, court).toBeLessThanOrEqual(31);
+        expect(briefDeRegle(`rancune:${f}`, "?")).toBe(long);
+        expect(briefCourtDeRegle(`rancune:${f}`, "?")).toBe(court);
+      }
+      expect(rancune("rond").brief).not.toContain("{");
+      // Une table brute ne doit jamais servir le gabarit.
+      expect(BRIEFS_REGLES[l].rancune).toBeUndefined();
+      expect(BRIEFS_COURTS_REGLES[l].rancune).toBeUndefined();
+    }
+    poseLangue("fr");
+  });
+
+  it("l'affichage lit les textes de la base, dans les deux langues", () => {
+    for (const l of ["fr", "en"] as const) {
+      poseLangue(l);
+      for (const d of REGLES_SALON_CATALOGUE.filter((x) => x.code !== "rancune")) {
+        expect(nomDeRegle(d.code, "?")).toBe(d.nom[l]);
+        expect(briefDeRegle(d.code, "?")).toBe(d.brief[l]);
+        expect(briefCourtDeRegle(d.code, "?")).toBe(d.briefCourt[l]);
+      }
+    }
+    poseLangue("fr");
+  });
+});
+
 describe("le générateur", () => {
   const exemple: CatalogueLu = {
     regles: [
@@ -129,6 +191,17 @@ describe("le générateur", () => {
     expect(texte).toContain(`fr: "L'ÉCLAIR"`);
     expect(texte).toContain(`en: "THE \\"QUOTE\\""`);
     expect(texte).toContain(`fr: "Ligne\\navec retour"`);
+  });
+
+  it("une règle de salon part dans sa propre liste, sans image", () => {
+    const avecSalon = structuredClone(exemple);
+    avecSalon.regles.push({ ...avecSalon.regles[0]!, code: "gong", salon: true, image: null });
+    const texte = ecrisModule(avecSalon);
+    const [solo, salon] = texte.split("export const REGLES_SALON_CATALOGUE");
+    expect(solo).toContain(`code: "sang"`);
+    expect(solo).not.toContain(`code: "gong"`);
+    expect(salon).toContain(`code: "gong"`);
+    expect(salon!.split("export const CHAPITRES_CATALOGUE")[0]).not.toContain("image:");
   });
 
   it("une donnée en base change le fichier — le contrôle de la CI a des dents", () => {

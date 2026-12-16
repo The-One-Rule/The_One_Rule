@@ -207,6 +207,102 @@ export const REGLES_CATALOGUE = [
   },
 ] as const;
 
+/**
+ * Les règles de SALON (`regle.salon`), dans l'ordre du pool. Hors du solo,
+ * du run du jour, de `VERSION_CONTENU` et du carnet. Les briefs de LA RANCUNE
+ * sont des gabarits : `{forme}` et `{FORME}` se remplacent à l'affichage.
+ */
+export const REGLES_SALON_CATALOGUE = [
+  {
+    code: "rancune",
+    piege: true,
+    maintien: false,
+    nom: { fr: "LA RANCUNE", en: "THE GRUDGE" },
+    brief: {
+      fr: "Ne clique jamais un {FORME}. Chaque vie perdue change ta rancune : la forme qui te l'a coûtée devient l'interdite.",
+      en: "Never click a {FORME}. Every life you lose changes your grudge: the shape that cost it becomes the forbidden one.",
+    },
+    briefCourt: { fr: "Rancune : jamais de {forme}", en: "Grudge: never a {forme}" },
+  },
+  {
+    code: "miroir",
+    piege: false,
+    maintien: false,
+    nom: { fr: "LE MIROIR", en: "THE MIRROR" },
+    brief: {
+      fr: "Gauche veut dire droite, et l'inverse. Le plus gros veut dire le plus petit. Fais ce que dit le miroir.",
+      en: "Left means right, and right means left. The biggest means the smallest. Do what the mirror says.",
+    },
+    briefCourt: { fr: "Gauche veut dire droite", en: "Left means right" },
+  },
+  {
+    code: "insoumis",
+    piege: false,
+    maintien: false,
+    nom: { fr: "L'INSOUMIS", en: "THE REBEL" },
+    brief: {
+      fr: "Une consigne écrite en ROUGE dit le contraire : touche n'importe quoi, SAUF ce qu'elle désigne.",
+      en: "An order written in RED means the opposite: touch anything EXCEPT what it points at.",
+    },
+    briefCourt: { fr: "Consigne rouge : le contraire", en: "Red order: do the opposite" },
+  },
+  {
+    code: "foule",
+    piege: true,
+    maintien: false,
+    nom: { fr: "LA FOULE", en: "THE CROWD" },
+    brief: {
+      fr: "Ne clique jamais la couleur la plus nombreuse de l'écran. Compte avant d'agir.",
+      en: "Never click the most common colour on screen. Count before you act.",
+    },
+    briefCourt: { fr: "Jamais la couleur en nombre", en: "Never the commonest colour" },
+  },
+  {
+    code: "voisin",
+    piege: true,
+    maintien: false,
+    nom: { fr: "LE VOISIN", en: "THE NEIGHBOUR" },
+    brief: {
+      fr: "Ne clique jamais une forme collée par un côté à une forme rouge. Le rouge lui-même ne compte pas.",
+      en: "Never click a shape touching a red shape along a side. The red one itself does not count.",
+    },
+    briefCourt: { fr: "Jamais colle au rouge", en: "Never next to red" },
+  },
+  {
+    code: "immobile",
+    piege: true,
+    maintien: false,
+    nom: { fr: "L'IMMOBILE", en: "THE STATUE" },
+    brief: {
+      fr: "Ne clique jamais une forme qui bouge, même quand la consigne la désigne.",
+      en: "Never click a shape that moves, even when the order points at it.",
+    },
+    briefCourt: { fr: "Jamais ce qui bouge", en: "Never what moves" },
+  },
+  {
+    code: "inconnue",
+    piege: true,
+    maintien: false,
+    nom: { fr: "L'INCONNUE", en: "THE UNKNOWN" },
+    brief: {
+      fr: "Ta règle est cachée. Elle se révèle au premier piège raté, ou après cinq manches.",
+      en: "Your rule is hidden. It reveals itself on your first missed trap, or after five rounds.",
+    },
+    briefCourt: { fr: "Ta regle est cachee", en: "Your rule is hidden" },
+  },
+  {
+    code: "gong",
+    piege: true,
+    maintien: false,
+    nom: { fr: "LE GONG", en: "THE GONG" },
+    brief: {
+      fr: "Quand le gong sonne à l'ouverture d'une manche, ne fais rien. Garde le son allumé.",
+      en: "When the gong sounds as a round opens, do nothing. Keep the sound on.",
+    },
+    briefCourt: { fr: "Gong : ne fais rien", en: "Gong: do nothing" },
+  },
+] as const;
+
 /** L'ordre des chapitres du parcours. */
 export const CHAPITRES_CATALOGUE = [
   "sang",

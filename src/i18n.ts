@@ -21,10 +21,10 @@
  */
 
 import { MOTIFS } from "./engine/motifs.js";
-import { REGLES_CATALOGUE } from "./engine/catalogue.genere.js";
+import { REGLES_CATALOGUE, REGLES_SALON_CATALOGUE } from "./engine/catalogue.genere.js";
 import type { MotifId } from "./engine/motifs.js";
 import type { SeatStatus } from "./render/seat.js";
-import { familleDeRegle as familleRancune, formeDeRancune } from "./engine/rules/rancune.js";
+import { composeRancune, familleDeRegle as familleRancune, formeDeRancune } from "./engine/rules/rancune.js";
 import { estInconnue, INCONNUE } from "./engine/rules/salon.js";
 
 /**
@@ -2808,39 +2808,24 @@ export function accrocheDuJour(ruleId: string, jour: number): string {
  * par le module généré. Pour les 16 règles du CATALOGUE, les trois tables
  * ci-dessous en sont des VUES par langue : les corriger ici ne servirait à
  * rien — une migration, puis `npm run catalogue:genere`. Les règles de SALON
- * (hors catalogue) y ajoutent leurs textes, qui vivent encore dans le code.
+ * aussi (migration 4, `regle.salon`), sauf les briefs de LA RANCUNE : ce sont
+ * des GABARITS (`{forme}`), composés par `RANCUNE_TXT` avec la forme visée —
+ * affichés bruts, ils montreraient l'accolade.
  * ------------------------------------------------------------------ */
+const TOUTES_LES_REGLES = [...REGLES_CATALOGUE, ...REGLES_SALON_CATALOGUE];
+
 const parLangue = (
-  champ: (r: (typeof REGLES_CATALOGUE)[number]) => { readonly fr: string; readonly en: string },
-  horsCatalogue: Record<Lang, Record<string, string>>,
-): Record<Lang, Record<string, string>> => ({
-  fr: { ...Object.fromEntries(REGLES_CATALOGUE.map((r) => [r.code, champ(r).fr])), ...horsCatalogue.fr },
-  en: { ...Object.fromEntries(REGLES_CATALOGUE.map((r) => [r.code, champ(r).en])), ...horsCatalogue.en },
-});
+  champ: (r: (typeof TOUTES_LES_REGLES)[number]) => { readonly fr: string; readonly en: string },
+): Record<Lang, Record<string, string>> => {
+  const vue = (l: Lang) =>
+    Object.fromEntries(
+      TOUTES_LES_REGLES.map((r) => [r.code, champ(r)[l]] as const).filter(([, t]) => !t.includes("{forme") && !t.includes("{FORME")),
+    );
+  return { fr: vue("fr"), en: vue("en") };
+};
 
 // Vit en base : `regle.brief_fr` / `regle.brief_en`.
-// Les règles de SALON (hors catalogue, `rules/salon.ts`, `rancune.ts`) gardent
-// leurs textes ici : elles ne sont pas en base (ADR 0013, « hors périmètre »).
-const BRIEFS: Record<Lang, Record<string, string>> = parLangue((r) => r.brief, {
-  fr: {
-    immobile: "Ne clique jamais une forme qui bouge, même quand la consigne la désigne.",
-    voisin: "Ne clique jamais une forme collée par un côté à une forme rouge. Le rouge lui-même ne compte pas.",
-    foule: "Ne clique jamais la couleur la plus nombreuse de l'écran. Compte avant d'agir.",
-    miroir: "Gauche veut dire droite, et l'inverse. Le plus gros veut dire le plus petit. Fais ce que dit le miroir.",
-    insoumis: "Une consigne écrite en ROUGE dit le contraire : touche n'importe quoi, SAUF ce qu'elle désigne.",
-    gong: "Quand le gong sonne à l'ouverture d'une manche, ne fais rien. Garde le son allumé.",
-    inconnue: "Ta règle est cachée. Elle se révèle au premier piège raté, ou après cinq manches.",
-  },
-  en: {
-    immobile: "Never click a shape that moves, even when the order points at it.",
-    voisin: "Never click a shape touching a red shape along a side. The red one itself does not count.",
-    foule: "Never click the most common colour on screen. Count before you act.",
-    miroir: "Left means right, and right means left. The biggest means the smallest. Do what the mirror says.",
-    insoumis: "An order written in RED means the opposite: touch anything EXCEPT what it points at.",
-    gong: "When the gong sounds as a round opens, do nothing. Keep the sound on.",
-    inconnue: "Your rule is hidden. It reveals itself on your first missed trap, or after five rounds.",
-  },
-});
+const BRIEFS: Record<Lang, Record<string, string>> = parLangue((r) => r.brief);
 
 /* ------------------------------------------------------------------ *
  * LE NOM DES RÈGLES
@@ -2873,30 +2858,7 @@ const BRIEFS: Record<Lang, Record<string, string>> = parLangue((r) => r.brief, {
  * ------------------------------------------------------------------ */
 
 // Vit en base : `regle.nom_fr` / `regle.nom_en` — choisis pour ce que la règle FAIT (ci-dessus).
-// Les règles de SALON (hors catalogue, `rules/salon.ts`, `rancune.ts`) gardent
-// leurs textes ici : elles ne sont pas en base (ADR 0013, « hors périmètre »).
-const NOMS: Record<Lang, Record<string, string>> = parLangue((r) => r.nom, {
-  fr: {
-    rancune: "LA RANCUNE",
-    immobile: "L'IMMOBILE",
-    voisin: "LE VOISIN",
-    foule: "LA FOULE",
-    miroir: "LE MIROIR",
-    insoumis: "L'INSOUMIS",
-    gong: "LE GONG",
-    inconnue: "L'INCONNUE",
-  },
-  en: {
-    rancune: "THE GRUDGE",
-    immobile: "THE STATUE",
-    voisin: "THE NEIGHBOUR",
-    foule: "THE CROWD",
-    miroir: "THE MIRROR",
-    insoumis: "THE REBEL",
-    gong: "THE GONG",
-    inconnue: "THE UNKNOWN",
-  },
-});
+const NOMS: Record<Lang, Record<string, string>> = parLangue((r) => r.nom);
 
 /**
  * Le nom d'une règle, dans la langue courante.
@@ -2965,28 +2927,7 @@ export const BRIEFS_REGLES = BRIEFS;
  * Aucune de ces formes ne depasse 31 caracteres.
  */
 // Vit en base : `regle.brief_court_fr` / `_en`, bornés à 31 caractères par un CHECK.
-// Les règles de SALON (hors catalogue, `rules/salon.ts`, `rancune.ts`) gardent
-// leurs textes ici : elles ne sont pas en base (ADR 0013, « hors périmètre »).
-const BRIEFS_COURTS: Record<Lang, Record<string, string>> = parLangue((r) => r.briefCourt, {
-  fr: {
-    immobile: "Jamais ce qui bouge",
-    voisin: "Jamais colle au rouge",
-    foule: "Jamais la couleur en nombre",
-    miroir: "Gauche veut dire droite",
-    insoumis: "Consigne rouge : le contraire",
-    gong: "Gong : ne fais rien",
-    inconnue: "Ta regle est cachee",
-  },
-  en: {
-    immobile: "Never what moves",
-    voisin: "Never next to red",
-    foule: "Never the commonest colour",
-    miroir: "Left means right",
-    insoumis: "Red order: do the opposite",
-    gong: "Gong: do nothing",
-    inconnue: "Your rule is hidden",
-  },
-});
+const BRIEFS_COURTS: Record<Lang, Record<string, string>> = parLangue((r) => r.briefCourt);
 
 /**
  * Le brief COURT d'une regle, pour le bandeau de jeu.
@@ -3014,8 +2955,9 @@ export const BRIEFS_COURTS_REGLES = BRIEFS_COURTS;
  * le brief long, comme le mot qu'on cherche des yeux sur le terrain.
  *
  * Toutes les formes sont masculines en français (« de rond », « de carré »,
- * « de triangle ») : un seul gabarit suffit. ⚠️ Une quatrième forme féminine
- * le casserait — c'est ici qu'il faudrait l'accorder.
+ * « de triangle ») : un seul gabarit suffit, et il vit en base (migration 4).
+ * ⚠️ Une quatrième forme féminine le casserait — il faudrait alors un gabarit
+ * par genre.
  *
  * Le brief court ne dépasse pas 31 caractères (« Rancune : jamais de
  * triangle » en fait 28), la même borne que les autres.
@@ -3025,17 +2967,17 @@ const FORMES_RANCUNE: Record<Lang, Record<ShapeId, string>> = {
   en: { carre: "square", rond: "circle", triangle: "triangle" },
 };
 
+/** Les gabarits de LA RANCUNE, en base (migration 4) : `{forme}`, `{FORME}`. */
+const RANCUNE_BASE = REGLES_SALON_CATALOGUE.find((r) => r.code === "rancune")!;
+
+const rancuneEn = (l: Lang) => ({
+  long: (f: ShapeId) => composeRancune(RANCUNE_BASE.brief[l], FORMES_RANCUNE[l][f]),
+  court: (f: ShapeId) => composeRancune(RANCUNE_BASE.briefCourt[l], FORMES_RANCUNE[l][f]),
+});
+
 const RANCUNE_TXT: Record<Lang, { long(f: ShapeId): string; court(f: ShapeId): string }> = {
-  fr: {
-    long: (f) =>
-      `Ne clique jamais un ${FORMES_RANCUNE.fr[f].toUpperCase()}. Chaque vie perdue change ta rancune : la forme qui te l'a coûtée devient l'interdite.`,
-    court: (f) => `Rancune : jamais de ${FORMES_RANCUNE.fr[f]}`,
-  },
-  en: {
-    long: (f) =>
-      `Never click a ${FORMES_RANCUNE.en[f].toUpperCase()}. Every life you lose changes your grudge: the shape that cost it becomes the forbidden one.`,
-    court: (f) => `Grudge: never a ${FORMES_RANCUNE.en[f]}`,
-  },
+  fr: rancuneEn("fr"),
+  en: rancuneEn("en"),
 };
 
 /** Exposé pour que les tests éprouvent les deux langues sans le DOM. */

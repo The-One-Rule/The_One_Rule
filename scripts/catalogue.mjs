@@ -46,7 +46,7 @@ export async function litCatalogue(url) {
   try {
     const regles = (
       await client.query(`
-        select r.code, r.piege, r.maintien, r.nom_fr, r.nom_en, r.brief_fr, r.brief_en,
+        select r.code, r.piege, r.maintien, r.salon, r.nom_fr, r.nom_en, r.brief_fr, r.brief_en,
                r.brief_court_fr, r.brief_court_en, c.image
         from regle r left join carte c on c.regle_id = r.id
         where r.retire_le is null
@@ -73,7 +73,19 @@ const j = (v) => JSON.stringify(v);
 
 /** Le module, à partir du catalogue lu. Pur : testé sans base. */
 export function ecrisModule({ regles, chapitres, skins }) {
-  const r = regles
+  const r = ligneDeRegles(regles.filter((x) => !x.salon), true);
+  const rs = ligneDeRegles(regles.filter((x) => x.salon), false);
+  const s = skins.map((x) => `  { code: ${j(x.code)}, prix: ${Number(x.prix)} },`).join("\n");
+  const c = chapitres.map((x) => `  ${j(x)},`).join("\n");
+  return gabarit(r, rs, c, s);
+}
+
+/**
+ * Les règles, une entrée par ligne de la base. Une règle de SALON n'a pas
+ * d'image (elle ne se collectionne pas) : le champ n'est pas écrit.
+ */
+function ligneDeRegles(regles, avecImage) {
+  return regles
     .map(
       (x) => `  {
     code: ${j(x.code)},
@@ -84,13 +96,15 @@ export function ecrisModule({ regles, chapitres, skins }) {
       fr: ${j(x.brief_fr)},
       en: ${j(x.brief_en)},
     },
-    briefCourt: { fr: ${j(x.brief_court_fr)}, en: ${j(x.brief_court_en)} },
-    image: ${j(x.image ?? null)},
+    briefCourt: { fr: ${j(x.brief_court_fr)}, en: ${j(x.brief_court_en)} },${
+      avecImage ? `\n    image: ${j(x.image ?? null)},` : ""
+    }
   },`,
     )
     .join("\n");
-  const s = skins.map((x) => `  { code: ${j(x.code)}, prix: ${Number(x.prix)} },`).join("\n");
-  const c = chapitres.map((x) => `  ${j(x)},`).join("\n");
+}
+
+function gabarit(r, rs, c, s) {
   return `/**
  * ⚠️ FICHIER GÉNÉRÉ — NE PAS ÉDITER À LA MAIN.
  *
@@ -107,6 +121,15 @@ export function ecrisModule({ regles, chapitres, skins }) {
 /** Les règles, dans l'ORDRE du catalogue — un ordre qui est du jeu (voir \`regle.ordre\`). */
 export const REGLES_CATALOGUE = [
 ${r}
+] as const;
+
+/**
+ * Les règles de SALON (\`regle.salon\`), dans l'ordre du pool. Hors du solo,
+ * du run du jour, de \`VERSION_CONTENU\` et du carnet. Les briefs de LA RANCUNE
+ * sont des gabarits : \`{forme}\` et \`{FORME}\` se remplacent à l'affichage.
+ */
+export const REGLES_SALON_CATALOGUE = [
+${rs}
 ] as const;
 
 /** L'ordre des chapitres du parcours. */

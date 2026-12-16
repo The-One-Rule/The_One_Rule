@@ -226,6 +226,9 @@ model Regle {
   code         String    @unique(map: "regle_code_key")
   piege        Boolean
   maintien     Boolean   @default(false)
+  /// Règle de SALON seulement (migration 4) : hors du solo, du run du jour,
+  /// de `VERSION_CONTENU` et du carnet. Ni carte ni chapitre.
+  salon        Boolean   @default(false)
   /// L'ordre du catalogue. ⚠️ Du JEU, pas de la présentation : les
   /// remplaçants d'appareil (« le suivant du catalogue ») et le mélange des
   /// salons en dépendent. CHECK >= 0.

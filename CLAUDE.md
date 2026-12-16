@@ -210,7 +210,8 @@ src/
     escalade     tirage de la pile de règles (ici, pas dans game/ : `verify`
                  en a besoin côté serveur)
     rng, scene (grille 5×3), instructions/ (19 dont 15 tactiles),
-    rules/ (le COMPORTEMENT des 16 règles + withoutHold), round, multiround, resolve,
+    rules/ (le COMPORTEMENT des 16 règles, + salon/rancune pour les 8 de
+           salon, + withoutHold), round, multiround, resolve,
     catalogue.genere  ⚠️ GÉNÉRÉ depuis la base (ADR 0013) — ne pas éditer
     verify, difficulty (windowMs, windowForSteps, STEP_MS)
   game/        daily (ruleOfDay, trainingRule), session, quests, progress, replay
@@ -829,6 +830,17 @@ code ». Il a choisi la lecture À LA CONSTRUCTION et « données seulement ».
 Tout est dans l'ADR 0013 et `docs/BASE-DE-DONNEES.md` §8 ; ce qui ne s'y lit
 pas :
 
+- **Les huit règles de SALON aussi** (migration 4, directive de Pierre du
+  même jour : « les nouvelles règles stockées en base, rien dans le code »).
+  ⚠️ `regle.salon` est ce qui les tient HORS DU SOLO : le générateur les écrit
+  dans `REGLES_SALON_CATALOGUE`, jamais dans `REGLES_CATALOGUE` — une ligne
+  posée sans le drapeau entrerait au run du jour et changerait
+  `VERSION_CONTENU`. Les briefs de LA RANCUNE sont des gabarits (`{forme}`),
+  et l'affichage refuse de servir une table qui contient l'accolade. Restent
+  du code, délibérément : comportements, noms des formes, messages de mort.
+  Mesuré : affichage FR/EN, pièges, pools de salon et `VERSION_CONTENU`
+  identiques au caractère près ; le code passe le contrat sur une base
+  arrêtée à la migration 3 (ordre de mise en production libre).
 - **Le sens s'est inversé.** `tests/migrations` vérifiait que la base
   recopiait le code ; c'est maintenant le module `src/engine/catalogue.genere.ts`
   qui doit être ce que les migrations ont mis en base (`npm run
