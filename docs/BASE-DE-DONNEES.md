@@ -169,6 +169,19 @@ les tables à venir — gardé par l'existence des rôles, absents en CI et en
 local. Couper en plus l'API Data de Supabase (*Settings → API*) : plus rien ne
 l'utilise.
 
+**Rôles** (migration 6) — `tor_app` pour l'API, `tor_archive` pour
+l'archive des mesures, `tor_lecture` pour la réconciliation et la
+sauvegarde. Chaque droit vient avec sa politique `to <rôle> using (true)` :
+sans elle, le RLS sans politique laisserait voir ZÉRO ligne, sans erreur.
+`tor_app` n'a que le DML que le dépôt fait : le grand livre (`achat`,
+`mouvement_pieces`) en insertion seule, `utilisateur` sans `delete`
+(suppression logique), le catalogue en lecture, rien sur `evenement`. Le
+contrat du dépôt tourne sous `tor_app`, et un test fige les droits exacts
+des trois rôles. Une table NEUVE n'est lisible que par `tor_lecture` (droits
+par défaut) : sa migration doit donner à `tor_app` ce dont le code a besoin,
+avec la politique — le contrat le dira sinon. Bascule des adresses :
+docs/DEPLOIEMENT.md §2 bis, point 4.
+
 ---
 
 ## 5. Stratégie de suppression
