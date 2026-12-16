@@ -31,6 +31,7 @@ import { agregatsVides } from "../shared/compte";
 import type { Agregats } from "../shared/compte";
 import { FICHIER, ecrisModule, litCatalogue } from "../scripts/catalogue.mjs";
 import { archive } from "../scripts/archive-evenements.mjs";
+import { lignesArchivees, litArguments } from "../scripts/pull-base.mjs";
 import { bilan, erreurs, reconcilie } from "../scripts/reconciliation.mjs";
 import { MAX_IMPORT_PIECES } from "../shared/boutique";
 
@@ -660,6 +661,46 @@ describe.each(FABRIQUES)("le dépôt (%s)", (nom, fabrique) => {
       } finally {
         await client.end();
       }
+    });
+
+    /*
+     * L'archive RELUE (audit du 16/12/2026 au soir, P2-4) : sans lecteur, la
+     * table `evenement` gardait des mesures que personne ne pouvait compter.
+     * `pull-base.mjs` doit rendre les lignes que la collecte a écrites — le
+     * même objet JSON, dans l'ordre de réception —, sans le témoin de la CI.
+     */
+    it.skipIf(!!JUSQUA)("l'archive se relit dans l'ordre, sans le témoin, par lots et entre deux bornes", async () => {
+      await sql("truncate evenement");
+      const ligne = (ev: string, id: string, at: number) => JSON.stringify({ id, day: 3, ev, at, rule: "azur" });
+      const parJour: Array<[string, string[]]> = [
+        ["2026-12-10", [ligne("first_open", "a", Date.UTC(2026, 11, 10)), ligne("sonde", "sonde", Date.UTC(2026, 11, 10, 1))]],
+        ["2026-12-11", [ligne("run_start", "a", Date.UTC(2026, 11, 11)), ligne("run_end", "a", Date.UTC(2026, 11, 11, 0, 2)), ligne("visit_end", "b", Date.UTC(2026, 11, 11, 3))]],
+        ["2026-12-12", [ligne("day_return", "a", Date.UTC(2026, 11, 12))]],
+      ];
+      const redis = new Map(parJour.map(([j, l]) => [`ev:${j}`, l]));
+      const client = new pg.Client({ connectionString: URL_BASE! });
+      await client.connect();
+      try {
+        await archive({ lireListes: async (cles) => cles.map((c) => redis.get(c) ?? []), client, maintenant: Date.UTC(2026, 11, 13, 5) });
+        const relu = async (bornes: Parameters<typeof lignesArchivees>[1]) => {
+          const out: unknown[] = [];
+          for await (const l of lignesArchivees(client, bornes)) out.push(JSON.parse(l));
+          return out;
+        };
+        const attendu = parJour.flatMap(([, l]) => l).map((l) => JSON.parse(l)).filter((e) => e.ev !== "sonde");
+        // Des lots de DEUX : la reprise par clé traverse les jours sans perdre
+        // ni répéter une ligne (un `offset` mal tenu ferait l'un ou l'autre).
+        expect(await relu({ parLot: 2 })).toEqual(attendu);
+        expect(await relu({ parLot: 1 })).toEqual(attendu);
+        expect(await relu({ depuis: "2026-12-11", jusqua: "2026-12-11" })).toEqual(attendu.slice(1, 4));
+        expect(await relu({ depuis: "2026-12-12" })).toEqual(attendu.slice(4));
+        await expect(relu({ depuis: "12/11/2026" })).rejects.toThrow(/AAAA-MM-JJ/);
+      } finally {
+        await client.end();
+      }
+      expect(litArguments(["--depuis", "2026-11-01", "--jusqua", "2026-11-30"])).toEqual({ depuis: "2026-11-01", jusqua: "2026-11-30" });
+      expect(() => litArguments(["--tout"])).toThrow(/inconnu/);
+      expect(() => litArguments(["--depuis"])).toThrow(/attend/);
     });
 
     it.skipIf(!!JUSQUA)("la base refuse une rangée d'archive mal formée", async () => {
