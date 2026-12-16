@@ -417,3 +417,59 @@ observer pendant la soirée.
 - le chat sert-il **pendant les premières manches** ? Si non, la fenêtre
   bavarde ne sert à rien et le facteur `1.45` de `tensionAt` doit descendre
   vers `1.15`.
+
+---
+
+## 6. La sauvegarde de la base — `.github/workflows/sauvegarde-base.yml`
+
+Chaque dimanche (03:43 UTC), et à la main par « Run workflow » : `pg_dump` du
+schéma `public` (historique de migrations compris), **restauré** dans une base
+vierge de la même version, comparé à la source (`sauvegarde-controle.mjs` :
+tables, migrations, catalogue ligne pour ligne, tables des joueurs non vides),
+réconcilié (`reconciliation.mjs` sur la COPIE), puis **chiffré** avec `age` et
+déposé en artefact du flux pendant 90 jours. Une sauvegarde qui ne se restaure
+pas rend le flux rouge : c'est le seul moyen de savoir qu'elle en est une.
+
+⚠️ **Le dépôt est public : ses artefacts aussi.** Le dump ne sort jamais en
+clair ; sans clé, le flux est rouge et ne dépose rien. Les sauvegardes
+quotidiennes de Supabase restent la première ligne (vérifier ce que le plan
+garantit : durée, PITR) ; celle-ci est la copie HORS de Supabase.
+
+**À poser une fois** — sur le poste de Pierre :
+
+```bash
+age-keygen -o tor-sauvegarde.txt   # affiche « Public key: age1… »
+```
+
+`tor-sauvegarde.txt` est la clé PRIVÉE : hors du dépôt, en **deux** lieux
+(gestionnaire de mots de passe + un second support). Perdue, toutes les
+sauvegardes sont illisibles. Puis Settings → Environments → **New
+environment** `sauvegarde`, **sans** « Required reviewers », et ses secrets :
+
+| secret | valeur |
+|---|---|
+| `SAUVEGARDE_DIRECT_URL` | PostgreSQL de production, connexion directe ou pooler en mode **session** (`pg_dump` tient une transaction longue) |
+| `SAUVEGARDE_CLE_AGE` | la clé **publique** `age1…` — le flux refuse tout autre chose |
+
+Lancer une première fois à la main, et vérifier qu'il est vert.
+
+### Restaurer pour de vrai
+
+```bash
+gh run download <id du flux> -n base-<id du flux>     # ou depuis la page du flux
+age --decrypt -i tor-sauvegarde.txt -o base.dump base.dump.age
+# 1. TOUJOURS d'abord dans une base jetable, et la contrôler :
+createdb tor_restauree && psql -d tor_restauree -c "drop schema public cascade"
+pg_restore --dbname tor_restauree --no-owner --no-privileges --exit-on-error base.dump
+SOURCE_URL=<prod si elle répond encore> COPIE_URL=postgresql://…/tor_restauree node scripts/sauvegarde-controle.mjs
+DIRECT_URL=postgresql://…/tor_restauree node scripts/reconciliation.mjs
+```
+
+Remplacer la production est une décision, pas une commande : elle efface
+tout ce qui a été écrit depuis le dump (au pire une semaine). Si on la
+prend : couper `DATABASE_URL` sur Vercel (le jeu tourne sans comptes, n°12),
+restaurer dans le schéma `public` de la production, reposer les droits de la
+migration 3 (`revoke … from anon, authenticated`), puis remettre la variable.
+Le `drop schema public cascade` est nécessaire : un dump `--schema=public`
+porte son propre `CREATE SCHEMA`, qui échoue sur un schéma existant (mesuré
+au premier essai du flux).

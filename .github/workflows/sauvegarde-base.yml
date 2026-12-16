@@ -1,0 +1,144 @@
+# LA SAUVEGARDE DE LA BASE — chaque semaine, CHIFFRÉE, et RESTAURÉE.
+#
+# Audit Data Engineer du 16/12/2026 au soir, P1-1. Jusqu'ici la seule
+# sauvegarde écrite était un `pg_dump` ponctuel avant une migration. Or depuis
+# la migration 5, la table `evenement` est la SEULE copie des mesures au-delà
+# des 40 jours de Redis ; le grand livre et les comptes sont irremplaçables.
+#
+# Une sauvegarde jamais restaurée n'est qu'un fichier. Chaque passage :
+#
+#   1. lit la version du serveur et prend `pg_dump` de la MÊME version majeure
+#      (image Docker officielle `postgres:<majeure>`) : un pg_dump plus ancien
+#      que le serveur refuse de tourner ;
+#   2. `pg_dump --format=custom --schema=public` : tout ce que le jeu possède,
+#      historique de migrations compris, rien des schémas internes de Supabase ;
+#   3. RESTAURE le dump dans une base vierge de la même version ;
+#   4. `sauvegarde-controle.mjs` compare la copie à la source (tables,
+#      migrations, catalogue ligne pour ligne, tables des joueurs non vides),
+#      puis `reconciliation.mjs` vérifie la cohérence INTERNE de la copie ;
+#   5. CHIFFRE le dump avec `age` pour la clé PUBLIQUE posée en secret — la
+#      clé privée ne quitte jamais le poste de Pierre — et le dépose en
+#      artefact du flux, 90 jours.
+#
+# ⚠️ LE DÉPÔT EST PUBLIC : ses artefacts se téléchargent par n'importe quel
+# compte GitHub. C'est pourquoi le chiffrement n'est pas optionnel (sans clé,
+# le flux est ROUGE, il ne dépose rien en clair) et pourquoi aucun journal
+# n'imprime de nombre de lignes ni d'identifiant.
+#
+# Prérequis — Settings → Environments → `sauvegarde`, SANS « Required
+# reviewers » (le passage planifié attendrait une approbation) :
+#   · SAUVEGARDE_DIRECT_URL : la base de production, connexion directe ou
+#     pooler en mode SESSION (pg_dump tient une transaction longue) ;
+#   · SAUVEGARDE_CLE_AGE : la clé PUBLIQUE `age1…` (`age-keygen -o cle.txt`,
+#     la ligne « public key »). Garder `cle.txt` hors du dépôt, en deux lieux.
+#
+# Restaurer pour de vrai : docs/DEPLOIEMENT.md, « La sauvegarde ».
+name: Sauvegarde de la base
+
+on:
+  schedule:
+    # Le dimanche, 03:43 UTC : personne ne joue, et pas à l'heure pile.
+    - cron: "43 3 * * 0"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: sauvegarde-base
+  cancel-in-progress: false
+
+jobs:
+  sauvegarde:
+    name: dump, restauration, contrôle, chiffrement
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    environment: sauvegarde
+    env:
+      SOURCE_URL: ${{ secrets.SAUVEGARDE_DIRECT_URL }}
+      CLE_AGE: ${{ secrets.SAUVEGARDE_CLE_AGE }}
+    steps:
+      - name: les secrets sont posés
+        run: |
+          manque=""
+          [ -z "$SOURCE_URL" ] && manque="$manque SAUVEGARDE_DIRECT_URL"
+          [ -z "$CLE_AGE" ] && manque="$manque SAUVEGARDE_CLE_AGE"
+          if [ -n "$manque" ]; then
+            echo "::error::secret(s) absent(s) dans l'environnement « sauvegarde » :$manque — AUCUNE sauvegarde n'est faite."
+            exit 1
+          fi
+          case "$CLE_AGE" in
+            age1*) ;;
+            *) echo "::error::SAUVEGARDE_CLE_AGE doit être une clé PUBLIQUE age (age1…), jamais la clé privée."; exit 1 ;;
+          esac
+
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22
+          cache: npm
+      # Les scripts n'utilisent que `pg`.
+      - run: npm ci --ignore-scripts
+      - run: sudo apt-get install -y -q age
+
+      - name: 1. la version du serveur
+        id: version
+        run: |
+          num=$(docker run --rm --network host postgres:17 psql "$SOURCE_URL" -Atc "show server_version_num")
+          majeure=$((num / 10000))
+          echo "majeure=$majeure" >> "$GITHUB_OUTPUT"
+          echo "Serveur PostgreSQL $majeure" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: 2. pg_dump
+        env:
+          MAJEURE: ${{ steps.version.outputs.majeure }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/s" && chmod 700 "$RUNNER_TEMP/s"
+          docker run --rm --network host "postgres:$MAJEURE" \
+            pg_dump "$SOURCE_URL" --format=custom --schema=public --no-comments > "$RUNNER_TEMP/s/base.dump"
+          test -s "$RUNNER_TEMP/s/base.dump"
+
+      - name: 3. restauration dans une base vierge
+        env:
+          MAJEURE: ${{ steps.version.outputs.majeure }}
+        run: |
+          docker run -d --name copie --network host -e POSTGRES_PASSWORD=copie -e PGPORT=55432 "postgres:$MAJEURE"
+          for i in $(seq 1 30); do docker exec copie pg_isready -p 55432 -q && break; sleep 1; done
+          # Un dump `--schema=public` porte son propre `CREATE SCHEMA public` :
+          # sur une base neuve, où ce schéma existe déjà (vide), la restauration
+          # échouait à la première instruction (mesuré au premier essai).
+          docker exec copie psql -p 55432 -U postgres -qc "drop schema public cascade"
+          # Les droits et propriétaires de Supabase (anon, authenticated…)
+          # n'existent pas ici : on restaure le CONTENU et la structure.
+          docker run --rm --network host -v "$RUNNER_TEMP/s:/s:ro" "postgres:$MAJEURE" \
+            pg_restore --dbname "postgresql://postgres:copie@localhost:55432/postgres" \
+              --no-owner --no-privileges --exit-on-error /s/base.dump
+
+      - name: 4. la copie est fidèle, et cohérente
+        env:
+          COPIE_URL: postgresql://postgres:copie@localhost:55432/postgres
+        run: |
+          node scripts/sauvegarde-controle.mjs
+          DIRECT_URL="$COPIE_URL" node scripts/reconciliation.mjs
+
+      - name: 5. chiffrement
+        run: |
+          age --recipient "$CLE_AGE" --output "$RUNNER_TEMP/s/base.dump.age" "$RUNNER_TEMP/s/base.dump"
+          # Le dump EN CLAIR ne quitte jamais la machine du flux.
+          shred -u "$RUNNER_TEMP/s/base.dump"
+          echo "Sauvegarde chiffrée : $(du -h "$RUNNER_TEMP/s/base.dump.age" | cut -f1)" >> "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/upload-artifact@v5
+        with:
+          name: base-${{ github.run_id }}
+          path: ${{ runner.temp }}/s/base.dump.age
+          retention-days: 90
+          if-no-files-found: error
+
+      - name: nettoyage
+        if: always()
+        run: |
+          docker rm -f copie >/dev/null 2>&1 || true
+          rm -rf "$RUNNER_TEMP/s"
