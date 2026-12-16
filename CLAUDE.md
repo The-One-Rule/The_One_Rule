@@ -787,6 +787,58 @@ Deux façons propres de s'en passer, toutes deux en place :
 **Branche** `master`, travail en branches et PR. **Vérification** : la
 liste du §2, toute reprise par la CI.
 
+### Second audit Data Engineer de la base (16/12/2026 au soir) — six branches
+
+Audit de `master` @ `aabae4a`, en rejouant les migrations sur un
+PostgreSQL vierge. Le schéma est sain ; les risques étaient OPÉRATIONNELS.
+Six branches, une par sujet, fusionnables dans n'importe quel ordre
+(essayé ensemble : aucun conflit, 1 595 tests, couverture tenue) :
+
+| branche | ce qu'elle fait |
+|---|---|
+| `correctif/archive-jamais-muette` | secret absent ⇒ « Mesure quotidienne » ROUGE, plus un avertissement |
+| `correctif/ecritures-compte-supprime` | `posePerf` & co. n'écrivent plus sur un compte supprimé (course réelle) |
+| `feat/archive-lisible` | `pull-base.mjs` : `report.mjs` lit enfin la table `evenement` |
+| `correctif/reconciliation-achat-gratuit` | un achat à 0 pièce n'est plus une « erreur » |
+| `feat/sauvegarde-base` | dump hebdomadaire, RESTAURÉ et contrôlé à chaque fois, chiffré `age` |
+| `securite/roles-moindre-privilege` | migration 6 : `tor_app` / `tor_archive` / `tor_lecture`, codes du catalogue en `RESTRICT` |
+
+Ce qui ne se lit pas dans les commits :
+
+- ⚠️ **Le contrat du dépôt tourne sous `tor_app`**, plus en propriétaire.
+  Une migration qui crée une table utilisée par le code doit lui donner
+  ses droits ET sa politique RLS (sans politique : zéro ligne, sans
+  erreur). Un test fige les droits exacts : un droit en trop le fait tomber.
+- ⚠️ **Le grand livre est en insertion seule pour l'API.** Une évolution
+  qui voudrait corriger un achat passe par un mouvement compensatoire,
+  jamais par un `update`.
+- **Une course qui ne mord pas ne prouve rien** : celle de la suppression
+  passait 25/25 SANS le correctif, l'ordre de lancement favorisant toujours
+  le même. Elle alterne désormais.
+- **Le contrôle de sauvegarde a trouvé un défaut du flux à son premier
+  essai** (un dump `--schema=public` ne se restaure pas sur un schéma
+  existant) : c'est exactement pourquoi la sauvegarde se restaure à chaque
+  passage.
+- Non éprouvé d'ici : les deux flux dans Actions, `base:derive` (§3), et
+  un rôle personnalisé derrière le pooler Supabase.
+
+**À faire par Pierre**, dans cet ordre :
+1. lancer « Mesure quotidienne » à la main — elle n'a jamais tourné, et
+   chaque jour non recopié dans les 40 jours est perdu ;
+2. vérifier que `DATABASE_URL` n'est cochée que pour *Production* sur Vercel ;
+3. `age-keygen`, l'environnement `sauvegarde` et ses deux secrets
+   (DEPLOIEMENT.md §6), puis lancer « Sauvegarde de la base » à la main ;
+4. après fusion : `DIRECT_URL=… npm run base:migre` (migration 6), puis la
+   bascule des rôles (DEPLOIEMENT.md §2 bis, point 4). ⚠️ Le flux du matin
+   archive ET réconcilie avec un seul secret : il lui faut le propriétaire,
+   ou deux secrets.
+
+**Décisions encore ouvertes** : durée de conservation de `evenement`
+(RGPD : `appareil` est un identifiant pseudonyme, `avis_mot` du texte
+libre) ; limite de débit sur `/api/collect` (des lignes injectées sont
+désormais archivées pour toujours) ; retrait d'`ancien_id` et de sa
+séquence ; record sans preuve ; carnet à double source.
+
 ### ⚠️ Plus rien ne remontait au compte depuis le 25/11 (16/12/2026)
 
 Trouvé par la réconciliation, lancée sur la production : 144 règles de
