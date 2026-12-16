@@ -382,7 +382,12 @@ Chaque matin (05:17 UTC), et à la main par « Run workflow » :
    Upstash. Le rapport écarte le témoin ;
 3. `archive-evenements.mjs` — les 45 derniers jours écoulés passent de Redis
    (40 jours de vie) à la table `evenement` de la base (migration 5). La
-   recopie est rejouable : un jour sauté se rattrape au passage suivant.
+   recopie est rejouable : un jour sauté se rattrape au passage suivant ;
+4. `reconciliation.mjs` — chaque COPIE de la base comparée à sa source, en
+   lecture seule (voir `docs/BASE-DE-DONNEES.md` §7). Elle tourne même si une
+   étape précédente a échoué : elle ne dépend que de la base. Pour la lancer
+   sur son poste, avec les identifiants de compte en clair :
+   `DIRECT_URL=… node scripts/reconciliation.mjs --ids`.
 
 Un échec rend le flux rouge et GitHub prévient par courriel. Le 16/12/2026,
 trois semaines de mesures avaient disparu sans qu'aucun voyant ne s'allume :
@@ -396,7 +401,7 @@ approbation que personne ne donne), puis ses secrets :
 |---|---|
 | `KV_REST_API_URL` | Vercel → Storage → la base Upstash de production |
 | `KV_REST_API_TOKEN` | le jeton en **lecture seule** (`KV_REST_API_READ_ONLY_TOKEN`) : sonde et archive ne font que lire |
-| `MESURE_DIRECT_URL` | PostgreSQL de production, pooler en mode **session** (:5432) — absent, l'archivage est sauté avec un avertissement |
+| `MESURE_DIRECT_URL` | PostgreSQL de production, pooler en mode **session** (:5432) — absent, l'archivage et la réconciliation sont sautés avec un avertissement |
 
 Les seuils fixés au début du projet :
 
