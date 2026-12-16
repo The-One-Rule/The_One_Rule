@@ -17,7 +17,7 @@
 #      testée, pas l'audience : « zéro événement hier » sonnerait faux un jour
 #      sur deux (17 jours actifs sur 41 au relevé du 16/12) ;
 #   3. L'HISTOIRE EST GARDÉE — `archive-evenements.mjs` recopie dans la table
-#      `evenement` (migration 5) les 39 derniers jours écoulés. Rejouable :
+#      `evenement` (migration 5) les 45 derniers jours écoulés. Rejouable :
 #      un jour sauté se rattrape seul au passage suivant.
 #
 # Un échec rend le flux ROUGE, et GitHub prévient par courriel la personne

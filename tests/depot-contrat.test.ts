@@ -395,6 +395,71 @@ describe.each(FABRIQUES)("le dépôt (%s)", (nom, fabrique) => {
       }
     });
 
+    /*
+     * RGPD — LA LISTE DES TABLES N'EST ÉCRITE NULLE PART. La suppression est
+     * LOGIQUE (la ligne du compte reste, les cascades ne jouent pas) : chaque
+     * table qui désigne un compte doit être vidée à la main par `supprime()`,
+     * et une table ajoutée demain serait oubliée EN SILENCE. Ce test ne
+     * nomme donc aucune table : il cherche l'identifiant du compte dans TOUTE
+     * colonne `uuid` du schéma — clé étrangère déclarée ou non (l'archive de
+     * 0008 n'en a pas). Les identifiants étant des UUID tirés au hasard, une
+     * égalité ne peut désigner que ce compte.
+     *
+     * Exceptions NOMMÉES, et seulement celles-là : l'historique d'achats et le
+     * grand livre, gardés exprès (docs/BASE-DE-DONNEES.md §5) — rattachés à
+     * une ligne sans pseudo, sans lien, sans agrégats.
+     */
+    const GARDES_APRES_SUPPRESSION = new Set(["achat.utilisateur_id", "mouvement_pieces.utilisateur_id"]);
+
+    it("RGPD — après suppression, AUCUNE colonne du schéma ne désigne plus le compte (hors grand livre)", async () => {
+      await cree(A, B);
+      await d.majIdentite(A, "LÉA", { glyphe: 12, carte: "sang" });
+      await d.majAgregats(A, 0, carnet({ sang: { best: 9, cleared: true, etoiles: [3, 3, 3, 3, 3] } } as Agregats["carnet"]));
+      await d.posePerf(perf(A, 9, 9));
+      await d.demandeAmi(A, B, 50, 30);
+      await d.accepteAmi(B, A, 50);
+      await d.demandeAmi(A, C, 50, 30).catch(() => undefined);
+      await d.codeAmi(A, () => 0.5);
+      await d.importeBoutique(A, "app", 300, []);
+      await d.acheteSkin(A, "neon", cle(7));
+      await d.porteSkin(A, "neon");
+      await sql("insert into archive_demande_ami_0008 (de_id, a_id, cree_le) values ($1, $2, now())", [A, B]);
+
+      const colonnes = await sql<{ t: string; c: string }>(
+        `select table_name as t, column_name as c from information_schema.columns
+         where table_schema = 'public' and data_type = 'uuid' and not (table_name = 'utilisateur' and column_name = 'id')
+         order by 1, 2`,
+      );
+      const compte = async () => {
+        const restes: string[] = [];
+        for (const { t, c } of colonnes) {
+          const [r] = await sql<{ n: number }>(`select count(*)::int as n from "${t}" where "${c}" = $1`, [A]);
+          if (r!.n > 0) restes.push(`${t}.${c}`);
+        }
+        return restes;
+      };
+      // Le scénario touche bien les tables qu'il prétend vider : sans ça, le
+      // test passerait sur un compte qui n'a jamais rien écrit.
+      expect((await compte()).length).toBeGreaterThanOrEqual(10);
+
+      await d.supprime(A);
+      expect((await compte()).filter((x) => !GARDES_APRES_SUPPRESSION.has(x))).toEqual([]);
+
+      // La ligne du compte reste, VIDE de tout ce qui identifie la personne.
+      const [u] = await sql<Record<string, unknown>>(
+        "select pseudo, apparence, code_ami, carte_banniere_id, skin_porte_id, agregats = $2::jsonb as agregats_vides from utilisateur where id = $1",
+        [A, JSON.stringify(agregatsVides())],
+      );
+      expect(u).toEqual({
+        pseudo: "",
+        apparence: { glyphe: 0 },
+        code_ami: null,
+        carte_banniere_id: null,
+        skin_porte_id: null,
+        agregats_vides: true,
+      });
+    });
+
     it("RGPD — la suppression efface aussi l'archive des demandes croisées (0008)", async () => {
       await cree(A, B);
       await sql("insert into archive_demande_ami_0008 (de_id, a_id, cree_le) values ($1, $2, now()), ($2, $1, now())", [A, B]);
@@ -450,10 +515,10 @@ describe.each(FABRIQUES)("le dépôt (%s)", (nom, fabrique) => {
       const ligne = (ev: string, id: string, at: number, extra: Record<string, unknown> = {}) =>
         JSON.stringify({ id, day: 1, ev, at, ...extra });
       const redis = new Map<string, string[]>([
-        // Quarante jours avant le 16/12 : hors de la fenêtre, l'expiration le guette.
-        ["ev:2026-11-06", [ligne("first_open", "b", Date.UTC(2026, 10, 6))]],
-        // Trente-neuf jours avant : le plus ancien relu.
-        ["ev:2026-11-07", [ligne("first_open", "c", Date.UTC(2026, 10, 7))]],
+        // Quarante-six jours avant le 16/12 : hors de la fenêtre.
+        ["ev:2026-10-31", [ligne("first_open", "b", Date.UTC(2026, 9, 31))]],
+        // Quarante jours avant : le dernier jour d'une clé Redis, encore relu.
+        ["ev:2026-11-06", [ligne("first_open", "c", Date.UTC(2026, 10, 6))]],
         ["ev:2026-12-15", [
           ligne("first_open", "a", Date.UTC(2026, 11, 15, 10)),
           ligne("run_start", "a", Date.UTC(2026, 11, 15, 10, 1), { rule: "sang" }),
@@ -468,7 +533,7 @@ describe.each(FABRIQUES)("le dépôt (%s)", (nom, fabrique) => {
       try {
         const premier = await archive({ lireListes, client, maintenant });
         expect(premier.bilan).toEqual([
-          { jour: "2026-11-07", lues: 1, nouvelles: 1 },
+          { jour: "2026-11-06", lues: 1, nouvelles: 1 },
           { jour: "2026-12-15", lues: 2, nouvelles: 2 },
         ]);
         expect(premier.illisibles).toBe(0);
@@ -491,7 +556,7 @@ describe.each(FABRIQUES)("le dépôt (%s)", (nom, fabrique) => {
           "select jour::text as jour, rang, ev, appareil, donnees->>'rule' as regle from evenement order by jour, rang",
         );
         expect(rangees).toEqual([
-          { jour: "2026-11-07", rang: 0, ev: "first_open", appareil: "c", regle: null },
+          { jour: "2026-11-06", rang: 0, ev: "first_open", appareil: "c", regle: null },
           { jour: "2026-12-14", rang: 1, ev: "visit_end", appareil: "d", regle: null },
           { jour: "2026-12-15", rang: 0, ev: "first_open", appareil: "a", regle: null },
           { jour: "2026-12-15", rang: 1, ev: "run_start", appareil: "a", regle: "sang" },

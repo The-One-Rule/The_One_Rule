@@ -380,7 +380,7 @@ Chaque matin (05:17 UTC), et à la main par « Run workflow » :
    vraie collecte et doit être retrouvé dans Redis en 30 s. C'est la seule
    preuve que la chaîne ENREGISTRE : la collecte répond 204 même sans
    Upstash. Le rapport écarte le témoin ;
-3. `archive-evenements.mjs` — les 39 derniers jours écoulés passent de Redis
+3. `archive-evenements.mjs` — les 45 derniers jours écoulés passent de Redis
    (40 jours de vie) à la table `evenement` de la base (migration 5). La
    recopie est rejouable : un jour sauté se rattrape au passage suivant.
 
