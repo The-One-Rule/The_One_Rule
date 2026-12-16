@@ -170,6 +170,42 @@ exactement comme sans comptes : aucune fonctionnalité de jeu n'en dépend.
    lancées depuis un poste (connexion directe, 5432, ou pooler en mode
    *session*).
 
+4. **Les rôles à moindre privilège** (migration 6). Elle crée `tor_app`,
+   `tor_archive` et `tor_lecture` SANS connexion : tant que rien d'autre ne
+   change, tout tourne comme avant, en propriétaire. Pour basculer, une fois
+   la migration posée, depuis l'éditeur SQL de Supabase :
+
+   ```sql
+   alter role tor_app     login password '<mot de passe fort>';
+   alter role tor_archive login password '<un autre>';
+   alter role tor_lecture login password '<un troisième>';
+   ```
+
+   puis remplacer, dans l'adresse, l'utilisateur `postgres.<projet>` par
+   `tor_app.<projet>` (et son mot de passe) :
+
+   | où | variable | rôle | mode du pooler |
+   |---|---|---|---|
+   | Vercel (Production) | `DATABASE_URL` | `tor_app` | transaction (6543) |
+   | GitHub, env. `mesure` | `MESURE_DIRECT_URL` | `tor_archive` pour l'archive… | session (5432) |
+   | GitHub, env. `sauvegarde` | `SAUVEGARDE_DIRECT_URL` | `tor_lecture` | session (5432) |
+
+   ⚠️ Le flux du matin fait l'archive ET la réconciliation avec le même
+   secret : `tor_archive` ne lit pas `utilisateur`, donc la réconciliation
+   tomberait. Le garder en `tor_lecture` ne permettrait plus d'archiver.
+   Tant que ce flux n'a qu'un secret, lui laisser le propriétaire, ou lui
+   donner deux secrets (une ligne par étape). La sauvegarde, elle, passe
+   entière sous `tor_lecture` (mesuré, `--enable-row-security` compris).
+
+   Vérifier après la bascule : `GET /api/moi` connecté rend 200, et un achat
+   de la boutique du compte passe toujours. Le contrat du dépôt tourne déjà
+   sous `tor_app` en CI : un droit manquant y fait tomber les tests. Les
+   migrations, elles, restent en propriétaire (`DIRECT_URL`, depuis un poste).
+
+   ⚠️ **Non éprouvé sur Supabase** : qu'un rôle créé par migration se
+   connecte par le pooler sous la forme `tor_app.<projet>`. Si le pooler le
+   refuse, la connexion directe (5432) le dira d'abord.
+
 ---
 
 ## 3. Les quatre pièges qui coûtent une soirée

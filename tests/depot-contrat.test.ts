@@ -85,15 +85,51 @@ async function sql<T = Record<string, unknown>>(texte: string, valeurs: unknown[
   }
 }
 
+/**
+ * LE DÉPÔT TOURNE SOUS `tor_app` (migration 6), pas en propriétaire : c'est
+ * le rôle des fonctions Vercel. Un droit ou une politique RLS qui manque fait
+ * donc tomber le contrat lui-même — et un rôle sans politique ne lèverait
+ * même pas : il verrait ZÉRO ligne, des comptes « absents ». Les aides de
+ * test (`vide`, `sql`) restent en propriétaire : elles font ce que l'API ne
+ * peut pas faire. Sur une base d'AVANT la migration 6 (`TOR_BASE_JUSQUA`),
+ * le rôle n'existe pas : le dépôt reprend l'adresse du propriétaire.
+ */
+const MDP_APP = "tor_app_contrat";
+let urlDepot: string | null = null;
+
+async function urlApp(url: string): Promise<string> {
+  const c = new pg.Client({ connectionString: url });
+  await c.connect();
+  try {
+    // Les rôles sont GLOBAUX au serveur : ils survivent à la reconstruction du
+    // schéma. La question n'est donc pas « le rôle existe-t-il ? » mais « la
+    // migration 6 lui a-t-elle donné ses droits dans CETTE base ? » (mesuré :
+    // la première forme faisait tomber 26 tests sous `TOR_BASE_JUSQUA`).
+    const r = await c.query(`select exists (select 1 from pg_roles where rolname = 'tor_app')
+      and has_table_privilege('tor_app', 'public.utilisateur'::regclass, 'update') as pret`);
+    if (!r.rows[0].pret) return url;
+    await c.query(`alter role tor_app login password '${MDP_APP}'`);
+  } finally {
+    await c.end();
+  }
+  const u = new URL(url);
+  u.username = "tor_app";
+  u.password = MDP_APP;
+  return u.toString();
+}
+
 type Fabrique = () => Promise<Depot>;
 const FABRIQUES: Array<[string, Fabrique]> = [["mémoire", async () => new DepotMemoire()]];
 if (URL_BASE) {
   FABRIQUES.push(["postgres", async () => {
     await vide(URL_BASE);
-    return new DepotPrisma(clientPour(URL_BASE));
+    return new DepotPrisma(clientPour(urlDepot!));
   }]);
-  beforeAll(() => reconstruit(URL_BASE), 60_000);
-  afterAll(() => clientPour(URL_BASE).$disconnect());
+  beforeAll(async () => {
+    await reconstruit(URL_BASE);
+    urlDepot = await urlApp(URL_BASE);
+  }, 60_000);
+  afterAll(() => clientPour(urlDepot ?? URL_BASE).$disconnect());
 }
 
 const A = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
@@ -670,6 +706,105 @@ describe.each(FABRIQUES)("le dépôt (%s)", (nom, fabrique) => {
       await expect(pose(900, "", "a", "{}")).rejects.toThrow(/evenement_ev/);
       await expect(pose(901, "x", "a".repeat(17), "{}")).rejects.toThrow(/evenement_appareil/);
       await expect(pose(902, "x", "a", "[1]")).rejects.toThrow(/evenement_donnees_objet/);
+    });
+
+    /*
+     * LES RÔLES (migration 6, audit du 16/12 au soir, P1-3). Le contrat
+     * prouve que `tor_app` a ASSEZ de droits (il tourne sous lui) ; ceci
+     * prouve qu'il n'en a PAS TROP — un droit en trop ne fait tomber aucun
+     * autre test (mesuré : `update` sur `achat` ajouté, 48 verts sur 48).
+     */
+    it.skipIf(!!JUSQUA)("les rôles : exactement leurs droits, et ce qu'ils ne peuvent pas faire", async () => {
+      const droits = await sql<{ role: string; t: string; d: string }>(`
+        select grantee as role, table_name as t, string_agg(privilege_type, ',' order by privilege_type) as d
+        from information_schema.role_table_grants
+        where grantee in ('tor_app', 'tor_archive') and table_schema = 'public'
+        group by 1, 2 order by 1, 2`);
+      const lu = Object.fromEntries(droits.map((x) => [`${x.role}.${x.t}`, x.d]));
+      const S = "SELECT", SI = "INSERT,SELECT", SID = "DELETE,INSERT,SELECT", SIU = "INSERT,SELECT,UPDATE", TOUT = "DELETE,INSERT,SELECT,UPDATE";
+      expect(lu).toEqual({
+        "tor_app.utilisateur": SIU, "tor_app.lien_plateforme": SID, "tor_app.performance": TOUT,
+        "tor_app.statistique": TOUT, "tor_app.meilleur_score": TOUT, "tor_app.amitie": SID,
+        "tor_app.demande_ami": SID, "tor_app.skin_utilisateur": SID,
+        // Le grand livre : on y AJOUTE, on ne le réécrit jamais.
+        "tor_app.achat": SI, "tor_app.mouvement_pieces": SI,
+        "tor_app.carte_utilisateur": TOUT, "tor_app.progression_chapitre": TOUT,
+        "tor_app.archive_demande_ami_0008": "DELETE,SELECT",
+        "tor_app.regle": S, "tor_app.carte": S, "tor_app.chapitre": S, "tor_app.skin": S,
+        "tor_app.mode_jeu": S, "tor_app.mode_jeu_regle": S,
+        "tor_archive.evenement": SI,
+      });
+      // tor_lecture lit TOUT, et rien d'autre.
+      const lecture = await sql<{ d: string }>(`select distinct privilege_type as d from information_schema.role_table_grants
+        where grantee = 'tor_lecture' and table_schema = 'public'`);
+      expect(lecture.map((x) => x.d)).toEqual(["SELECT"]);
+      // Par OID, pas par nom : PostgreSQL ne garantit pas l'ordre du `where`, et
+      // un nom construit était évalué aussi sur les tables système (mesuré).
+      const nonLues = await sql(`select c.relname from pg_class c
+        where c.relnamespace = 'public'::regnamespace and c.relkind = 'r'
+          and not has_table_privilege('tor_lecture', c.oid, 'select')`);
+      expect(nonLues).toEqual([]);
+
+      // Sous chaque rôle, pour de vrai : refus nommés, et le RLS laisse voir.
+      const sous = async (role: string, ...requetes: Array<[string, RegExp | null]>) => {
+        const u = new URL(URL_BASE!);
+        await sql(`alter role ${role} login password '${role}_contrat'`);
+        u.username = role;
+        u.password = `${role}_contrat`;
+        const c = new pg.Client({ connectionString: u.toString() });
+        await c.connect();
+        try {
+          for (const [q, refus] of requetes) {
+            if (refus) await expect(c.query(q), q).rejects.toThrow(refus);
+            else await c.query(q);
+          }
+        } finally {
+          await c.end();
+        }
+      };
+      await cree(A);
+      const refuse = /permission denied/;
+      await sous("tor_app",
+        ["select count(*) from regle", null],
+        ["update achat set prix_paye = 0", refuse],
+        ["delete from mouvement_pieces", refuse],
+        ["delete from utilisateur", refuse],
+        ["update regle set nom_fr = 'X'", refuse],
+        ["select 1 from evenement", refuse],
+        ["create table intrus (x int)", refuse],
+        ["drop table performance", /must be owner/]);
+      await sous("tor_archive",
+        // Ce que `archive-evenements.mjs` fait, à la lettre.
+        ["insert into evenement (jour, rang, recu_le, ev, appareil, donnees) values ('2026-01-02', 0, now(), 'x', 'a', '{}') on conflict (jour, rang) do nothing", null],
+        ["select count(*)::int as n, max(jour)::text as dernier from evenement", null],
+        ["select 1 from utilisateur", refuse],
+        ["delete from evenement", refuse]);
+      await sous("tor_lecture",
+        ["select count(*) from utilisateur", null],
+        ["update utilisateur set pseudo = 'X'", refuse],
+        ["truncate evenement", refuse]);
+      // Sous tor_lecture, le RLS laisse voir les lignes (une politique manquante
+      // rendrait 0, en silence) — vérifié par la réconciliation et la
+      // sauvegarde, qui tournent sous ce rôle ; ici, le compte créé ci-dessus.
+      const u = new URL(URL_BASE!);
+      u.username = "tor_lecture";
+      u.password = "tor_lecture_contrat";
+      const c = new pg.Client({ connectionString: u.toString() });
+      await c.connect();
+      try {
+        expect((await c.query("select count(*)::int as n from utilisateur")).rows[0].n).toBe(1);
+        expect((await c.query("select count(*)::int as n from regle")).rows[0].n).toBeGreaterThan(0);
+      } finally {
+        await c.end();
+      }
+    });
+
+    it.skipIf(!!JUSQUA)("un code du catalogue ne se renomme pas sous une performance (migration 6)", async () => {
+      await cree(A);
+      await d.posePerf(perf(A, 9, 9));
+      // Avant : `on update cascade` réécrivait en silence la table opposable.
+      await expect(sql("update regle set code = 'sangneuf' where code = 'sang'")).rejects.toThrow(/performance_regle_fkey/);
+      await expect(sql("update mode_jeu set code = 'dailyneuf' where code = 'daily'")).rejects.toThrow(/performance_mode_fkey/);
     });
 
     /*
