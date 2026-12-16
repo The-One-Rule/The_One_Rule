@@ -371,6 +371,33 @@ Redis : c'est la raison pour laquelle rien de plus savant qu'une ligne n'est
 stocké. Le rapport marche donc aussi sur un fichier, ou sur une sortie de
 `vercel logs`.
 
+### La mesure quotidienne — `.github/workflows/mesure-quotidienne.yml`
+
+Chaque matin (05:17 UTC), et à la main par « Run workflow » :
+
+1. `check-deploy.mjs` — le paquet servi contient l'adresse de la collecte ;
+2. `sonde-mesure.mjs` — un événement TÉMOIN (`ev: "sonde"`) part vers la
+   vraie collecte et doit être retrouvé dans Redis en 30 s. C'est la seule
+   preuve que la chaîne ENREGISTRE : la collecte répond 204 même sans
+   Upstash. Le rapport écarte le témoin ;
+3. `archive-evenements.mjs` — les 39 derniers jours écoulés passent de Redis
+   (40 jours de vie) à la table `evenement` de la base (migration 5). La
+   recopie est rejouable : un jour sauté se rattrape au passage suivant.
+
+Un échec rend le flux rouge et GitHub prévient par courriel. Le 16/12/2026,
+trois semaines de mesures avaient disparu sans qu'aucun voyant ne s'allume :
+c'est ce que ce flux existe pour empêcher.
+
+**À poser une fois** — Settings → Environments → **New environment**
+`mesure`, **sans** « Required reviewers » (un passage planifié attendrait une
+approbation que personne ne donne), puis ses secrets :
+
+| secret | valeur |
+|---|---|
+| `KV_REST_API_URL` | Vercel → Storage → la base Upstash de production |
+| `KV_REST_API_TOKEN` | le jeton en **lecture seule** (`KV_REST_API_READ_ONLY_TOKEN`) : sonde et archive ne font que lire |
+| `MESURE_DIRECT_URL` | PostgreSQL de production, pooler en mode **session** (:5432) — absent, l'archivage est sauté avec un avertissement |
+
 Les seuils fixés au début du projet :
 
 - **D1 ≥ 30 %**, **D7 ≥ 12 %**, session médiane **≥ 4 min**

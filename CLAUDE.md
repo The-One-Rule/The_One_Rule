@@ -236,9 +236,11 @@ prisma/
   client/        client GÉNÉRÉ (`postinstall`), ignoré par git
 public/        servi tel quel à la racine — favicon, icônes, og.png, manifeste
   brand/       le kit d'identité d'origine, son README et ses tokens
-scripts/       pull, report (mesure) · check-deploy, check-salons (production)
+scripts/       pull, report, sonde-mesure, archive-evenements, upstash (mesure)
+               · check-deploy, check-salons (production)
                · integration-image, taille-paquet (CI) · catalogue (base → code)
-.github/       verification (chaque PR), preversion, deploiement-salons et
+.github/       verification (chaque PR), preversion, mesure-quotidienne (chaque
+               matin : sonde + archive), deploiement-salons et
                retour-arriere-salons (MANUELS), dependabot
 docs/          DEPLOIEMENT · audits/ · archives/
 ```
@@ -784,6 +786,43 @@ Deux façons propres de s'en passer, toutes deux en place :
 
 **Branche** `master`, travail en branches et PR. **Vérification** : la
 liste du §2, toute reprise par la CI.
+
+### La mesure se surveille, et elle est archivée (16/12/2026) — branche `feat/archive-evenements`
+
+Audit Data Engineer du même jour, point 1. ⚠️ **Trois semaines de mesures
+avaient disparu sans un voyant** : aucune donnée du 25/11 au 14/12. Deux
+pannes MUETTES en série — `VITE_COLLECT_URL` absente du build de production
+(le client n'envoyait rien), puis `pull.mjs` qui lisait un refus d'Upstash
+(`NOPERM` sur `KEYS`, jeton en lecture seule) comme une base vide. Et les
+listes Redis expirent à 40 jours : même vue, une panne effaçait sa période.
+
+- **`mesure-quotidienne.yml`**, chaque matin : `check-deploy` (le paquet est
+  branché), **`sonde-mesure.mjs`** (un événement témoin traverse la VRAIE
+  collecte et doit être relu dans Redis), **`archive-evenements.mjs`** (les
+  39 jours écoulés passent dans la table `evenement`, migration 5).
+- ⚠️ **La sonde teste la CHAÎNE, pas l'audience.** « Zéro événement hier »
+  sonnerait faux un jour sur deux : 17 jours actifs sur 41 au relevé du 16/12.
+  Éprouvée contre la vraie fonction `api/collect.ts` servie en local : sans
+  Upstash, 204 puis échec nommé en 30 s — la panne du jour, reproduite.
+- **`ev: "sonde"` est accepté par la collecte HORS d'`ALLOWED`** : `ALLOWED`
+  doit rester le reflet exact d'`EVENT_NAMES` (`tests/collect.test.ts`), et
+  aucun client n'émet le témoin. `report.mjs` l'écarte.
+- **`(jour, rang)` = position dans la liste Redis du jour** : une liste d'un
+  jour écoulé ne bouge plus, donc la recopie est rejouable (`on conflict do
+  nothing`) et se rattrape seule après un passage sauté. Jamais le jour en
+  cours, jamais le quarantième (il expire peut-être).
+- **Tests d'archive DANS `depot-contrat.test.ts`** : il vide le schéma
+  `public` au démarrage, et vitest lance les fichiers en parallèle — un
+  second fichier sur la même base se ferait effacer sous les pieds.
+- `scripts/upstash.mjs` lève sur tout `error` d'un pipeline. Le correctif de
+  `pull.mjs` (même leçon) est dans une PR à part, antérieure.
+- Dents : six mécanismes cassés un par un (recopie non rejouable, refus
+  avalé, témoin compté comme joueur, témoin refusé, jour en cours recopié,
+  table sans RLS) — chacun fait tomber son test.
+- **À faire par Pierre** : l'environnement GitHub `mesure` et ses trois
+  secrets (`docs/DEPLOIEMENT.md` §5), puis `npm run base:migre` (migration 5).
+  **Décision** : la durée de conservation de l'archive (`avis_mot` y garde du
+  texte libre).
 
 ### Audit de la base : sécurité et intégrité (16/12/2026) — branche `correctif/integrite-base`
 
