@@ -105,6 +105,11 @@ npm run e2e && npm run e2e:navigateur     # seuls, machine au repos
 npm run integration                       # si server/, shared/ ou le Dockerfile bougent
 ```
 
+Dans GitHub Actions, les e2e des salons réels tournent sur chaque push sur
+`master` et sur une PR qui touche `server/`, `shared/`, `src/engine/`,
+`src/env.ts`, `tests/e2e/` ou ses fichiers de dépendances/configuration. Les
+e2e navigateur, eux, restent exécutés sur chaque PR.
+
 **Un test doit avoir des dents** : casser le correctif, voir le test tomber,
 restaurer. Plusieurs tests de ce dépôt passaient par chance.
 

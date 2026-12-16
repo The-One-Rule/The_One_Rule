@@ -106,9 +106,29 @@ function client(name, key, rookie = false, clavier = false, consignes = undefine
     imposteur: false, mode: null, acted: [], journals: [], observes: [], voteResults: [],
     coopClics: [], cursorsMsgs: [], chargesCoop: [], photos: [], ferme: null,
   };
+  let bienvenueRecue;
+  const pret = new Promise((resolve, reject) => {
+    const timer = setTimeout(() => {
+      ws.off("error", erreurSocket);
+      reject(new Error(`${name} : délai dépassé avant le message welcome`));
+    }, 5000);
+    const erreurSocket = (err) => {
+      clearTimeout(timer);
+      reject(err);
+    };
+    ws.once("error", erreurSocket);
+    bienvenueRecue = () => {
+      clearTimeout(timer);
+      ws.off("error", erreurSocket);
+      resolve(c);
+    };
+  });
   ws.on("message", (raw) => {
     const m = JSON.parse(raw);
-    if (m.t === "welcome") c.id = m.id;
+    if (m.t === "welcome") {
+      c.id = m.id;
+      bienvenueRecue();
+    }
     if (m.t === "pong") { c.offset = m.serverNow - (m.sent + Date.now()) / 2; c.offsets.push(c.offset); }
     if (m.t === "room") c.room = m;
     if (m.t === "match_start") {
@@ -262,7 +282,8 @@ function client(name, key, rookie = false, clavier = false, consignes = undefine
     if (m.t === "error") c.errors.push(m);
   });
   ws.on("close", (code) => { c.ferme = code; });
-  return new Promise((res) => ws.on("open", () => { ws.send(JSON.stringify({ t: "hello", v: 1, name, key, rookie, clavier, reprise: true, ...(consignes === undefined ? {} : { consignes }), ...(son === undefined ? {} : { son }) })); setTimeout(() => res(c), 120); }));
+  ws.once("open", () => ws.send(JSON.stringify({ t: "hello", v: 1, name, key, rookie, clavier, reprise: true, ...(consignes === undefined ? {} : { consignes }), ...(son === undefined ? {} : { son }) })));
+  return pret;
 }
 
 const [alice, bob, chloe] = await Promise.all([client("ALICE"), client("BOB"), client("CHLOE")]);
