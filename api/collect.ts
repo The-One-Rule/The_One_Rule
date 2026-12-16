@@ -85,6 +85,16 @@ export const ALLOWED = new Set([
 ]);
 
 /**
+ * L'événement TÉMOIN de `scripts/sonde-mesure.mjs`, envoyé chaque jour par la
+ * CI (« Mesure quotidienne ») pour prouver que la chaîne collecte → Redis
+ * ENREGISTRE — pas seulement qu'elle répond 204, ce qu'elle fait aussi quand
+ * Upstash manque (le repli `console.log`). Hors d'`ALLOWED` exprès : aucun
+ * client ne l'émet, et `ALLOWED` doit rester l'exact reflet d'`EVENT_NAMES`
+ * (`tests/collect.test.ts`). `report.mjs` l'écarte : ce n'est pas un joueur.
+ */
+export const EV_SONDE = "sonde";
+
+/**
  * Le seul champ autorisé à dépasser 40 caractères : le mot libre d'un avis.
  *
  * ⚠️ Nommé par l'ÉVÉNEMENT ET la clé, jamais par la clé seule : un `texte`
@@ -197,7 +207,7 @@ export default async function handler(req: Request): Promise<Response> {
   const received = Date.now();
   const lines: string[] = [];
   for (const e of payload.batch.slice(0, MAX_BATCH)) {
-    if (!e || typeof e.ev !== "string" || !ALLOWED.has(e.ev)) continue;
+    if (!e || typeof e.ev !== "string" || !(ALLOWED.has(e.ev) || e.ev === EV_SONDE)) continue;
     const out: Record<string, unknown> = { id, day, ev: e.ev, at: received };
     for (const [k, v] of Object.entries(e)) {
       // `id`, `day` et `at` appartiennent à la LIGNE, pas à l'événement : les

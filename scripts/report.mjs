@@ -80,6 +80,8 @@ for await (const line of rl) {
     continue;
   }
   if (!e || typeof e.id !== "string" || typeof e.ev !== "string") continue;
+  // Le témoin quotidien de la CI (`scripts/sonde-mesure.mjs`) : pas un joueur.
+  if (e.ev === "sonde") continue;
 
   let u = users.get(e.id);
   if (!u) {

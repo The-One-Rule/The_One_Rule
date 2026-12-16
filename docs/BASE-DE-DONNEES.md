@@ -193,6 +193,14 @@ chapitres, amitiés, demandes, possessions ; vide pseudo et agrégats, retire le
 code ami, monte `version_jeton`. Il **garde** les achats et le grand livre,
 rattachés à une ligne sans pseudo.
 
+La table `evenement` (migration 5, l'archive des mesures) ne référence pas
+`utilisateur` : `appareil` est l'identifiant ALÉATOIRE de l'appareil, jamais
+rattaché à un compte (décision n°12). La suppression d'un compte n'a donc rien
+à y effacer. Sa DURÉE DE CONSERVATION n'est pas encore fixée — elle contient le
+mot libre de l'avis (`avis_mot`, 280 caractères), qu'un joueur peut remplir de
+n'importe quoi : c'est à trancher, et à écrire dans la politique de
+confidentialité.
+
 ---
 
 ## 6. Transactions
