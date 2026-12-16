@@ -508,6 +508,8 @@ gh run download <id du flux> -n base-<id du flux>     # ou depuis la page du flu
 age --decrypt -i tor-sauvegarde.txt -o base.dump base.dump.age
 # 1. TOUJOURS d'abord dans une base jetable, et la contrôler :
 createdb tor_restauree && psql -d tor_restauree -c "drop schema public cascade"
+# les rôles que nomment les politiques RLS (migration 6) : un dump ne les porte pas
+for r in tor_app tor_archive tor_lecture; do psql -d tor_restauree -c "create role $r nologin" 2>/dev/null; done
 pg_restore --dbname tor_restauree --no-owner --no-privileges --exit-on-error base.dump
 SOURCE_URL=<prod si elle répond encore> COPIE_URL=postgresql://…/tor_restauree node scripts/sauvegarde-controle.mjs
 DIRECT_URL=postgresql://…/tor_restauree node scripts/reconciliation.mjs
@@ -520,4 +522,7 @@ restaurer dans le schéma `public` de la production, reposer les droits de la
 migration 3 (`revoke … from anon, authenticated`), puis remettre la variable.
 Le `drop schema public cascade` est nécessaire : un dump `--schema=public`
 porte son propre `CREATE SCHEMA`, qui échoue sur un schéma existant (mesuré
-au premier essai du flux).
+au premier essai du flux). Les rôles aussi : un dump ne contient pas les
+rôles (globaux au serveur), mais les politiques RLS les nomment — sans eux,
+« role "tor_lecture" does not exist » (premier passage réel du flux,
+16/12/2026). La production, elle, les a déjà.
