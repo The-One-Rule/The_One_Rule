@@ -78,8 +78,11 @@ describe("ce que le code s'interdit désormais", () => {
      */
     const i = source.indexOf("function carteVignette");
     const corps = source.slice(i, source.indexOf("\n}", i));
+    // Depuis ADR 0013, la garde EST la résolution : `imageDeCarte` ne rend
+    // un chemin que pour un code du catalogue (`null` pour « sang+pointe »,
+    // éprouvé dans `tests/catalogue.test.ts`).
     expect(corps, "la vignette peut à nouveau demander une image inexistante").toMatch(
-      /ONE_RULES\.some\([\s\S]*?\)\)\s*return\s*""/,
+      /const image = imageDeCarte\(ruleId\);\s*if \(!image\) return "";/,
     );
   });
 

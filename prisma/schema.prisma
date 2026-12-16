@@ -19,7 +19,8 @@
 //     lit rien ; Prisma se connecte en propriétaire des tables) ;
 //   · l'index d'EXPRESSION `demande_ami_paire` (least, greatest) qui interdit
 //     deux demandes croisées en double ;
-//   · le remplissage du catalogue (miroir du code, `tests/migrations-sql`).
+//   · le CONTENU du catalogue (règles, cartes, chapitres, styles), qui vit
+//     dans les migrations et que `npm run catalogue:genere` transcrit en code.
 // ===================================================================
 
 generator client {
@@ -180,6 +181,8 @@ model Amitie {
   ami         Utilisateur @relation("AmitieVers", fields: [amiId], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "amitie_ami_id_fkey")
 
   @@id([utilisateurId, amiId], map: "amitie_pkey")
+  /// Le second côté : la suppression d'un compte et les cascades le cherchent par `ami_id`.
+  @@index([amiId], map: "amitie_par_ami")
   @@map("amitie")
 }
 
@@ -211,17 +214,36 @@ model ArchiveDemandeAmi0008 {
 }
 
 // -------------------------------------------------------------------
-// Le catalogue — MIROIR du code, qui reste la source (moteur pur, rejeu).
+// Le catalogue — LA SOURCE de ses données depuis le 16/12/2026 (ADR 0013).
+// Le code les lit dans `src/engine/catalogue.genere.ts`, que
+// `npm run catalogue:genere` écrit depuis la base. Le COMPORTEMENT d'une
+// règle (`judge`…) reste du code, rattaché au `code`.
 // On ne supprime jamais une ligne : `retireLe`, et RESTRICT partout.
 // -------------------------------------------------------------------
 
 model Regle {
-  id       String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  code     String    @unique(map: "regle_code_key")
-  piege    Boolean
-  maintien Boolean   @default(false)
-  retireLe DateTime? @map("retire_le") @db.Timestamptz(6)
-  creeLe   DateTime  @default(now()) @map("cree_le") @db.Timestamptz(6)
+  id           String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  code         String    @unique(map: "regle_code_key")
+  piege        Boolean
+  maintien     Boolean   @default(false)
+  /// Règle de SALON seulement (migration 4) : hors du solo, du run du jour,
+  /// de `VERSION_CONTENU` et du carnet. Ni carte ni chapitre.
+  salon        Boolean   @default(false)
+  /// L'ordre du catalogue. ⚠️ Du JEU, pas de la présentation : les
+  /// remplaçants d'appareil (« le suivant du catalogue ») et le mélange des
+  /// salons en dépendent. CHECK >= 0.
+  ordre        Int       @unique(map: "regle_ordre_key") @db.SmallInt
+  /// 1 à 24 caractères (CHECK). Affiché en permanence dans le bandeau.
+  nomFr        String    @map("nom_fr")
+  nomEn        String    @map("nom_en")
+  /// L'explication lue avant de jouer. 1 à 160 caractères (CHECK).
+  briefFr      String    @map("brief_fr")
+  briefEn      String    @map("brief_en")
+  /// La ligne du bandeau : 31 caractères au plus, la largeur MESURÉE à 375 px (CHECK).
+  briefCourtFr String    @map("brief_court_fr")
+  briefCourtEn String    @map("brief_court_en")
+  retireLe     DateTime? @map("retire_le") @db.Timestamptz(6)
+  creeLe       DateTime  @default(now()) @map("cree_le") @db.Timestamptz(6)
 
   carte        Carte?
   modes        ModeJeuRegle[]

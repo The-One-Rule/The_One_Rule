@@ -125,6 +125,9 @@ la clé est la paire de leurs FK.
 | `mouvement_pieces` : `delta <> 0`, débit ⇔ achat | un mouvement vide, un débit sans achat |
 | `statistique.jours_classes <= runs_verifies` | une statistique incohérente |
 | `amitie`, `demande_ami` : pas soi-même (existants) | l'auto-ajout |
+| `performance` : valeur et départage `>= 0`, `verdict_bot` borné, un run du jour daté (migration 3) | une ligne OPPOSABLE impossible, écrite hors du dépôt |
+| `lien_plateforme.fournisseur` ∈ google, discord ; `pseudo` ≤ 14 ; `code_ami` dans son alphabet (migration 3) | une forme que le code n'écrit jamais |
+| `regle` : noms ≤ 24, briefs ≤ 160, brief court ≤ 31 (migration 2) | un texte qui déborde du bandeau mesuré |
 
 **UNIQUE**
 
@@ -143,7 +146,8 @@ la clé est la paire de leurs FK.
 elle : `mode_jeu_regle(regle_id)`, `chapitre(regle_id)`,
 `skin_utilisateur(skin_id)`, `achat(skin_id)`, `mouvement_pieces(achat_id)`,
 `carte_utilisateur(carte_id)`, `progression_chapitre(chapitre_id)`,
-`meilleur_score(performance_id)`. Les clés primaires et uniques qui commencent
+`meilleur_score(performance_id)`, et `amitie(ami_id)` (migration 3 : l'amitié
+est stockée dans les deux sens, la suppression la cherche par les deux). Les clés primaires et uniques qui commencent
 par `utilisateur_id` servent déjà les lectures « d'un compte » : aucun index en
 double.
 
@@ -153,6 +157,17 @@ double.
 Posées `not valid` puis validées à part : une ligne ancienne inattendue est
 signalée au lieu de bloquer le déploiement (les deux sont validées sur les
 données de test).
+
+---
+
+**Accès** — RLS sans politique sur chaque table, Prisma se connectant en
+propriétaire. ⚠️ `_prisma_migrations`, que Prisma crée HORS des migrations,
+était la seule exception, et Supabase accorde par défaut tous les droits à
+`anon` et `authenticated` (relevé en production : 140 droits). La
+migration 3 lui pose son RLS et retire ces droits, y compris PAR DÉFAUT pour
+les tables à venir — gardé par l'existence des rôles, absents en CI et en
+local. Couper en plus l'API Data de Supabase (*Settings → API*) : plus rien ne
+l'utilise.
 
 ---
 
@@ -261,14 +276,52 @@ que Prisma n'écrit jamais, et qu'il faut ajouter à la main dans la migration :
 - `alter table <t> enable row level security;` pour toute table neuve
   (`tests/migrations.test.ts` le refuse sinon) ;
 - les `check` (Prisma ne les décrit pas, il ne les défait pas non plus) ;
-- le remplissage du catalogue (une règle neuve = une ligne dans `regle` et
-  `carte` ; `tests/depot-contrat` compare la base au code).
+- le CONTENU du catalogue (une règle neuve = une ligne dans `regle` et
+  `carte`), puis `npm run catalogue:genere` — voir « Le catalogue » ci-dessous.
 
 ⚠️ **Ce que Prisma voit mal, et qu'une migration générée peut vouloir défaire**
 — le lire avant d'accepter : l'index d'expression `demande_ami_paire`
 (`least`, `greatest`), les clés `NOT VALID` de 0007, la table
 `archive_demande_ami_0008` (`@@ignore`). La CI (`npm run base:derive`) dit si
 le schéma et les migrations divergent.
+
+### Le catalogue vit en base (ADR 0013)
+
+`regle`, `carte`, `chapitre` et `skin` sont la SOURCE des données du
+catalogue : ordre des règles, noms et briefs en deux langues, brief court du
+bandeau, images, ordre du parcours, styles et prix. Le jeu ne lit JAMAIS la
+base : il importe `src/engine/catalogue.genere.ts`, écrit depuis elle et
+commité. Le comportement d'une règle (`judge`…) reste du code, rattaché au
+`code`.
+
+Les règles de SALON y sont aussi (migration 4) : `regle.salon = true`, ni
+carte ni chapitre, et le module les range à part (`REGLES_SALON_CATALOGUE`) —
+le solo, le run du jour, le carnet et `VERSION_CONTENU` ne les voient pas.
+Les briefs de LA RANCUNE sont des gabarits : `{forme}` (et `{FORME}`, en
+capitales) se remplacent par la forme visée.
+
+Changer un texte, un prix, l'ordre des chapitres, ajouter une règle :
+
+```bash
+# 1. une migration qui modifie la base (update / insert), relue
+DIRECT_URL=postgresql://…/tor_dev npx prisma migrate dev --create-only --name catalogue_<sujet>
+# 2. l'appliquer sur une base locale, puis régénérer le module
+DIRECT_URL=postgresql://…/tor_dev npm run base:migre
+DIRECT_URL=postgresql://…/tor_dev npm run catalogue:genere
+# 3. committer la migration ET le module ; la CI vérifie qu'ils s'accordent
+```
+
+- ⚠️ `regle.ordre` est du JEU : les remplaçants d'appareil prennent « le
+  suivant du catalogue » et les salons mélangent dans cet ordre.
+- ⚠️ Une règle neuve demande AUSSI son comportement dans
+  `src/engine/rules/index.ts` (sinon le moteur refuse de charger) ; un style
+  neuf, son dessin dans `src/render/skins.ts` (sinon `tsc` refuse).
+- ⚠️ Toute modification du catalogue de règles change `VERSION_CONTENU` si
+  elle touche ce qui est haché (codes) : les records d'entraînement repartent
+  d'une clé neuve. Un texte ou un prix ne la touche pas.
+- Une retouche faite à la main dans l'éditeur Supabase n'atteint pas le jeu
+  sans régénération, et la CI la contredira tant qu'elle n'est pas dans une
+  migration.
 
 ### L'histoire, gardée
 

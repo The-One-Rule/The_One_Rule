@@ -13,16 +13,12 @@
  *     (ADR 0012 : elle vit en TypeScript, dans `DepotPrisma`) ;
  *   · une relation sans `onDelete` explicite reprend le défaut de Prisma sans
  *     que personne l'ait décidé ;
- *   · un catalogue en base qui ne suit plus le code fait ignorer, en silence,
- *     la projection d'une règle neuve.
+ *   · (le catalogue, lui, est gardé par `tests/catalogue.test.ts` et par le
+ *     contrat sur PostgreSQL — voir la fin de ce fichier).
  */
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { ONE_RULES } from "../src/engine/rules";
-import { CHAPITRES } from "../src/game/parcours";
-import { SKINS } from "../src/game/boutique";
-import { multiRulesFor } from "../server/match";
 
 const DOSSIER = join(__dirname, "..", "prisma", "migrations");
 const dossiers = readdirSync(DOSSIER, { withFileTypes: true }).filter((x) => x.isDirectory()).map((x) => x.name).sort();
@@ -32,14 +28,6 @@ const sql = (d: string) => lit(d).replace(/--.*$/gm, "");
 const tout = dossiers.map(sql).join("\n");
 const BASE = "0_ligne_de_base";
 const SCHEMA = readFileSync(join(__dirname, "..", "prisma", "schema.prisma"), "utf8").replace(/\/\/.*$/gm, "");
-
-/** Le bloc entre deux marqueurs `-- [catalogue:x]` et le `on conflict` suivant. */
-function bloc(marqueur: string): string {
-  const brut = lit(BASE);
-  const i = brut.indexOf(`-- [catalogue:${marqueur}]`);
-  expect(i, `marqueur ${marqueur} absent`).toBeGreaterThan(0);
-  return brut.slice(i, brut.indexOf("on conflict", i));
-}
 
 describe("migrations — forme", () => {
   it("la ligne de base passe la première, et chaque dossier porte sa migration", () => {
@@ -55,6 +43,17 @@ describe("migrations — forme", () => {
 });
 
 describe("migrations — accès", () => {
+  /*
+   * `_prisma_migrations` n'est créée par AUCUNE migration — Prisma la pose
+   * lui-même — donc le test ci-dessous ne la voit pas. En production elle
+   * était lisible et modifiable par la clé publique (audit du 16/12/2026).
+   */
+  it("la table de Prisma a son RLS, et la clé publique perd ses droits, y compris par défaut", () => {
+    expect(tout).toMatch(/alter table public\._prisma_migrations enable row level security/i);
+    expect(tout).toMatch(/revoke all on all tables\s+in schema public from anon, authenticated/i);
+    expect(tout).toMatch(/alter default privileges in schema public revoke all on tables\s+from anon, authenticated/i);
+  });
+
   it("toute table créée active le RLS", () => {
     const tables = [...tout.matchAll(/create table (?:if not exists )?"?(\w+)"?/gi)].map((m) => m[1]!);
     expect(tables.length).toBeGreaterThan(15);
@@ -101,28 +100,14 @@ describe("le schéma Prisma — stratégie de suppression", () => {
   });
 });
 
-describe("migrations — le catalogue suit le code", () => {
-  it("les règles : mêmes codes, même ordre, même piège, même maintien", () => {
-    const lignes = [...bloc("regles").matchAll(/\('(\w+)', (true|false), (true|false)\)/g)].map((m) => [
-      m[1],
-      m[2] === "true",
-      m[3] === "true",
-    ]);
-    expect(lignes).toEqual(ONE_RULES.map((r) => [r.id, r.traps, !!r.watchRelease]));
-  });
-
-  it("les styles : mêmes codes, mêmes prix, même ordre", () => {
-    const lignes = [...bloc("skins").matchAll(/\('(\w+)', (\d+), (\d+)\)/g)].map((m) => [m[1], Number(m[2]), Number(m[3])]);
-    expect(lignes).toEqual(SKINS.map((x, i) => [x.id, x.prix, i]));
-  });
-
-  it("les chapitres : l'ordre du parcours", () => {
-    const lignes = [...bloc("chapitres").matchAll(/\('(\w+)', (\d+)\)/g)].map((m) => [m[1], Number(m[2])]);
-    expect(lignes).toEqual(CHAPITRES.map((c, i) => [c, i + 1]));
-  });
-
-  it("le pool du multi : le plus large qu'un salon puisse ouvrir", () => {
-    const codes = [...bloc("multi").matchAll(/'(\w+)'/g)].map((m) => m[1]).filter((c) => c !== "multi");
-    expect(codes.sort()).toEqual(multiRulesFor(true).map((r) => r.id).sort());
-  });
-});
+/*
+ * « Le catalogue suit le code » n'est plus vrai depuis le 16/12/2026 : c'est
+ * le code qui suit la base (ADR 0013). L'ancien test comparait le remplissage
+ * de la ligne de base à `ONE_RULES` — il aurait refusé la première migration
+ * qui change un chapitre ou un prix, c'est-à-dire exactement ce qu'on veut
+ * pouvoir faire. L'accord se prouve désormais là où vit la source :
+ *   · `tests/depot-contrat.test.ts` régénère le module depuis une base
+ *     reconstruite par les migrations et exige le fichier commité ;
+ *   · le job « base » de la CI lance `npm run catalogue:verifie` ;
+ *   · `tests/catalogue.test.ts` garde la couture données ↔ comportement.
+ */

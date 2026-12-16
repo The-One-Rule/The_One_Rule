@@ -18,6 +18,7 @@ import { glyphSvg } from "./net/glyph";
 import { signeAffiche } from "./compte/revendication";
 import { reduitPhoto } from "./render/photo";
 import { nomDeRegle, t } from "./i18n";
+import { imageDeCarte } from "./render/carte";
 import { sfx } from "./audio";
 
 const $ = <T extends HTMLElement>(id: string): T => document.getElementById(id) as T;
@@ -42,7 +43,7 @@ export function rendProfil(): void {
     opt.setAttribute("aria-label", r ? nomDeRegle(r.id, r.name) : t("carteAucune"));
     if (r) {
       const img = document.createElement("img");
-      img.src = `/cartes/${r.id}.png`;
+      img.src = imageDeCarte(r.id) ?? "";
       img.alt = "";
       img.loading = "lazy";
       opt.appendChild(img);

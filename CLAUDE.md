@@ -188,7 +188,7 @@ Get-ChildItem -Recurse -Include *.ts,*.mjs,*.css,*.html -Path src,server,shared,
 Vue d'ensemble pour un nouveau venu : `docs/ARCHITECTURE.md`. Les décisions
 structurantes ont chacune leur ADR dans `docs/adr/` (0002 moteur pur, 0003
 fil, 0004 instance unique, 0005 comptes, 0006 rejoué, 0007 HMAC, 0008
-négociation, 0011 base normalisée, 0012 Prisma). La base : `docs/BASE-DE-DONNEES.md`. Ce qui suit est l'arborescence détaillée et ce qui ne s'écrit
+négociation, 0011 base normalisée, 0012 Prisma, 0013 catalogue en base). La base : `docs/BASE-DE-DONNEES.md`. Ce qui suit est l'arborescence détaillée et ce qui ne s'écrit
 pas dans une ADR.
 
 ```
@@ -210,7 +210,9 @@ src/
     escalade     tirage de la pile de règles (ici, pas dans game/ : `verify`
                  en a besoin côté serveur)
     rng, scene (grille 5×3), instructions/ (19 dont 15 tactiles),
-    rules/ (16 règles + withoutHold), round, multiround, resolve,
+    rules/ (le COMPORTEMENT des 16 règles, + salon/rancune pour les 8 de
+           salon, + withoutHold), round, multiround, resolve,
+    catalogue.genere  ⚠️ GÉNÉRÉ depuis la base (ADR 0013) — ne pas éditer
     verify, difficulty (windowMs, windowForSteps, STEP_MS)
   game/        daily (ruleOfDay, trainingRule), session, quests, progress, replay
   i18n.ts      FR/EN : chaînes statiques, dynamiques, et COMPOSITION des
@@ -235,7 +237,7 @@ prisma/
 public/        servi tel quel à la racine — favicon, icônes, og.png, manifeste
   brand/       le kit d'identité d'origine, son README et ses tokens
 scripts/       pull, report (mesure) · check-deploy, check-salons (production)
-               · integration-image, taille-paquet (CI)
+               · integration-image, taille-paquet (CI) · catalogue (base → code)
 .github/       verification (chaque PR), preversion, deploiement-salons et
                retour-arriere-salons (MANUELS), dependabot
 docs/          DEPLOIEMENT · audits/ · archives/
@@ -851,6 +853,95 @@ de Pierre : « go pour l'accueil ». La carte exigeait de lire
 - **Constat laissé ouvert, antérieur** : couché (812 × 375), la pastille de
   « 1 GESTE » mord de 2 px sur le haut du cadre de temps, dans le tutoriel
   ordinaire comme à l'arrivée.
+
+### Audit de la base : sécurité et intégrité (16/12/2026) — branche `correctif/integrite-base`
+
+Suite de l'inspection de la base de production. Migration `3_securite_et_integrite`
+et deux corrections du dépôt ; ce qui ne se déduit pas du code :
+
+- ⚠️ **`_prisma_migrations` était lisible ET modifiable par la clé publique.**
+  Prisma la crée hors des migrations (le test « toute table a son RLS » ne la
+  voyait pas), et Supabase donne par défaut tous les droits à `anon` et
+  `authenticated` : 140 droits relevés en production. Une ligne ajoutée y fait
+  sauter une migration future en silence. Simulé sur une base aux rôles de
+  Supabase : 140 → 0, RLS posé, et une table créée ensuite naît sans droits.
+- ⚠️ **Le pré-contrôle s'arrête AVANT tout changement** s'il trouve une ligne
+  qui violerait un CHECK neuf, et la nomme. Éprouvé : 0 contrainte posée sur
+  une base fautive.
+- **L'import de pièces est plafonné CUMULÉ** par compte : l'appareil vient du
+  client, et « une fois par appareil » se contournait en en inventant un par
+  appel. ⚠️ Le plafond reste `MAX_IMPORT_PIECES` = 1 000 000, soit plus de
+  600 fois la boutique entière (1 500) : UN import suffit encore à tout
+  acheter. Le baisser est une décision (la boutique du compte n'est branchée
+  sur aucun écran).
+- **RGPD** : `supprime()` efface l'archive de 0008 ; la migration purge celle
+  des comptes déjà supprimés.
+- ⚠️ **Retiré de l'audit, c'était mon erreur** : « `vu_le` réécrit à chaque
+  requête ». `touche` n'est appelée qu'à la connexion et au renouvellement.
+- Mesuré : 1 439 tests sur PostgreSQL ; chaque correctif retiré fait tomber
+  son test (plafond, archive, CHECK verdict, CHECK code ami — ces deux-là en
+  les retirant de la MIGRATION : le contrat reconstruit la base, une
+  contrainte ôtée à la main revient). Le code passe le contrat sur la base
+  d'avant la migration 3 : ordre de mise en production libre.
+- **Reste, côté Pierre** : couper l'API Data de Supabase ; vérifier que
+  `DATABASE_URL` n'est posée que pour l'environnement Production de Vercel
+  (sinon les préversions écrivent en prod). **Reste, décisions** : le plafond
+  d'import, une seule source pour le carnet (JSONB ou tables), les vues à la
+  place de `statistique`/`meilleur_score`, une table d'événements en base, et
+  — de la revue de sécurité — une limite de débit sur `/api/collect` et des
+  en-têtes de sécurité (CSP).
+
+### Le catalogue vit en base (16/12/2026) — branche `refonte/catalogue-en-base`
+
+Directive de Pierre : « je ne veux pas que regle, carte etc recopie des
+constantes du code, je veux que ce soit stocké en base puis utilisé par le
+code ». Il a choisi la lecture À LA CONSTRUCTION et « données seulement ».
+Tout est dans l'ADR 0013 et `docs/BASE-DE-DONNEES.md` §8 ; ce qui ne s'y lit
+pas :
+
+- **Les huit règles de SALON aussi** (migration 4, directive de Pierre du
+  même jour : « les nouvelles règles stockées en base, rien dans le code »).
+  ⚠️ `regle.salon` est ce qui les tient HORS DU SOLO : le générateur les écrit
+  dans `REGLES_SALON_CATALOGUE`, jamais dans `REGLES_CATALOGUE` — une ligne
+  posée sans le drapeau entrerait au run du jour et changerait
+  `VERSION_CONTENU`. Les briefs de LA RANCUNE sont des gabarits (`{forme}`),
+  et l'affichage refuse de servir une table qui contient l'accolade. Restent
+  du code, délibérément : comportements, noms des formes, messages de mort.
+  Mesuré : affichage FR/EN, pièges, pools de salon et `VERSION_CONTENU`
+  identiques au caractère près ; le code passe le contrat sur une base
+  arrêtée à la migration 3 (ordre de mise en production libre).
+- **Le sens s'est inversé.** `tests/migrations` vérifiait que la base
+  recopiait le code ; c'est maintenant le module `src/engine/catalogue.genere.ts`
+  qui doit être ce que les migrations ont mis en base (`npm run
+  catalogue:verifie` en CI, et le contrat sur PostgreSQL). **On n'édite
+  jamais ce fichier** : une migration, puis `npm run catalogue:genere`.
+- ⚠️ **Le jeu ne lit JAMAIS la base**, et c'est la condition de tout le
+  reste : hors ligne, sans compte (n°12), Fly sans base, même catalogue pour
+  le client, le rejeu et les salons (n°3).
+- ⚠️ **`regle.ordre` est du jeu** : remplaçants d'appareil et mélange des
+  salons en dépendent.
+- Mesuré : catalogue joué identique au caractère près avant/après (extraction
+  des 16 règles, textes FR/EN, chapitres, styles), `VERSION_CONTENU`
+  inchangée (`bi44iq`), 1 433 tests, e2e salons 166/166 au second passage —
+  le premier, lancé juste après la couverture et le build, a rendu [001] et
+  [005], les deux faux échecs de charge connus (§12). Le code neuf passe le
+  contrat sur la base d'AVANT la migration 2 (38 + 1 sauté) : l'ordre de mise
+  en production est libre.
+- **Trouvé en route, pas corrigé** : `carteValide` (`shared/profil.ts`)
+  n'accepte que `^[a-z]{2,20}$`, donc la carte de LA MAIN GAUCHE
+  (`mainGauche`) ne peut pas servir de carte de visite. Un correctif touche le
+  fil des DEUX côtés.
+- ⚠️ **Ma première version de cette section a CORROMPU ce fichier** : écrite
+  par un `String.replace` JavaScript, elle portait l'expression
+  `^[a-z]{2,20}$` suivie d'un accent grave — or `$`` dans une chaîne de
+  remplacement veut dire « tout le texte AVANT la correspondance ». 777 lignes
+  (le début du fichier) recopiées au milieu du §12, invisibles aux tests, qui
+  ne lisent pas ce fichier. **Un texte à insérer se passe en FONCTION de
+  remplacement (`() => texte`), jamais en chaîne** — ou par l'outil Edit.
+- Non éprouvé d'ici : `npm run base:derive` (le moteur de schéma de Prisma ne
+  se télécharge pas dans les sessions cloud, §3). La migration 2 est écrite à
+  la main pour aboutir au schéma ; c'est le job « base » de la CI qui le dira.
+- **À faire par Pierre** : fusionner, puis `DIRECT_URL=… npm run base:migre`.
 
 ### Les cartes d'amélioration du kanban (25/11/2026) — branche `feat/cartes-equipe`, jamais vues par un joueur
 
