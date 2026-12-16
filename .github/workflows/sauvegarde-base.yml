@@ -28,7 +28,8 @@
 # Prérequis — Settings → Environments → `sauvegarde`, SANS « Required
 # reviewers » (le passage planifié attendrait une approbation) :
 #   · SAUVEGARDE_DIRECT_URL : la base de production, connexion directe ou
-#     pooler en mode SESSION (pg_dump tient une transaction longue) ;
+#     pooler en mode SESSION (pg_dump tient une transaction longue) — sous le
+#     rôle `tor_lecture` dès la migration 6 : la sauvegarde ne fait que lire ;
 #   · SAUVEGARDE_CLE_AGE : la clé PUBLIQUE `age1…` (`age-keygen -o cle.txt`,
 #     la ligne « public key »). Garder `cle.txt` hors du dépôt, en deux lieux.
 #
@@ -96,8 +97,11 @@ jobs:
           MAJEURE: ${{ steps.version.outputs.majeure }}
         run: |
           mkdir -p "$RUNNER_TEMP/s" && chmod 700 "$RUNNER_TEMP/s"
+          # `--enable-row-security` : sous `tor_lecture` (migration 6), sans
+          # lui, pg_dump REFUSE les tables sous RLS (« query would be affected
+          # by row-level security policy », mesuré). Sans effet en propriétaire.
           docker run --rm --network host "postgres:$MAJEURE" \
-            pg_dump "$SOURCE_URL" --format=custom --schema=public --no-comments > "$RUNNER_TEMP/s/base.dump"
+            pg_dump "$SOURCE_URL" --format=custom --schema=public --no-comments --enable-row-security > "$RUNNER_TEMP/s/base.dump"
           test -s "$RUNNER_TEMP/s/base.dump"
 
       - name: 3. restauration dans une base vierge
