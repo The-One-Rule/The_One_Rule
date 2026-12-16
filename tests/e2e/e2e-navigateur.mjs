@@ -327,8 +327,23 @@ console.log("\n22 · le terrain caché ne coûte rien");
     };
   });
   const page = await ctx.newPage();
+  /*
+   * ⚠️ `/` N'EST PLUS UN MENU pour un nouveau venu : depuis LE PREMIER COUP
+   * (n°23), il arrive dans la première manche, donc le terrain SE PEINT — et
+   * c'est voulu. L'accueil, lui, se mesure après MENU.
+   */
+  await page.goto(`${SITE}/`);
+  await page.waitForTimeout(400);
+  {
+    const avant = await page.evaluate(() => window.__peintures);
+    await page.waitForTimeout(1000);
+    const n = (await page.evaluate(() => window.__peintures)) - avant;
+    ok(n >= 20, `/ : la manche d'arrivée se peint (${n} images en 1 s)`);
+  }
+  await page.click("#btnPremierCoupMenu");
   for (const chemin of ["/", "/solo", "/reglages"]) {
-    await page.goto(`${SITE}${chemin}`);
+    // `/` après MENU : sans recharger — un rechargement rouvrirait la manche.
+    if (chemin !== "/") await page.goto(`${SITE}${chemin}`);
     await page.waitForTimeout(400);
     const avant = await page.evaluate(() => window.__peintures);
     await page.waitForTimeout(1000);
@@ -353,6 +368,117 @@ console.log("\n22 · le terrain caché ne coûte rien");
   ok(erreurs.length === 0, `aucune erreur de page (${erreurs.join(" | ") || "—"})`);
   h.ws.close();
   await ctx.close();
+}
+
+/* ================================================================== *
+ * 23 — LE PREMIER COUP : l'accueil d'un nouveau venu EST la première manche.
+ *
+ * Carte « Accueil jouable : le premier clic EST un coup ». Relevé du 06/11
+ * au 26/11 : 44 visiteurs sur 61 repartaient sans toucher l'écran, et la
+ * première vraie pièce était derrière JOUER. jsdom ne calcule aucune mise en
+ * page : le coup JUSTE — un clic qui tombe sur la bonne pièce — ne se prouve
+ * que dans un vrai navigateur.
+ *
+ * Les pièces du tutoriel sont FIXES (`game/onboarding.ts`) : le carré bleu
+ * en colonne 1, le rond rouge en colonne 3, tous deux sur la rangée du
+ * milieu d'une grille 5 × 3 — soit 30 % et 70 % de la largeur du terrain.
+ * ================================================================== */
+console.log("\n23 · le premier coup");
+{
+  const lit = (page) =>
+    page.evaluate(() => {
+      const c = window.__tor.champ();
+      const rect = (id) => {
+        const r = document.getElementById(id).getBoundingClientRect();
+        return [r.x, r.y, r.width, r.height].map((v) => Math.round(v * 10) / 10);
+      };
+      return {
+        chemin: location.pathname,
+        arrivee: document.getElementById("app").classList.contains("est-premier-coup"),
+        consigne: document.getElementById("instr").textContent,
+        aide: document.getElementById("tutoAide").textContent,
+        rate: !document.getElementById("tutoRate").classList.contains("hidden"),
+        titreRate: document.getElementById("tutoRateTitre").textContent,
+        champ: [c.x, c.y, c.w, c.h].map((v) => Math.round(v * 10) / 10),
+        cv: rect("cv"),
+        pied: rect("foot"),
+        barre: rect("premierCoup"),
+      };
+    });
+  const clique = async (page, fx) => {
+    const c = await page.evaluate(() => window.__tor.champ());
+    await page.mouse.click(c.x + c.w * fx, c.y + c.h * 0.5);
+  };
+
+  // Un nouveau venu : le coup JUSTE.
+  {
+    const { ctx, erreurs } = await appareil();
+    const page = await ctx.newPage();
+    await page.goto(`${SITE}/`);
+    await page.waitForTimeout(600);
+    const a = await lit(page);
+    ok(a.arrivee && a.chemin === "/", "un nouveau venu arrive dans la manche, à l'adresse de l'accueil");
+    ok(a.consigne === "CLIQUE LE BLEU" && a.aide === "À TOI DE JOUER", `la consigne est déjà posée (« ${a.consigne} » · « ${a.aide} »)`);
+    ok(
+      a.barre[1] >= a.pied[1] && a.barre[1] + a.barre[3] <= a.pied[1] + a.pied[3] + 0.5,
+      `la barre d'arrivée tient dans le pied (${a.barre[3]} px dans ${a.pied[3]})`,
+    );
+    // Le chrono ordinaire fait 9 s : onze secondes sans un geste.
+    await page.waitForTimeout(11_000);
+    ok(!(await lit(page)).rate, "elle attend : aucune carte « Raté » après 11 s sans un geste");
+    await clique(page, 0.3);
+    await page.waitForTimeout(200);
+    const b = await lit(page);
+    ok(b.aide === "BIEN" && !b.arrivee, `le premier clic EST un coup : « ${b.aide} », la barre s'efface`);
+    ok(await attends(async () => (await lit(page)).consigne === "CLIQUE LE ROUGE", 5000), "la manche suivante est le piège — ni menu, ni brief, ni rebours");
+    const c = await lit(page);
+    ok(c.chemin === "/partie", `la partie a son adresse (${c.chemin})`);
+    ok(
+      JSON.stringify(c.champ) === JSON.stringify(a.champ) && JSON.stringify(c.cv) === JSON.stringify(a.cv) && JSON.stringify(c.pied) === JSON.stringify(a.pied),
+      `terrain, canvas et pied identiques avec et sans la barre (${a.champ[2]} × ${a.champ[3]})`,
+    );
+    ok(erreurs.length === 0, `aucune erreur de page (${erreurs.join(" | ") || "—"})`);
+    await ctx.close();
+  }
+
+  // Un nouveau venu : la FAUTE. Il découvre sa règle en tombant dessus.
+  {
+    const { ctx } = await appareil();
+    const page = await ctx.newPage();
+    await page.goto(`${SITE}/`);
+    await page.waitForTimeout(600);
+    await clique(page, 0.7);
+    await page.waitForTimeout(200);
+    const a = await lit(page);
+    ok(a.rate && a.titreRate === "Ta règle interdit le rouge.", `cliquer le rouge NOMME la règle (« ${a.titreRate} »)`);
+    await page.mouse.click(640, 400);
+    await page.waitForTimeout(200);
+    const b = await lit(page);
+    ok(!b.rate && b.arrivee && b.consigne === "CLIQUE LE BLEU", "un appui rejoue la même manche, toujours sans chrono");
+    // MENU : le site d'un geste, sans « passer » le tutoriel.
+    await page.click("#btnPremierCoupMenu");
+    await page.waitForTimeout(200);
+    const m = await page.evaluate(() => ({
+      accueil: !document.getElementById("home").classList.contains("hidden"),
+      arrivee: document.getElementById("app").classList.contains("est-premier-coup"),
+      onboarded: JSON.parse(localStorage.getItem("oneRule.save.v1") ?? "{}").onboarded === true,
+    }));
+    ok(m.accueil && !m.arrivee && !m.onboarded, "MENU ouvre le site et laisse le visiteur nouveau venu");
+    await ctx.close();
+  }
+
+  // Une adresse tapée n'est pas détournée, et un habitué garde son accueil.
+  {
+    const { ctx } = await appareil();
+    const page = await ctx.newPage();
+    await page.goto(`${SITE}/cartes`);
+    await page.waitForTimeout(500);
+    ok(
+      await page.evaluate(() => location.pathname === "/cartes" && !document.getElementById("app").classList.contains("est-premier-coup")),
+      "une adresse tapée (/cartes) est respectée",
+    );
+    await ctx.close();
+  }
 }
 
 await navigateur.close();

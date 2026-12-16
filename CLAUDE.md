@@ -783,6 +783,75 @@ Deux façons propres de s'en passer, toutes deux en place :
 **Branche** `master`, travail en branches et PR. **Vérification** : la
 liste du §2, toute reprise par la CI.
 
+### LE PREMIER COUP : l'accueil d'un nouveau venu est la première manche (16/12/2026) — branche `feat/accueil-jouable`, jamais vu par un joueur
+
+Carte du kanban « Accueil jouable : le premier clic EST un coup », directive
+de Pierre : « go pour l'accueil ». La carte exigeait de lire
+`accueil_premier_clic` AVANT ; c'est fait, et ça a tranché la conception.
+
+- **Le relevé (06/11 → 26/11, 61 visiteurs)** : 52 ne lancent jamais une
+  partie (85,2 %, pire que les 76 % des jours 238-245) ; **44 repartent sans
+  avoir touché l'écran une seule fois** ; sur les 17 qui cliquent, 11 visent
+  d'abord une porte de jeu (`btnPlay`, `profLibre`, `btnHeroJouer`,
+  `chap__btn`). Ce n'est donc ni le tutoriel ni le choix du bouton : la page
+  ne se touche pas. La vitrine y RESSEMBLAIT au jeu (une main clique le rond
+  bleu) sans répondre au doigt.
+- **Ce qui est fait** (`game/premier-coup.ts`, pur) : à froid, sur `/`, un
+  nouveau venu (`estNouveau`) arrive DANS le temps 1 du tutoriel — même
+  terrain, même jugement, même carte « Raté ». Ni menu, ni brief, ni rebours.
+  Un lien de défi, une invitation ou une adresse tapée passent avant.
+- ⚠️ **LA PREMIÈRE MANCHE ATTEND** (`mancheAttend`) : aucun chrono tant que le
+  temps 1 n'est pas gagné, même après une faute. Quelqu'un qui LIT la page, ou
+  l'a ouverte en arrière-plan, n'est pas accueilli par « le cadre s'est vidé ».
+  Le cadre qui se vide se rencontre aux temps 2 et 3. L'écran ne reste pas
+  allumé pendant cette attente (`gardeEcranAllume`).
+- ⚠️ **MENU N'EST PAS PASSER.** PASSER marque `onboarded` ; MENU
+  (`quittePremierCoup`, et ÉCHAP) ouvre le site sans rien marquer : le
+  visiteur n'a rien passé, il est allé voir. Son premier JOUER lui doit encore
+  le tutoriel, et un rechargement de `/` rouvre la manche. C'est ce qui honore
+  la directive du 30/09 (« le tuto ne doit plus être la condition ») : rien
+  n'est verrouillé, le site est à un geste.
+- ⚠️ **L'ADRESSE RESTE `/`** pendant la manche d'arrivée (`show` pose `home`
+  et non `partie`) : `/partie` ne restaure rien et retombe sur SOLO, donc un
+  rechargement aurait mené à un menu.
+- **La barre d'arrivée** (`#premierCoup`, `.pcoup`) remplace le tableau de bord
+  du pied (MANCHE 0 · RECORD 0 · MODE — ne disent rien à qui n'a jamais joué)
+  par le nom du jeu et MENU. DANS le flux du pied, 30 px : elle tient couché
+  comme debout. **Mesuré identique avec et sans** : terrain 185,6 × 442 à
+  375 × 812, 447,6 × 188 à 812 × 375, 958,1 × 402,4 à 1280 × 800 ; pied 54 et
+  30 px (n°10, n°17). ⚠️ La cible de MENU déborde par un pseudo-élément, qui
+  part de l'INTÉRIEUR de la bordure : sans `--trait` dans l'`inset`, il
+  manquait 3 px (mesuré par `elementsFromPoint`).
+- ⚠️ **Un faux écart de mesure** : 250 ms après le clic, le terrain du bureau
+  faisait 960,5 × 403,4 au lieu de 958,1 × 402,4 — c'est le coup de poing de
+  l'impact (≤ 1,2 %), pas la barre. Comparer une fois l'animation retombée.
+- **`tuto` restait armé après PRÉCÉDENT** (antérieur) : son chrono courait
+  derrière l'écran où l'on revenait, et la carte « Raté » s'ouvrait sous un
+  menu. `popstate` le referme.
+- **Mesure** : `pcoup_vu` (arrivées), `pcoup_geste` (le PREMIER geste :
+  `juste`, `interdit`, `ailleurs`, `menu`, et son délai), dans les DEUX listes
+  blanches ; `report.mjs` gagne la section LE PREMIER COUP. ⚠️
+  `accueil_premier_clic` ne compte plus les nouveaux venus (ils n'arrivent
+  plus sur `#home`) : **le chiffre qui juge la carte est « ont joué un coup /
+  arrivés », à comparer aux 17 sur 61 d'avant.**
+- **Tests** : `tests/premier-coup.test.ts` (décision, branchement lu dans les
+  sources, listes blanches, hauteur de la barre), `smoke.test.ts` (le parcours
+  du nouveau venu : arrivée, 20 s sans échec, clic jugé, MENU), et
+  `e2e-navigateur` n°23 — le coup JUSTE ne se prouve que dans un vrai
+  navigateur, jsdom ne calcule aucune mise en page. Son n°22 mesure désormais
+  l'accueil APRÈS MENU : `/` peint le terrain pour un nouveau venu, et c'est
+  voulu. **Dents** : chrono rendu à la manche, démarrage débranché, MENU qui
+  « passe », coup juste qui ne referme pas l'arrivée — chacun fait tomber au
+  moins un test.
+- **Coûts assumés, à regarder au prochain relevé** : la vitrine de l'accueil
+  ne se voit plus qu'après MENU ; « J'ai un code de salon » passe de un à deux
+  gestes pour un nouveau venu (MENU, puis le lien) ; au téléphone le bandeau
+  ne dit que « LE SANG », la règle se découvre en tombant sur le piège — c'est
+  la lettre de la carte.
+- **Constat laissé ouvert, antérieur** : couché (812 × 375), la pastille de
+  « 1 GESTE » mord de 2 px sur le haut du cadre de temps, dans le tutoriel
+  ordinaire comme à l'arrivée.
+
 ### Les cartes d'amélioration du kanban (25/11/2026) — branche `feat/cartes-equipe`, jamais vues par un joueur
 
 Directive de Pierre : « attaque-toi à ces cartes tour à tour ». Une carte, un

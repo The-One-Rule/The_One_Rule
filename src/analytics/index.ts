@@ -129,6 +129,15 @@ export const EVENT_NAMES = [
    * que complète.
    */
   "accueil_premier_clic",
+  /**
+   * LE PREMIER COUP (`game/premier-coup.ts`) : un nouveau venu arrive DANS la
+   * première manche. `pcoup_vu` compte les arrivées, `pcoup_geste` le PREMIER
+   * geste (`juste`, `interdit`, `ailleurs`, ou `menu`) et le temps mis à le
+   * faire. Le rapport qui juge la carte : gestes / arrivées, à comparer aux
+   * 17 sur 61 qui touchaient l'ancien accueil.
+   */
+  "pcoup_vu",
+  "pcoup_geste",
   "avis",
   "avis_mot",
   "installer",
