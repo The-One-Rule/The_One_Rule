@@ -407,6 +407,18 @@ Redis : c'est la raison pour laquelle rien de plus savant qu'une ligne n'est
 stocké. Le rapport marche donc aussi sur un fichier, ou sur une sortie de
 `vercel logs`.
 
+**Au-delà de 40 jours, c'est l'archive qu'on lit**, pas Redis :
+
+```bash
+DIRECT_URL=… node scripts/pull-base.mjs | node scripts/report.mjs
+DIRECT_URL=… node scripts/pull-base.mjs --depuis 2026-11-01 --jusqua 2026-11-30 > nov.ndjson
+```
+
+Même objet JSON par ligne, dans l'ordre de réception, sans le témoin de la
+CI ; jusqu'à la veille seulement (le jour en cours est dans Redis). Ne pas
+concaténer sa sortie à celle de `pull.mjs` sans borner : les 45 derniers
+jours écoulés sont dans les deux.
+
 ### La mesure quotidienne — `.github/workflows/mesure-quotidienne.yml`
 
 Chaque matin (05:17 UTC), et à la main par « Run workflow » :
