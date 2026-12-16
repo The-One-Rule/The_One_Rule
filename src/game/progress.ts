@@ -4,7 +4,7 @@ import type { Bourse } from "./recompenses.js";
 import { langueDuNavigateur } from "../i18n.js";
 import { cleEntrainement } from "./perfs.js";
 import { DAILY_ESSAIS, PACE_DEFAULT } from "../engine/difficulty.js";
-import { fusionne } from "../../shared/compte.js";
+import { fusionne, idCompte } from "../../shared/compte.js";
 import type { Agregats, EscalierEntree } from "../../shared/compte.js";
 import { litEtoiles } from "./parcours.js";
 import { litBoutique } from "./boutique.js";
@@ -472,7 +472,15 @@ export function normaliseSave(brut: unknown): Save {
     },
     records,
     compte: {
-      revendiquePar: typeof cp.revendiquePar === "string" ? cp.revendiquePar : null,
+      /*
+       * ⚠️ NORMALISÉ à la lecture. Un appareil rattaché avant la migration
+       * 0006 (25/11/2026) a noté l'ancienne forme `u_<hex>` ; le jeton, lui,
+       * rend l'UUID. Comparés bruts, ils différaient, et `synchronise` prenait
+       * l'appareil pour celui d'un AUTRE : plus rien ne remontait au compte,
+       * sans une erreur. Mesuré en production le 16/12 : aucune écriture de
+       * carnet depuis le 25/11, 0 carte projetée sur 2 comptes revenus.
+       */
+      revendiquePar: typeof cp.revendiquePar === "string" ? idCompte(cp.revendiquePar) : null,
       glyphe: typeof cp.glyphe === "number" && Number.isFinite(cp.glyphe) ? cp.glyphe : null,
     },
   };
