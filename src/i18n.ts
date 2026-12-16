@@ -21,6 +21,7 @@
  */
 
 import { MOTIFS } from "./engine/motifs.js";
+import { REGLES_CATALOGUE } from "./engine/catalogue.genere.js";
 import type { MotifId } from "./engine/motifs.js";
 import type { SeatStatus } from "./render/seat.js";
 import { familleDeRegle as familleRancune, formeDeRancune } from "./engine/rules/rancune.js";
@@ -2801,27 +2802,27 @@ export function accrocheDuJour(ruleId: string, jour: number): string {
  * Même schéma que les consignes et les quêtes : `engine/rules` garde le
  * français canonique, l'affichage recompose depuis l'IDENTIFIANT. Le
  * moteur reste pur et ignorant des langues.
+ *
+ * ⚠️ DEPUIS LE 16/12/2026, LES TEXTES DES RÈGLES VIVENT EN BASE (ADR 0013) :
+ * noms, briefs et briefs courts sont des colonnes de `regle`, et arrivent ici
+ * par le module généré. Pour les 16 règles du CATALOGUE, les trois tables
+ * ci-dessous en sont des VUES par langue : les corriger ici ne servirait à
+ * rien — une migration, puis `npm run catalogue:genere`. Les règles de SALON
+ * (hors catalogue) y ajoutent leurs textes, qui vivent encore dans le code.
  * ------------------------------------------------------------------ */
-const BRIEFS: Record<Lang, Record<string, string>> = {
+const parLangue = (
+  champ: (r: (typeof REGLES_CATALOGUE)[number]) => { readonly fr: string; readonly en: string },
+  horsCatalogue: Record<Lang, Record<string, string>>,
+): Record<Lang, Record<string, string>> => ({
+  fr: { ...Object.fromEntries(REGLES_CATALOGUE.map((r) => [r.code, champ(r).fr])), ...horsCatalogue.fr },
+  en: { ...Object.fromEntries(REGLES_CATALOGUE.map((r) => [r.code, champ(r).en])), ...horsCatalogue.en },
+});
+
+// Vit en base : `regle.brief_fr` / `regle.brief_en`.
+// Les règles de SALON (hors catalogue, `rules/salon.ts`, `rancune.ts`) gardent
+// leurs textes ici : elles ne sont pas en base (ADR 0013, « hors périmètre »).
+const BRIEFS: Record<Lang, Record<string, string>> = parLangue((r) => r.brief, {
   fr: {
-    sang: "Ne clique jamais sur du rouge. Une consigne finira par te le demander.",
-    azur: "Ne clique jamais sur du bleu. Une consigne finira par te le demander.",
-    roue: "Ne clique jamais un rond, même quand la consigne le désigne.",
-    solitaire: "Ne clique jamais une forme seule de son genre à l'écran. Compte avant d'agir.",
-    angles: "Ne clique jamais dans les quatre coins. Ils sont hachurés.",
-    pointe: "Ne clique jamais un triangle, même quand la consigne le désigne.",
-    voyelle: "Ne tape jamais A E I O U Y, même si la consigne l'exige.",
-    colosse: "Ne clique jamais la plus grosse forme de l'écran. Repère-la avant d'agir.",
-    gaucher: "Ne clique jamais la première colonne. Elle est hachurée, aucun clic n'y est toléré.",
-    seconde: "N'agis jamais dans les 400 premières millisecondes d'une manche. Attends.",
-    eclair: "La consigne ne s'affiche qu'un instant, puis disparaît. Lis vite, retiens.",
-    menteur:
-      "Une consigne sur cinq est fausse et se corrige après un instant. Ne te fie pas au premier regard.",
-    daltonien:
-      "Les noms de couleur s'affichent dans la mauvaise couleur. Lis le mot, ignore l'encre.",
-    jumeau: "Chaque action doit être faite deux fois de suite. Une seule ne compte pas.",
-    acceleration: "Tout va 30 % plus vite, du début à la fin. Aucun interdit, juste moins de temps.",
-    mainGauche: "Garde ESPACE enfoncée du début à la fin. Joue avec la souris et l'autre main.",
     immobile: "Ne clique jamais une forme qui bouge, même quand la consigne la désigne.",
     voisin: "Ne clique jamais une forme collée par un côté à une forme rouge. Le rouge lui-même ne compte pas.",
     foule: "Ne clique jamais la couleur la plus nombreuse de l'écran. Compte avant d'agir.",
@@ -2831,23 +2832,6 @@ const BRIEFS: Record<Lang, Record<string, string>> = {
     inconnue: "Ta règle est cachée. Elle se révèle au premier piège raté, ou après cinq manches.",
   },
   en: {
-    sang: "Never click on red. Sooner or later an order will ask you to.",
-    azur: "Never click on blue. Sooner or later an order will ask you to.",
-    roue: "Never click a circle, even when the order points at one.",
-    solitaire: "Never click a shape that is alone of its kind on screen. Count before you act.",
-    angles: "Never click the four corners. They are hatched.",
-    pointe: "Never click a triangle, even when the order points at one.",
-    voyelle: "Never type A E I O U Y, even if the order demands it.",
-    colosse: "Never click the biggest shape on screen. Spot it before you act.",
-    gaucher: "Never click the first column. It is hatched, and no click is tolerated there.",
-    seconde: "Never act in the first 400 milliseconds of a round. Wait.",
-    eclair: "The order shows for an instant, then vanishes. Read fast, remember.",
-    menteur:
-      "One order in five is false and corrects itself after a moment. Do not trust the first glance.",
-    daltonien: "Colour names appear in the wrong colour. Read the word, ignore the ink.",
-    jumeau: "Every action must be done twice in a row. Once does not count.",
-    acceleration: "Everything runs 30 % faster, start to finish. Nothing forbidden, just less time.",
-    mainGauche: "Hold SPACE down from start to finish. Play with the mouse and your other hand.",
     immobile: "Never click a shape that moves, even when the order points at it.",
     voisin: "Never click a shape touching a red shape along a side. The red one itself does not count.",
     foule: "Never click the most common colour on screen. Count before you act.",
@@ -2856,7 +2840,7 @@ const BRIEFS: Record<Lang, Record<string, string>> = {
     gong: "When the gong sounds as a round opens, do nothing. Keep the sound on.",
     inconnue: "Your rule is hidden. It reveals itself on your first missed trap, or after five rounds.",
   },
-};
+});
 
 /* ------------------------------------------------------------------ *
  * LE NOM DES RÈGLES
@@ -2888,24 +2872,11 @@ const BRIEFS: Record<Lang, Record<string, string>> = {
  *     ce que la règle oppose est justement le MOT à l'ENCRE.
  * ------------------------------------------------------------------ */
 
-const NOMS: Record<Lang, Record<string, string>> = {
+// Vit en base : `regle.nom_fr` / `regle.nom_en` — choisis pour ce que la règle FAIT (ci-dessus).
+// Les règles de SALON (hors catalogue, `rules/salon.ts`, `rancune.ts`) gardent
+// leurs textes ici : elles ne sont pas en base (ADR 0013, « hors périmètre »).
+const NOMS: Record<Lang, Record<string, string>> = parLangue((r) => r.nom, {
   fr: {
-    sang: "LE SANG",
-    azur: "L'AZUR",
-    pointe: "LA POINTE",
-    roue: "LA ROUE",
-    solitaire: "LE SOLITAIRE",
-    angles: "LES ANGLES",
-    voyelle: "LA VOYELLE",
-    colosse: "LE COLOSSE",
-    gaucher: "LE GAUCHER",
-    seconde: "LA SECONDE",
-    eclair: "L'ÉCLAIR",
-    menteur: "LE MENTEUR",
-    daltonien: "LE DALTONIEN",
-    jumeau: "LE JUMEAU",
-    acceleration: "L'ACCÉLÉRATION",
-    mainGauche: "LA MAIN GAUCHE",
     rancune: "LA RANCUNE",
     immobile: "L'IMMOBILE",
     voisin: "LE VOISIN",
@@ -2916,22 +2887,6 @@ const NOMS: Record<Lang, Record<string, string>> = {
     inconnue: "L'INCONNUE",
   },
   en: {
-    sang: "THE BLOOD",
-    azur: "THE AZURE",
-    pointe: "THE SPIKE",
-    roue: "THE CIRCLE",
-    solitaire: "THE LONER",
-    angles: "THE CORNERS",
-    voyelle: "THE VOWEL",
-    colosse: "THE COLOSSUS",
-    gaucher: "THE SOUTHPAW",
-    seconde: "THE BEAT",
-    eclair: "THE FLASH",
-    menteur: "THE LIAR",
-    daltonien: "THE INK",
-    jumeau: "THE TWIN",
-    acceleration: "THE RUSH",
-    mainGauche: "THE OFF HAND",
     rancune: "THE GRUDGE",
     immobile: "THE STATUE",
     voisin: "THE NEIGHBOUR",
@@ -2941,7 +2896,7 @@ const NOMS: Record<Lang, Record<string, string>> = {
     gong: "THE GONG",
     inconnue: "THE UNKNOWN",
   },
-};
+});
 
 /**
  * Le nom d'une règle, dans la langue courante.
@@ -3009,24 +2964,11 @@ export const BRIEFS_REGLES = BRIEFS;
  *
  * Aucune de ces formes ne depasse 31 caracteres.
  */
-const BRIEFS_COURTS: Record<Lang, Record<string, string>> = {
+// Vit en base : `regle.brief_court_fr` / `_en`, bornés à 31 caractères par un CHECK.
+// Les règles de SALON (hors catalogue, `rules/salon.ts`, `rancune.ts`) gardent
+// leurs textes ici : elles ne sont pas en base (ADR 0013, « hors périmètre »).
+const BRIEFS_COURTS: Record<Lang, Record<string, string>> = parLangue((r) => r.briefCourt, {
   fr: {
-    sang: "Jamais de rouge",
-    azur: "Jamais de bleu",
-    pointe: "Jamais de triangle",
-    roue: "Jamais de rond",
-    solitaire: "Jamais une forme unique",
-    angles: "Jamais dans les coins",
-    voyelle: "Jamais A E I O U Y",
-    colosse: "Jamais la plus grosse",
-    gaucher: "Jamais la premiere colonne",
-    seconde: "Rien avant 400 ms",
-    eclair: "La consigne s'efface",
-    menteur: "Une consigne sur cinq ment",
-    daltonien: "Les noms mentent sur la couleur",
-    jumeau: "Chaque geste deux fois",
-    acceleration: "30 % plus vite",
-    mainGauche: "Garde ESPACE enfoncee",
     immobile: "Jamais ce qui bouge",
     voisin: "Jamais colle au rouge",
     foule: "Jamais la couleur en nombre",
@@ -3036,22 +2978,6 @@ const BRIEFS_COURTS: Record<Lang, Record<string, string>> = {
     inconnue: "Ta regle est cachee",
   },
   en: {
-    sang: "Never red",
-    azur: "Never blue",
-    pointe: "Never a triangle",
-    roue: "Never a circle",
-    solitaire: "Never a lone shape",
-    angles: "Never the corners",
-    voyelle: "Never A E I O U Y",
-    colosse: "Never the biggest",
-    gaucher: "Never the first column",
-    seconde: "Nothing before 400 ms",
-    eclair: "The order vanishes",
-    menteur: "One order in five lies",
-    daltonien: "Colour names lie",
-    jumeau: "Every move twice",
-    acceleration: "30% faster",
-    mainGauche: "Hold SPACE down",
     immobile: "Never what moves",
     voisin: "Never next to red",
     foule: "Never the commonest colour",
@@ -3060,7 +2986,7 @@ const BRIEFS_COURTS: Record<Lang, Record<string, string>> = {
     gong: "Gong: do nothing",
     inconnue: "Your rule is hidden",
   },
-};
+});
 
 /**
  * Le brief COURT d'une regle, pour le bandeau de jeu.

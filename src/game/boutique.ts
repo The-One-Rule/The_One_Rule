@@ -13,7 +13,10 @@
  * PUR : ni DOM ni stockage.
  */
 
-export type SkinId = "sticker" | "neon" | "bonbon" | "pixel" | "craie";
+import { SKINS_CATALOGUE } from "../engine/catalogue.genere.js";
+
+/** Les styles tels que la base les nomme (`skin.code`, ADR 0013). */
+export type SkinId = (typeof SKINS_CATALOGUE)[number]["code"];
 
 export interface Skin {
   id: SkinId;
@@ -28,14 +31,12 @@ export interface Skin {
  * 200 pièces — donc le premier style s'achète après UN chapitre bien joué, le
  * dernier après quatre ou cinq. Assez près pour être un but, assez loin pour
  * valoir quelque chose.
+ *
+ * ⚠️ Codes, prix et ordre vivent en BASE depuis le 16/12/2026 (`skin`, ADR
+ * 0013) : une migration puis `npm run catalogue:genere`. Le DESSIN de chaque
+ * style, lui, reste du code (`src/render/skins.ts`).
  */
-export const SKINS: readonly Skin[] = [
-  { id: "sticker", prix: 0 },
-  { id: "neon", prix: 150 },
-  { id: "bonbon", prix: 300 },
-  { id: "pixel", prix: 450 },
-  { id: "craie", prix: 600 },
-];
+export const SKINS: readonly Skin[] = SKINS_CATALOGUE.map((s) => ({ id: s.code, prix: s.prix }));
 
 export const SKIN_DEFAUT: SkinId = "sticker";
 

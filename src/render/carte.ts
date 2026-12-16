@@ -30,6 +30,23 @@
  */
 import type { ColorId, ShapeId } from "../engine/types";
 import type { OneRule } from "../engine/types";
+import { REGLES_CATALOGUE } from "../engine/catalogue.genere";
+
+/* ------------------------------------------------------------------ *
+ * L'IMAGE D'UNE CARTE — telle que la base la donne
+ * ------------------------------------------------------------------ */
+
+const IMAGES: ReadonlyMap<string, string | null> = new Map(REGLES_CATALOGUE.map((r) => [r.code, r.image]));
+
+/**
+ * Le chemin de l'image d'une carte (`carte.image` en base, ADR 0013), ou
+ * `null` pour un code que le catalogue ne connaît pas.
+ *
+ * ⚠️ Le `null` n'est pas une politesse : la carte d'un AUTRE joueur arrive
+ * par le fil et finit dans une `url()` CSS. Ne résoudre que des codes du
+ * catalogue, c'est ne jamais fabriquer un chemin à partir d'une entrée.
+ */
+export const imageDeCarte = (code: string): string | null => IMAGES.get(code) ?? null;
 
 /* ------------------------------------------------------------------ *
  * L'ÉTAT D'UNE CARTE — la priorité

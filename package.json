@@ -20,7 +20,9 @@
     "base:genere": "prisma generate",
     "base:migre": "prisma migrate deploy",
     "base:etat": "prisma migrate status",
-    "base:derive": "prisma migrate diff --from-migrations prisma/migrations --to-schema prisma/schema.prisma --exit-code"
+    "base:derive": "prisma migrate diff --from-migrations prisma/migrations --to-schema prisma/schema.prisma --exit-code",
+    "catalogue:genere": "node scripts/catalogue.mjs",
+    "catalogue:verifie": "node scripts/catalogue.mjs --verifie"
   },
   "keywords": [],
   "author": "",

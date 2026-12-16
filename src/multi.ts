@@ -55,6 +55,7 @@ import type { CurseurAffiche } from "./render/cursors";
 import { seatClasses, seatStatus } from "./render/seat";
 import { ATTENTES_REPRISE_MS, ESSAIS_REPRISE } from "./net/reprise";
 import { isEnabled as sonAllume, musicApi, sfx, unlock } from "./audio";
+import { imageDeCarte } from "./render/carte";
 /*
  * Importee sous un autre nom : `multi.ts` a deja plusieurs `t` locaux — un
  * minuteur, une ligne de titre, un horodatage. Un import nomme `t` les
@@ -445,8 +446,9 @@ function peintAvatar(el: HTMLElement, p: PlayerPublic, taille: number, moi: bool
  * coup d'œil, à dix dans un salon, sans lire son nom.
  */
 function poseCarte(el: HTMLElement, p: PlayerPublic): void {
-  if (p.carte) {
-    el.style.setProperty("--carte", `url("/cartes/${p.carte}.png")`);
+  const image = p.carte ? imageDeCarte(p.carte) : null;
+  if (image) {
+    el.style.setProperty("--carte", `url("${image}")`);
     el.classList.add("a-carte");
   } else {
     el.style.removeProperty("--carte");
