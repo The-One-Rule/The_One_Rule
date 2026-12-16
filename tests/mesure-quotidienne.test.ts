@@ -90,14 +90,16 @@ describe("l'archive : quels jours, quelles lignes", () => {
   it("relit les jours ÉCOULÉS, jamais aujourd'hui, du plus ancien à la veille", () => {
     const jours = joursARelire(Date.UTC(2026, 11, 16, 5, 17));
     expect(jours).toHaveLength(JOURS_RELUS);
-    expect(jours[0]).toBe("2026-11-07");
+    expect(jours[0]).toBe("2026-11-01");
     expect(jours.at(-1)).toBe("2026-12-15");
     expect(jours).not.toContain("2026-12-16");
     expect(new Set(jours).size).toBe(JOURS_RELUS);
   });
 
-  it("reste en deçà de l'expiration de 40 jours de la collecte", () => {
-    expect(JOURS_RELUS).toBeLessThan(40);
+  it("couvre TOUTE la vie d'une clé de la collecte (40 jours) : aucun jour ne meurt sans être relu", () => {
+    // Une clé Redis expire d'un bloc, et une clé absente se relit en liste
+    // vide : déborder ne coûte rien, s'arrêter avant fait perdre un jour.
+    expect(JOURS_RELUS).toBeGreaterThan(40);
   });
 
   it("une ligne de la collecte devient une rangée, entière dans `donnees`", () => {

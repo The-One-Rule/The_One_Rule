@@ -380,6 +380,7 @@ export class DepotMemoire implements Depot {
     if (!u) return;
     u.supprimeLe = Date.now();
     u.pseudo = "";
+    u.apparence = { glyphe: 0 };
     u.agregats = agregatsVides();
     u.versionJeton += 1;
     for (const [cle, cible] of [...this.liens]) if (cible === id) this.liens.delete(cle);

@@ -787,6 +787,26 @@ Deux façons propres de s'en passer, toutes deux en place :
 **Branche** `master`, travail en branches et PR. **Vérification** : la
 liste du §2, toute reprise par la CI.
 
+### La suppression d'un compte se vérifie sans liste (16/12/2026) — branche `correctif/suppression-et-archive`
+
+Audit Data Engineer, point 5. La suppression est LOGIQUE (`supprime_le`) : les
+`ON DELETE CASCADE` ne jouent jamais, et `supprime()` vide onze tables à la
+main. Le seul filet était une liste de sept tables recopiée dans un test — une
+table ajoutée demain y aurait échappé, comme à `supprime()`.
+
+- ⚠️ **Le test ne nomme aucune table** : il cherche l'UUID du compte dans
+  TOUTE colonne `uuid` du schéma, et n'admet que le grand livre (`achat`,
+  `mouvement_pieces`, gardés exprès). Il voit donc aussi une table SANS clé
+  étrangère (l'archive de 0008). Éprouvé avec une table `trophee` créée par
+  une migration jetable : il tombe en la nommant.
+- **Trouvé au premier passage** : l'apparence (signe 12, carte « sang ») et
+  la bannière survivaient à la suppression. Remises à `{ glyphe: 0 }` et
+  `null`, dans les deux dépôts.
+- **L'archive des événements relit 45 jours, plus 39** (voir la section
+  suivante) : c'était mon erreur, le 06/11 a été rattrapé à la main.
+- Dents : statistique oubliée, archive 0008 oubliée, table ajoutée, apparence
+  gardée, fenêtre à 39 jours — chacune fait tomber son test.
+
 ### La mesure se surveille, et elle est archivée (16/12/2026) — branche `feat/archive-evenements`
 
 Audit Data Engineer du même jour, point 1. ⚠️ **Trois semaines de mesures
@@ -799,7 +819,7 @@ listes Redis expirent à 40 jours : même vue, une panne effaçait sa période.
 - **`mesure-quotidienne.yml`**, chaque matin : `check-deploy` (le paquet est
   branché), **`sonde-mesure.mjs`** (un événement témoin traverse la VRAIE
   collecte et doit être relu dans Redis), **`archive-evenements.mjs`** (les
-  39 jours écoulés passent dans la table `evenement`, migration 5).
+  45 jours écoulés passent dans la table `evenement`, migration 5).
 - ⚠️ **La sonde teste la CHAÎNE, pas l'audience.** « Zéro événement hier »
   sonnerait faux un jour sur deux : 17 jours actifs sur 41 au relevé du 16/12.
   Éprouvée contre la vraie fonction `api/collect.ts` servie en local : sans
@@ -810,7 +830,10 @@ listes Redis expirent à 40 jours : même vue, une panne effaçait sa période.
 - **`(jour, rang)` = position dans la liste Redis du jour** : une liste d'un
   jour écoulé ne bouge plus, donc la recopie est rejouable (`on conflict do
   nothing`) et se rattrape seule après un passage sauté. Jamais le jour en
-  cours, jamais le quarantième (il expire peut-être).
+  cours. ⚠️ **45 jours, pas 39** : ma première version s'arrêtait AVANT les
+  40 jours de vie des clés, en croyant qu'une liste « expire en cours de
+  route ». Faux — une clé Redis expire d'un bloc. Le plus ancien jour mourait
+  donc sans être recopié (le 06/11, rattrapé à la main le 16/12).
 - **Tests d'archive DANS `depot-contrat.test.ts`** : il vide le schéma
   `public` au démarrage, et vitest lance les fichiers en parallèle — un
   second fichier sur la même base se ferait effacer sous les pieds.
