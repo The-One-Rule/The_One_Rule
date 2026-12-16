@@ -236,11 +236,11 @@ prisma/
   client/        client GÉNÉRÉ (`postinstall`), ignoré par git
 public/        servi tel quel à la racine — favicon, icônes, og.png, manifeste
   brand/       le kit d'identité d'origine, son README et ses tokens
-scripts/       pull, report, sonde-mesure, archive-evenements, upstash (mesure)
+scripts/       pull, report, sonde-mesure, archive-evenements, upstash, reconciliation (mesure)
                · check-deploy, check-salons (production)
                · integration-image, taille-paquet (CI) · catalogue (base → code)
 .github/       verification (chaque PR), preversion, mesure-quotidienne (chaque
-               matin : sonde + archive), deploiement-salons et
+               matin : sonde, archive, réconciliation), deploiement-salons et
                retour-arriere-salons (MANUELS), dependabot
 docs/          DEPLOIEMENT · audits/ · archives/
 ```
@@ -786,6 +786,31 @@ Deux façons propres de s'en passer, toutes deux en place :
 
 **Branche** `master`, travail en branches et PR. **Vérification** : la
 liste du §2, toute reprise par la CI.
+
+### Les copies se réconcilient chaque matin (16/12/2026) — branche `feat/reconciliation`
+
+Audit Data Engineer, point 4. `scripts/reconciliation.mjs` compare en
+LECTURE SEULE les quatre copies tenues à la main à leur source (solde ↔
+grand livre, record et statistique ↔ performances, collection ↔ carnet) ;
+étape 4 de la tâche du matin. Détail : `docs/BASE-DE-DONNEES.md` §7.
+
+- ⚠️ **Aucun identifiant de compte au journal** : le dépôt est PUBLIC, ses
+  journaux d'Actions aussi. `--ids` les ajoute, sur un poste seulement.
+- **Erreur** (rouge) = impossible par construction ; **avertissement** =
+  écart expliqué. Un compte qui a tout écrit par le dépôt ne lève RIEN,
+  sinon le contrôle crierait au loup chaque matin (testé).
+- ⚠️ **Trouvé en l'écrivant, NON corrigé — une décision** : un run meilleur
+  mais DOUTEUX écrase la performance humaine du jour (une ligne par compte
+  et par jour). Le record garde la valeur humaine sans plus rien pour la
+  prouver, et le joueur SORT du podium de ce jour. Le test le fige : il
+  tombera le jour où c'est corrigé.
+- Ce qu'un CHECK tient déjà n'est pas recontrôlé (`runs_verifies ≥
+  jours_classes` : mon premier test l'a appris en se faisant refuser).
+- Dents : chaque copie faussée à la main tombe sous SON code ; un contrôle
+  rendu muet, ou trop large (`<` → `<=`), fait tomber le test.
+- **À faire par Camille/Pierre** : la lancer une fois sur la production
+  (`DIRECT_URL=… node scripts/reconciliation.mjs`) — c'est elle qui dit si
+  les copies ont DÉJÀ divergé.
 
 ### La suppression d'un compte se vérifie sans liste (16/12/2026) — branche `correctif/suppression-et-archive`
 
