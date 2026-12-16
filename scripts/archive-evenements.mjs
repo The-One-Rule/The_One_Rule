@@ -11,8 +11,13 @@
  * Il relit à chaque passage les `JOURS_RELUS` derniers jours, pas seulement
  * la veille : la recopie est REJOUABLE (`(jour, rang)` et `on conflict do
  * nothing`), donc un jour où la tâche n'a pas tourné se rattrape seul au
- * passage suivant, tant que Redis le garde. 39 et pas 40 : la liste du
- * quarantième jour peut déjà être en train d'expirer.
+ * passage suivant, tant que Redis le garde.
+ *
+ * 45 jours, donc AU-DELÀ des 40 de l'expiration : une clé Redis expire d'un
+ * bloc (elle est là entière, ou absente), et relire une clé absente rend une
+ * liste vide. Une fenêtre plus courte que la vie des clés laissait mourir le
+ * plus ancien jour sans l'avoir recopié — le 06/11 au premier passage, le
+ * 16/12/2026, rattrapé à la main.
  *
  * Le jeton Upstash en LECTURE SEULE suffit (`LRANGE`). La base se joint par
  * `DIRECT_URL` (pooler en mode session), sinon `DATABASE_URL`.
@@ -26,7 +31,7 @@ import { fileURLToPath } from "node:url";
 import pg from "pg";
 import { cleDuJour, identifiantsUpstash, jourUtc, pipeline } from "./upstash.mjs";
 
-export const JOURS_RELUS = 39;
+export const JOURS_RELUS = 45;
 const PAR_LOT = 500;
 
 /** Les jours écoulés à relire, du plus ancien à la veille. */

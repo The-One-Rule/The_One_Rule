@@ -387,6 +387,11 @@ export class DepotPrisma implements Depot {
         data: {
           supprimeLe: new Date(),
           pseudo: "",
+          // L'apparence aussi : le signe et la carte CHOISIS sont des traits de
+          // la personne. Trouvé par le test qui cherche le compte partout (le
+          // 16/12/2026) : ils survivaient à la suppression, bannière comprise.
+          apparence: { glyphe: 0 },
+          carteBanniereId: null,
           agregats: agregatsVides() as unknown as Prisma.InputJsonObject,
           codeAmi: null,
           versionJeton: { increment: 1 },

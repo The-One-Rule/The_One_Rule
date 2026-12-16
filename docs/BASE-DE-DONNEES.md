@@ -189,9 +189,18 @@ main, dans une transaction.
 | `mode_jeu_regle` | `mode_jeu`, `regle` | CASCADE | liaison pure |
 
 `compte_supprime` retire : liens, performances, records, statistique, cartes,
-chapitres, amitiés, demandes, possessions ; vide pseudo et agrégats, retire le
-code ami, monte `version_jeton`. Il **garde** les achats et le grand livre,
-rattachés à une ligne sans pseudo.
+chapitres, amitiés, demandes, possessions, archive de 0008 ; vide pseudo,
+agrégats, apparence (signe et carte choisis) et bannière, retire le code ami,
+monte `version_jeton`. Il **garde** les achats et le grand livre, rattachés à
+une ligne sans pseudo — et le solde `pieces`, qui doit rester égal à leur
+somme.
+
+⚠️ **Aucune liste de tables n'est la référence.** `tests/depot-contrat.test.ts`
+cherche l'identifiant du compte supprimé dans TOUTE colonne `uuid` du schéma,
+clé étrangère déclarée ou non, et n'admet que les deux exceptions nommées
+(`achat.utilisateur_id`, `mouvement_pieces.utilisateur_id`). Une table ajoutée
+sans être vidée par `supprime()` le fait tomber en se nommant (éprouvé avec une
+table `trophee` créée pour l'occasion).
 
 La table `evenement` (migration 5, l'archive des mesures) ne référence pas
 `utilisateur` : `appareil` est l'identifiant ALÉATOIRE de l'appareil, jamais
