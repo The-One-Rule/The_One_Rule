@@ -534,3 +534,47 @@ au premier essai du flux). Les rôles aussi : un dump ne contient pas les
 rôles (globaux au serveur), mais les politiques RLS les nomment — sans eux,
 « role "tor_lecture" does not exist » (premier passage réel du flux,
 16/12/2026). La production, elle, les a déjà.
+
+---
+
+## 7. Sous charge — ce que répond l'API, et ce qui reste à poser
+
+Constat du 16/12/2026 (test de charge d'un ami) : sous un flot, les routes
+répondaient **500**, la même réponse qu'un bug — et `moi`, `amis`, `auth`
+servaient la page d'erreur de la plateforme. Depuis `api/_panne.ts` :
+
+| statut | quand | en-têtes |
+|---|---|---|
+| **429** | le compte a épuisé son quota (écriture OU lecture, `api/_debit.ts`) — vérifié **avant** toute lecture en base | `Retry-After: 60` |
+| **503** `{ error: "indisponible" }` | la base est **saturée** : pool plein, transaction qui ne démarre pas, statement timeout, trop de connexions, serveur injoignable | `Retry-After: 5` |
+| **500** `{ error: "interne" }` | tout le reste : un vrai bug | — |
+
+Les formes d'erreur qui valent « saturée » ont été MESURÉES contre
+PostgreSQL (le code Prisma `P2010` couvre aussi bien un délai dépassé qu'une
+division par zéro : le tri se fait sur la cause rapportée par l'adaptateur).
+Dans les journaux Vercel : `<route>_base_saturee …` pour une saturation,
+`<route>_erreur …` pour un bug — seul le second appelle une correction.
+
+La **répartition du jour** (`/api/perf?a=repartition`, jusqu'à 5 000 scores,
+sans jeton) est servie par le CDN 30 s : un flot ne l'atteint plus.
+
+### ⚠️ Reste ouvert : les lectures ANONYMES
+
+Le **podium** (`/api/perf?a=top` sans jeton) se lit sans compte — c'est voulu
+(décision n°12) —, donc sans identité à limiter, et il ne peut pas aller au
+CDN (un jeton y marque SA ligne). Le limiter par IP dans notre code irait
+contre la décision n°12 (aucune IP manipulée). La place de ce garde est le
+**pare-feu de Vercel**, qui compte en bordure, avant la fonction, sans
+qu'aucune IP n'entre dans notre code ni nos journaux :
+
+Vercel → le projet → **Firewall** → **Configure** → **+ New Rule** :
+- *If* : `Request Path` **starts with** `/api/`
+- *Then* : **Rate Limit**, *Fixed Window*, par **IP**, par exemple **120
+  requêtes par 60 s** (un joueur réel en fait quelques-unes par minute)
+- *Save*, puis **Publish**.
+
+Sur le plan Hobby, une seule règle de limitation par projet : celle-ci, sur
+tout `/api/`, couvre aussi la collecte. Le 429 du pare-feu a son propre
+corps : le client du jeu ne lit que le statut, rien à changer. **C'est une
+décision d'équipe** (un réglage de production, pas du code) : la poser, et
+choisir le seuil.

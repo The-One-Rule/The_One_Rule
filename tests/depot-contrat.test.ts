@@ -34,6 +34,7 @@ import { archive } from "../scripts/archive-evenements.mjs";
 import { lignesArchivees, litArguments } from "../scripts/pull-base.mjs";
 import { bilan, erreurs, reconcilie } from "../scripts/reconciliation.mjs";
 import { MAX_IMPORT_PIECES } from "../shared/boutique";
+import { estSaturation } from "../api/_panne";
 
 const URL_BASE = process.env.TOR_BASE_TEST_URL?.trim() || null;
 
@@ -863,6 +864,45 @@ describe.each(FABRIQUES)("le dépôt (%s)", (nom, fabrique) => {
         await c.end();
       }
     });
+
+    /*
+     * LE TRI DES PANNES SUR LES ERREURS RÉELLES (test de charge du 16/12 au
+     * soir). `tests/panne.test.ts` éprouve `estSaturation` sur des formes
+     * recopiées ; ici, elles sortent de VRAIES pannes provoquées à travers
+     * Prisma et l'adaptateur `pg` de production. Une montée de version qui
+     * changerait leur forme tombe ici, pas en production sous un flot.
+     */
+    it.skipIf(!!JUSQUA)("une base saturée se reconnaît sur ses vraies erreurs, un bug SQL non", async () => {
+      const db = clientPour(urlDepot!);
+      const leve = async (f: () => Promise<unknown>): Promise<unknown> => {
+        try {
+          await f();
+        } catch (e) {
+          return e;
+        }
+        throw new Error("aucune erreur levée");
+      };
+      // statement timeout (57014), provoqué en abaissant le délai de la transaction
+      const delai = await leve(() => db.$transaction(async (tx) => {
+        await tx.$executeRawUnsafe("set local statement_timeout = 50");
+        await tx.$queryRaw`select pg_sleep(1)::text`;
+      }));
+      expect(estSaturation(delai), String(delai)).toBe(true);
+      // transaction plus longue que son propre délai (P2028)
+      const expiree = await leve(() => db.$transaction(async (tx) => {
+        await tx.$queryRaw`select pg_sleep(0.4)::text`;
+      }, { timeout: 100 }));
+      expect(estSaturation(expiree), String(expiree)).toBe(true);
+      // serveur injoignable
+      const ailleurs = clientPour("postgresql://personne:rien@127.0.0.1:1/aucune");
+      const injoignable = await leve(() => ailleurs.$queryRaw`select 1`);
+      await ailleurs.$disconnect();
+      expect(estSaturation(injoignable), String(injoignable)).toBe(true);
+      // TÉMOIN : un vrai bug SQL porte le MÊME code Prisma (P2010) et doit rester un 500
+      const bug = await leve(() => db.$queryRaw`select 1 / 0`);
+      expect((bug as { code?: string }).code).toBe("P2010");
+      expect(estSaturation(bug)).toBe(false);
+    }, 30_000);
 
     it.skipIf(!!JUSQUA)("un code du catalogue ne se renomme pas sous une performance (migration 6)", async () => {
       await cree(A);

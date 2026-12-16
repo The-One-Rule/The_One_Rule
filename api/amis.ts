@@ -43,6 +43,7 @@ import {
 import type { Demandeur, LigneAmi, Participant } from "../shared/amis.js";
 import { carteValide } from "../shared/profil.js";
 import { consomme } from "./_debit.js";
+import { protege } from "./_panne.js";
 import { depotConfigure } from "./_depot-prisma.js";
 import type { Ami, Depot, Perf, Utilisateur } from "./_depot.js";
 import { jetonDeLaRequete, verifieJeton } from "./_jeton.js";
@@ -54,10 +55,10 @@ import { litObjet } from "./_corps.js";
 /** La fenêtre lue pour « meilleur » : un mois. Assez pour dire quelque chose, assez court pour rester une requête. */
 const FENETRE_JOURS = 30;
 
-const json = (data: unknown, status = 200): Response =>
+const json = (data: unknown, status = 200, entetes: Record<string, string> = {}): Response =>
   new Response(JSON.stringify(data), {
     status,
-    headers: { "Content-Type": "application/json", "Cache-Control": "no-store" },
+    headers: { "Content-Type": "application/json", "Cache-Control": "no-store", ...entetes },
   });
 
 /** L'index de jour courant, en UTC — la même origine que `game/daily.ts` et `api/perf.ts`. */
@@ -142,6 +143,10 @@ export async function traite(
 
   const r = await verifieJeton(jetonDeLaRequete(req), secret, maintenant);
   if (!r) return json({ error: "jeton" }, 401);
+  // Le quota AVANT la base (le `sub` d'un jeton vérifié est sûr). La lecture
+  // GET coûte jusqu'à une douzaine de requêtes : elle a désormais le sien.
+  const debit = await consomme(env, req.method === "POST" ? "amis" : "lecture", r.sub);
+  if (!debit.ok) return json({ error: "trop de requetes" }, 429, { "Retry-After": "60" });
   const u = await depot.parId(r.sub);
   if (!u || u.supprimeLe) return json({ error: "inconnu" }, 401);
   if (u.banniLe) return json({ error: "banni" }, 403);
@@ -165,9 +170,6 @@ export async function traite(
     return json(await etat(depot, u, monCodeP, jour));
   }
   if (req.method !== "POST") return json({ error: "method" }, 405);
-
-  const debit = await consomme(env, "amis", u.id);
-  if (!debit.ok) return json({ error: "trop de requetes" }, 429);
 
   const brut = await req.text();
   if (brut.length > 1000) return json({ error: "too large" }, 413);
@@ -229,8 +231,8 @@ export async function traite(
   return json({ error: "action inconnue" }, 404);
 }
 
-const entree = (req: Request): Promise<Response> =>
-  traite(req, process.env as Record<string, string | undefined>);
+/* Saturation → 503 + `Retry-After`, le reste → 500, en JSON (`api/_panne.ts`). */
+const entree = protege("amis", (req) => traite(req, process.env as Record<string, string | undefined>));
 
 /**
  * Le format `fetch` : en runtime Node, Vercel lirait une fonction exportée
