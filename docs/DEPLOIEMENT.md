@@ -449,7 +449,7 @@ approbation que personne ne donne), puis ses secrets :
 |---|---|
 | `KV_REST_API_URL` | Vercel → Storage → la base Upstash de production |
 | `KV_REST_API_TOKEN` | le jeton en **lecture seule** (`KV_REST_API_READ_ONLY_TOKEN`) : sonde et archive ne font que lire |
-| `MESURE_DIRECT_URL` | PostgreSQL de production, pooler en mode **session** (:5432) — absent, l'archivage et la réconciliation sont sautés avec un avertissement |
+| `MESURE_DIRECT_URL` | PostgreSQL de production, pooler en mode **session** (:5432) — ⚠️ absent, le flux est **rouge** : un archivage sauté en vert, c'est une mesure perdue en silence |
 
 Les seuils fixés au début du projet :
 
