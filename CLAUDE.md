@@ -787,6 +787,30 @@ Deux façons propres de s'en passer, toutes deux en place :
 **Branche** `master`, travail en branches et PR. **Vérification** : la
 liste du §2, toute reprise par la CI.
 
+### ⚠️ Plus rien ne remontait au compte depuis le 25/11 (16/12/2026)
+
+Trouvé par la réconciliation, lancée sur la production : 144 règles de
+carnet sans carte projetée, dont deux comptes REVENUS depuis le 25/11 —
+0 carte chacun, révision figée (53 avant et après une ouverture du profil).
+En base : une seule projection en tout, le 25/11 à 12 h 26 ; plus aucune
+performance depuis le 16/11.
+
+- **Cause** : la migration 0006 a fait passer les comptes de `u_<hex>` à
+  l'UUID. Le jeton est normalisé (`decoupe`), mais la sauvegarde d'un
+  appareil rattaché AVANT gardait `revendiquePar = "u_<hex>"`. `synchronise`
+  comparait brut, prenait l'appareil pour celui d'un AUTRE (le garde du
+  téléphone prêté) et ne faisait plus que DESCENDRE. Sans une erreur, 200 à
+  chaque appel. Le commentaire d'`idCompte` annonçait pourtant qu'il
+  convertirait « les sauvegardes qui ont noté `revendiquePar` » — personne
+  ne l'appelait là. **Les documents mentent, même les commentaires.**
+- **Correctif** : `normaliseSave` passe `revendiquePar` par `idCompte`. Rien
+  n'a été perdu : la progression est restée sur les appareils, et la fusion
+  (union, maximum) la remonte au premier passage après le déploiement. Les
+  projections se rempliront d'elles-mêmes ; la réconciliation dira quand.
+- Dents : sans la conversion, le test (sauvegarde écrite à la main sous
+  l'ancienne forme) tombe sur `expected undefined to be 23` — le symptôme.
+  L'ancienne forme d'un AUTRE compte reste un autre compte (testé).
+
 ### Les copies se réconcilient chaque matin (16/12/2026) — branche `feat/reconciliation`
 
 Audit Data Engineer, point 4. `scripts/reconciliation.mjs` compare en

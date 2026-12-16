@@ -264,6 +264,52 @@ describe("ce qui est joué APRÈS la connexion", () => {
     expect(u.agregats.carnet.sang, "rien ne doit monter").toBeUndefined();
   });
 
+  /*
+   * LA PANNE DU 25/11 AU 16/12/2026. La migration 0006 a fait passer les
+   * comptes de `u_<hex>` à l'UUID. Le jeton est normalisé à la lecture
+   * (`decoupe`), mais la sauvegarde d'un appareil rattaché AVANT gardait
+   * `revendiquePar = "u_<hex>"`. Comparés bruts, les deux différaient, et
+   * l'appareil passait pour celui d'un autre : plus rien ne montait. Mesuré en
+   * production : aucune écriture de carnet en trois semaines.
+   *
+   * La sauvegarde est écrite À LA MAIN dans `localStorage`, sous la forme
+   * exacte qu'un client d'avant y a laissée — passer par `mutate` normaliserait
+   * déjà, et le test passerait sans rien prouver.
+   */
+  const ancienneForme = (uuid: string) => `u_${uuid.replace(/-/g, "")}`;
+  const sauvegardeRattachee = (revendiquePar: string, best: number) => {
+    const brut = JSON.parse(localStorage.getItem("oneRule.save.v1") ?? "{}");
+    localStorage.setItem("oneRule.save.v1", JSON.stringify({
+      ...brut,
+      encountered: { sang: { best, cleared: false } },
+      compte: { revendiquePar, glyphe: null },
+    }));
+  };
+
+  it("un appareil rattaché sous l'ANCIENNE forme d'identifiant synchronise encore", async () => {
+    const un = await appareil(jetonPour());
+    un.P.mutate((st) => { st.streak = { ...st.streak, count: 1 }; });
+    expect(localStorage.getItem("oneRule.save.v1"), "la clé de sauvegarde a changé : adapter le test").not.toBeNull();
+    sauvegardeRattachee(ancienneForme(idCompte), 23);
+    vi.resetModules();
+    const P = await import("../src/game/progress");
+    const revendication = await import("../src/compte/revendication");
+    expect(P.load().compte.revendiquePar).toBe(idCompte);
+
+    await revendication.synchronise();
+    expect((await depot.parId(idCompte))!.agregats.carnet.sang?.best, "ce qui est joué doit monter").toBe(23);
+  });
+
+  it("…et l'ancienne forme d'un AUTRE compte reste un autre compte", async () => {
+    const un = await appareil(jetonPour());
+    un.P.mutate((st) => { st.streak = { ...st.streak, count: 1 }; });
+    sauvegardeRattachee(ancienneForme(nouvelId()), 23);
+    vi.resetModules();
+    const revendication = await import("../src/compte/revendication");
+    await revendication.synchronise();
+    expect((await depot.parId(idCompte))!.agregats.carnet.sang, "rien ne doit monter").toBeUndefined();
+  });
+
   it("sans compte, la synchronisation ne fait rien et ne lève pas", async () => {
     localStorage.clear();
     vi.resetModules();
