@@ -3,12 +3,10 @@
 # Jusqu'ici rien ne les relançait : tout reposait sur un lancement à la main,
 # et une PR pouvait être fusionnée sans qu'aucun test n'ait tourné sur sa tête.
 #
-# Deux jobs et non un seul :
-#   · « rapide » (tsc, vitest, build) répond en deux minutes — c'est lui qu'on
-#     regarde avant de fusionner ;
-#   · « e2e » dure environ cinq minutes et juge des DÉLAIS RÉELS. CLAUDE.md
-#     l'écrit : il est sensible à la charge de la machine. Il tourne donc SEUL
-#     sur son runner, jamais en parallèle d'autre chose dans le même job.
+# Les jobs indépendants tournent en parallèle. « rapide » (tsc, vitest, build)
+# répond vite ; les e2e jugent des DÉLAIS RÉELS, sont sensibles à la charge et
+# tournent seuls sur leur runner. Les salons réels ne tournent sur une PR que si
+# leur code ou leurs dépendances changent ; ils tournent toujours sur master.
 name: Vérification
 
 on:
@@ -126,8 +124,51 @@ jobs:
         env:
           DIRECT_URL: postgresql://postgres:postgres@localhost:5432/neuve
 
+  e2e-portee:
+    name: périmètre e2e salons
+    runs-on: ubuntu-latest
+    outputs:
+      requis: ${{ steps.perimetre.outputs.requis }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - id: perimetre
+        name: les salons réels sont-ils concernés ?
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          # Sur master, conserver la suite complète à chaque fusion.
+          if [ "$GITHUB_EVENT_NAME" != "pull_request" ]; then
+            echo "requis=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          # En cas d'événement incomplet ou de diff impossible, ne jamais
+          # transformer un doute sur le périmètre en test sauté.
+          if [ -z "$BASE_SHA" ] || [ -z "$HEAD_SHA" ]; then
+            echo "::warning::commits de la PR indisponibles ; les e2e salons seront lancés"
+            echo "requis=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          if ! fichiers=$(git diff --name-only "$BASE_SHA" "$HEAD_SHA"); then
+            echo "::warning::diff de la PR impossible ; les e2e salons seront lancés"
+            echo "requis=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          if printf '%s\n' "$fichiers" | grep -Eq '^(server/|shared/|src/engine/|src/env\.ts$|tests/e2e/|package(-lock)?\.json$|tsconfig\.json$|\.nvmrc$|\.github/workflows/verification\.yml$)'; then
+            echo "Le code du serveur, du moteur ou du scénario e2e a changé."
+            echo "requis=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "Aucun fichier exécuté par les e2e salons n'a changé."
+            echo "requis=false" >> "$GITHUB_OUTPUT"
+          fi
+
   e2e:
     name: e2e (salons réels)
+    needs: e2e-portee
+    if: needs.e2e-portee.outputs.requis == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
