@@ -125,6 +125,9 @@ la clé est la paire de leurs FK.
 | `mouvement_pieces` : `delta <> 0`, débit ⇔ achat | un mouvement vide, un débit sans achat |
 | `statistique.jours_classes <= runs_verifies` | une statistique incohérente |
 | `amitie`, `demande_ami` : pas soi-même (existants) | l'auto-ajout |
+| `performance` : valeur et départage `>= 0`, `verdict_bot` borné, un run du jour daté (migration 3) | une ligne OPPOSABLE impossible, écrite hors du dépôt |
+| `lien_plateforme.fournisseur` ∈ google, discord ; `pseudo` ≤ 14 ; `code_ami` dans son alphabet (migration 3) | une forme que le code n'écrit jamais |
+| `regle` : noms ≤ 24, briefs ≤ 160, brief court ≤ 31 (migration 2) | un texte qui déborde du bandeau mesuré |
 
 **UNIQUE**
 
@@ -143,7 +146,8 @@ la clé est la paire de leurs FK.
 elle : `mode_jeu_regle(regle_id)`, `chapitre(regle_id)`,
 `skin_utilisateur(skin_id)`, `achat(skin_id)`, `mouvement_pieces(achat_id)`,
 `carte_utilisateur(carte_id)`, `progression_chapitre(chapitre_id)`,
-`meilleur_score(performance_id)`. Les clés primaires et uniques qui commencent
+`meilleur_score(performance_id)`, et `amitie(ami_id)` (migration 3 : l'amitié
+est stockée dans les deux sens, la suppression la cherche par les deux). Les clés primaires et uniques qui commencent
 par `utilisateur_id` servent déjà les lectures « d'un compte » : aucun index en
 double.
 
@@ -153,6 +157,17 @@ double.
 Posées `not valid` puis validées à part : une ligne ancienne inattendue est
 signalée au lieu de bloquer le déploiement (les deux sont validées sur les
 données de test).
+
+---
+
+**Accès** — RLS sans politique sur chaque table, Prisma se connectant en
+propriétaire. ⚠️ `_prisma_migrations`, que Prisma crée HORS des migrations,
+était la seule exception, et Supabase accorde par défaut tous les droits à
+`anon` et `authenticated` (relevé en production : 140 droits). La
+migration 3 lui pose son RLS et retire ces droits, y compris PAR DÉFAUT pour
+les tables à venir — gardé par l'existence des rôles, absents en CI et en
+local. Couper en plus l'API Data de Supabase (*Settings → API*) : plus rien ne
+l'utilise.
 
 ---
 
