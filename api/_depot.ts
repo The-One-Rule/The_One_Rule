@@ -363,7 +363,7 @@ export class DepotMemoire implements Depot {
 
   async majIdentite(id: string, pseudo: string, apparence: Apparence): Promise<void> {
     const u = this.users.get(id);
-    if (!u) return;
+    if (!u || u.supprimeLe) return;
     u.pseudo = pseudo;
     u.apparence = structuredClone(apparence);
   }
@@ -415,6 +415,11 @@ export class DepotMemoire implements Depot {
 
   /** La loi de `performance_pose`, sans `await` intermédiaire : donc atomique. */
   async posePerf(p: Perf): Promise<boolean> {
+    // Un compte SUPPRIMÉ ne reçoit plus rien : sinon une suppression tombée
+    // entre la lecture du compte par la route et cette écriture recréerait
+    // performance, statistique et record d'un compte effacé (audit du 16/12).
+    const u = this.users.get(p.utilisateurId);
+    if (!u || u.supprimeLe) return false;
     const i = this.perfs.findIndex((x) => x.utilisateurId === p.utilisateurId && x.cle === p.cle);
     const st = this.stats.get(p.utilisateurId) ?? { runsVerifies: 0, joursClasses: 0 };
     st.runsVerifies += 1;
@@ -504,6 +509,8 @@ export class DepotMemoire implements Depot {
   private amities = new Set<string>(); // "a→b"
 
   async codeAmi(id: string, hasard: () => number): Promise<string> {
+    const u = this.users.get(id);
+    if (!u || u.supprimeLe) throw new Error("code ami : compte inconnu");
     const deja = this.codes.get(id);
     if (deja) return deja;
     const pris = new Set(this.codes.values());

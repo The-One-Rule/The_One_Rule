@@ -396,6 +396,24 @@ describe.each(FABRIQUES)("le dépôt (%s)", (nom, fabrique) => {
       expect(neuf.id).toBe(C);
       await d.supprime(D);
     });
+
+    /*
+     * Audit du 16/12/2026 au soir, P2-5. Les routes lisent le compte AVANT
+     * d'écrire ; une écriture qui arrive après la suppression (la course que
+     * le test de CONCURRENCE plus bas provoque pour de vrai) ne doit rien
+     * rendre au compte effacé.
+     */
+    it("un compte supprimé ne reçoit plus aucune écriture", async () => {
+      await cree(A);
+      await d.supprime(A);
+      expect(await d.posePerf(perf(A, 9, 9))).toBe(false);
+      await d.majIdentite(A, "REVENU", { glyphe: 5, carte: "sang" });
+      await expect(d.codeAmi(A, () => 0.5)).rejects.toThrow(/inconnu/);
+      await d.touche(A);
+      expect(await d.collection(A)).toEqual({ cartes: [], chapitres: [], meilleurs: [], statistique: null });
+      expect(await d.mesPerfs(A, 10)).toEqual([]);
+      expect(await d.classement("daily|v|j:300", 10)).toEqual([]);
+    });
   });
 
   // ------------------------------------------------------------------
@@ -923,6 +941,20 @@ describe.each(FABRIQUES)("le dépôt (%s)", (nom, fabrique) => {
         expect(r.filter(Boolean)).toHaveLength(1);
         expect((await d.parId(x))?.revision).toBe(1);
         expect((await d.collection(x)).cartes).toHaveLength(1);
+      }
+    }, 60_000);
+
+    it("CONCURRENCE — une suppression et un run simultanés : rien ne survit au compte", async () => {
+      for (let t = 0; t < TOURS; t++) {
+        const [x] = (await neufs(1)) as [string];
+        // L'ordre de LANCEMENT alterne : lancée en premier, la performance
+        // prenait toujours le verrou d'abord, et la course ne voyait jamais la
+        // fenêtre (mesuré : sans le correctif, 25 tours verts sur 25).
+        const run = () => d.posePerf(perf(x, 10, 5));
+        await Promise.all(t % 2 ? [run(), d.supprime(x)] : [d.supprime(x), run()]);
+        for (const table of ["performance", "statistique", "meilleur_score"]) {
+          expect(await sql(`select 1 from ${table} where utilisateur_id = $1`, [x]), table).toHaveLength(0);
+        }
       }
     }, 60_000);
 
