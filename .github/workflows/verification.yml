@@ -125,6 +125,12 @@ jobs:
         run: npx prisma migrate diff --from-config-datasource --to-schema prisma/schema.prisma --exit-code
         env:
           DIRECT_URL: postgresql://postgres:postgres@localhost:5432/neuve
+      # La base est la SOURCE du catalogue (ADR 0013) : le module que le jeu
+      # importe doit être ce que les migrations y ont mis, octet pour octet.
+      - name: le catalogue généré est celui des migrations
+        run: npm run catalogue:verifie
+        env:
+          DIRECT_URL: postgresql://postgres:postgres@localhost:5432/neuve
 
   e2e:
     name: e2e (salons réels)

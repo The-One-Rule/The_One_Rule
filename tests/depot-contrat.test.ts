@@ -29,9 +29,7 @@ import { DepotPrisma, clientPour } from "../api/_depot-prisma";
 import type { Depot, Perf } from "../api/_depot";
 import { agregatsVides } from "../shared/compte";
 import type { Agregats } from "../shared/compte";
-import { ONE_RULES } from "../src/engine/rules";
-import { SKINS } from "../src/game/boutique";
-import { CHAPITRES } from "../src/game/parcours";
+import { FICHIER, ecrisModule, litCatalogue } from "../scripts/catalogue.mjs";
 
 const URL_BASE = process.env.TOR_BASE_TEST_URL?.trim() || null;
 
@@ -380,16 +378,17 @@ describe.each(FABRIQUES)("le dépôt (%s)", (nom, fabrique) => {
       }
     });
 
-    it("le catalogue en base suit le code (toutes migrations appliquées)", async () => {
-      const regles = await sql<{ code: string; piege: boolean; maintien: boolean }>(
-        "select code, piege, maintien from regle where retire_le is null order by code");
-      expect(regles).toEqual(
-        ONE_RULES.map((r) => ({ code: r.id, piege: r.traps, maintien: !!r.watchRelease })).sort((a, b) => (a.code < b.code ? -1 : 1)));
-      const skins = await sql<{ code: string; prix: number }>("select code, prix from skin where retire_le is null order by ordre");
-      expect(skins).toEqual(SKINS.map((x) => ({ code: x.id, prix: x.prix })));
-      const chapitres = await sql<{ code: string }>(
-        "select r.code from chapitre c join regle r on r.id = c.regle_id join mode_jeu m on m.id = c.mode_jeu_id where m.code = 'parcours' order by c.numero");
-      expect(chapitres.map((c) => c.code)).toEqual([...CHAPITRES]);
+    /*
+     * LA BASE EST LA SOURCE DU CATALOGUE (ADR 0013) : le module que le jeu
+     * importe doit être, octet pour octet, ce que le générateur écrit depuis
+     * une base reconstruite par les migrations. Un fichier édité à la main, ou
+     * une migration de catalogue sans régénération, tombe ici.
+     *
+     * Sauté sous `TOR_BASE_JUSQUA` : une base arrêtée avant une migration de
+     * catalogue n'a pas le catalogue d'aujourd'hui, et c'est voulu.
+     */
+    it.skipIf(!!JUSQUA)("le module généré est ce que la base contient (toutes migrations appliquées)", async () => {
+      expect(ecrisModule(await litCatalogue(URL_BASE!))).toBe(readFileSync(FICHIER, "utf8"));
     });
 
     /*
