@@ -328,6 +328,18 @@ DIRECT_URL=postgresql://…/tor_dev SHADOW_DATABASE_URL=postgresql://…/tor_fan
   npx prisma migrate dev --create-only --name <sujet>
 ```
 
+⚠️ **Puis on RENOMME le dossier.** Prisma 7 applique les migrations dans
+l'ordre de leurs NOMS, et celui qu'il vient de créer est horodaté
+(`20261218120000_<sujet>`) : il s'intercalerait entre `2_` et `3_`, avant
+des migrations qu'il suit. La convention est `0_` … `9_`, puis `9a_`,
+`9b_`… (`scripts/migrations-ordre.mjs`) ; le nom à donner s'affiche dans la
+sortie de `npx vitest run tests/migrations-noms.test.ts` (« le prochain nom
+à donner : … »), qui refuse aussi en CI tout nom hors convention.
+
+```bash
+mv prisma/migrations/2026…_<sujet> prisma/migrations/7_<sujet>
+```
+
 et on **relit** le `migration.sql` produit avant de le committer. Trois choses
 que Prisma n'écrit jamais, et qu'il faut ajouter à la main dans la migration :
 
