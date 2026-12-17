@@ -29,6 +29,8 @@ import { depotConfigure } from "./_depot-prisma.js";
 import type { Depot, Lien, Utilisateur } from "./_depot.js";
 import { jetonDeLaRequete, signeJeton, verifieJeton, verifieJetonRenouvelable } from "./_jeton.js";
 import { cleanEnv } from "../src/env.js";
+import { consomme } from "./_debit.js";
+import { protege } from "./_panne.js";
 
 // Runtime NODE (le défaut de Vercel) : le dépôt ouvre une connexion
 // PostgreSQL par Prisma, ce que le runtime edge ne sait pas faire (ADR 0012).
@@ -188,10 +190,10 @@ async function litEtat(
  * Réponses
  * ------------------------------------------------------------------ */
 
-const json = (data: unknown, status = 200): Response =>
+const json = (data: unknown, status = 200, entetes: Record<string, string> = {}): Response =>
   new Response(JSON.stringify(data), {
     status,
-    headers: { "Content-Type": "application/json", "Cache-Control": "no-store" },
+    headers: { "Content-Type": "application/json", "Cache-Control": "no-store", ...entetes },
   });
 
 const versApp = (c: Config, fragment: string): Response =>
@@ -336,6 +338,9 @@ export async function traite(
     // révocation, elle, reste vérifiée en base juste en dessous.
     const r = await verifieJetonRenouvelable(jetonDeLaRequete(req), c.secret, maintenant);
     if (!r) return json({ error: "jeton" }, 401);
+    // Le quota AVANT la base, comme les autres routes connectées.
+    const debit = await consomme(env, "lecture", r.sub);
+  if (!debit.ok) return json({ error: "trop de requetes" }, 429, { "Retry-After": "60" });
 
     const u = await c.depot.parId(r.sub);
     if (!u || u.supprimeLe) return json({ error: "inconnu" }, 401);
@@ -362,8 +367,8 @@ export async function traite(
   return json({ error: "action inconnue" }, 404);
 }
 
-const entree = (req: Request): Promise<Response> =>
-  traite(req, process.env as Record<string, string | undefined>);
+/* Saturation → 503 + `Retry-After`, le reste → 500, en JSON (`api/_panne.ts`). */
+const entree = protege("auth", (req) => traite(req, process.env as Record<string, string | undefined>));
 
 /**
  * Le format `fetch` : en runtime Node, Vercel lirait une fonction exportée

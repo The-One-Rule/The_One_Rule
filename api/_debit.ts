@@ -52,6 +52,12 @@ export const QUOTAS: Record<string, Quota> = {
   // Acheter, porter, importer : des gestes de boutique. Une session de
   // boutique fait quelques appels ; soixante par heure n'arrête qu'une boucle.
   boutique: { max: 60, fenetreS: 3600 },
+  // Les LECTURES connectées (profil, collection, amis, boutique, jeton) :
+  // jusqu'ici aucune limite, et chacune coûte une ou plusieurs requêtes en
+  // base — un jeton rejoué en boucle suffisait à saturer le pool (test de
+  // charge du 16/12/2026). Le client n'interroge ces routes qu'à l'ouverture
+  // d'un écran, jamais en boucle : 600 par heure n'arrête qu'une machine.
+  lecture: { max: 600, fenetreS: 3600 },
 };
 
 interface Config {
