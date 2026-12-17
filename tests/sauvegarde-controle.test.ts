@@ -12,6 +12,8 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import pg from "pg";
+// Dans l'ordre où PRISMA les applique (localeCompare), pas celui d'un .sort().
+import { trieCommePrisma } from "../scripts/migrations-ordre.mjs";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { controle } from "../scripts/sauvegarde-controle.mjs";
 
@@ -30,7 +32,7 @@ async function construit(url: string, admin: pg.Client): Promise<pg.Client> {
   await admin.query(`create database "${nom}"`);
   const c = new pg.Client({ connectionString: url });
   await c.connect();
-  const dossiers = readdirSync(MIGRATIONS, { withFileTypes: true }).filter((d) => d.isDirectory()).map((d) => d.name).sort();
+  const dossiers = trieCommePrisma(readdirSync(MIGRATIONS, { withFileTypes: true }).filter((d) => d.isDirectory()).map((d) => d.name));
   for (const d of dossiers) await c.query(readFileSync(join(MIGRATIONS, d, "migration.sql"), "utf8"));
   // L'historique tel que Prisma le tient (la table naît HORS des migrations).
   await c.query(`create table _prisma_migrations (id text primary key, migration_name text not null,

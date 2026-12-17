@@ -23,6 +23,8 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import pg from "pg";
+// Dans l'ordre où PRISMA les applique (localeCompare), pas celui d'un .sort().
+import { trieCommePrisma } from "../scripts/migrations-ordre.mjs";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { DepotMemoire, utilisateurNeuf } from "../api/_depot";
 import { DepotPrisma, clientPour } from "../api/_depot-prisma";
@@ -56,7 +58,7 @@ async function reconstruit(url: string): Promise<void> {
   await c.connect();
   try {
     await c.query("drop schema if exists public cascade; create schema public;");
-    for (const d of readdirSync(MIGRATIONS, { withFileTypes: true }).filter((x) => x.isDirectory()).map((x) => x.name).sort()) {
+    for (const d of trieCommePrisma(readdirSync(MIGRATIONS, { withFileTypes: true }).filter((x) => x.isDirectory()).map((x) => x.name))) {
       await c.query(readFileSync(join(MIGRATIONS, d, "migration.sql"), "utf8"));
       if (d === JUSQUA) break;
     }
