@@ -234,7 +234,11 @@ export interface Save {
    */
   trainingRegle: string | null;
   /** mesure d'usage : consentement, jour de première ouverture, jours vus */
-  metrics: { on: boolean; asked: boolean; firstDay: number; lastDay: number };
+  /**
+   * `id` / `idDepuis` : l'identifiant de MESURE, distinct de l'`anonId` et
+   * renouvelé tous les 13 mois (`src/analytics/identifiant.ts`, RGPD).
+   */
+  metrics: { on: boolean; asked: boolean; firstDay: number; lastDay: number; id: string; idDepuis: number };
   /**
    * Records, indexés par CLÉ DE COMPARABILITÉ (voir `game/perfs.ts`).
    *
@@ -325,7 +329,7 @@ const fresh = (): Save => ({
    */
   trainingPace: 2,
   pileCameleon: false,
-  metrics: { on: true, asked: false, firstDay: -1, lastDay: -1 },
+  metrics: { on: true, asked: false, firstDay: -1, lastDay: -1, id: "", idDepuis: -1 },
   records: {},
   compte: { revendiquePar: null, glyphe: null },
 });
@@ -469,6 +473,8 @@ export function normaliseSave(brut: unknown): Save {
       asked: booleen(me.asked, d.metrics.asked),
       firstDay: nombre(me.firstDay, d.metrics.firstDay),
       lastDay: nombre(me.lastDay, d.metrics.lastDay),
+      id: texte(me.id, d.metrics.id),
+      idDepuis: nombre(me.idDepuis, d.metrics.idDepuis),
     },
     records,
     compte: {
