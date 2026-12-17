@@ -3,6 +3,8 @@
  * qu'on consulte d'un coup d'œil sans quitter la scène. La valeur
  * domine, l'intitulé la nomme en dessous.
  */
+import { asset } from "../assets";
+
 export function Foot() {
   return (
     <footer id="foot">
@@ -11,6 +13,21 @@ export function Foot() {
          pied, hors du terrain. Absolue : le pied ne grandit pas (n°17).
       */}
       <p className="craque hidden" id="craque" aria-live="polite" />
+      {/*
+         LE PREMIER COUP (carte « Accueil jouable ») : un nouveau venu arrive
+         DANS la première manche. Le tableau de bord ne lui dit rien (MANCHE 0,
+         RECORD 0) ; à sa place, le nom du jeu et la porte du site. Dans le
+         flux du pied, jamais plus haut que lui : le pied ne grandit pas (n°17).
+      */}
+      <div className="pcoup hidden" id="premierCoup">
+        <span className="pcoup__marque">
+          <img className="pcoup__signe" src={asset("favicon.svg")} alt="" width="22" height="22" />
+          <span className="pcoup__nom">THE ONE RULE</span>
+        </span>
+        <button type="button" className="pcoup__menu" id="btnPremierCoupMenu" data-i18n="pcoup.menu">
+          MENU
+        </button>
+      </div>
       <div className="foot__cell">
         <b className="foot__value" id="fScore">0</b>
         {" "}

@@ -1,6 +1,8 @@
 import "./style.css";
 import { GROSSI_TACTILE, MARGE_DOIGT_PX } from "./render/toucher";
 import { etatVitrine } from "./render/vitrine";
+import { arriveEnJouant, mancheAttend } from "./game/premier-coup";
+import type { PremierGeste } from "./game/premier-coup";
 import { gardeEcranAllume } from "./eveil";
 import "./theme.css";
 
@@ -586,6 +588,9 @@ function show(id: ScreenId): void {
   // Même doctrine pour l'annonce de fin d'échauffement : quitter l'écran de
   // jeu l'éteint, sans rien enchaîner derrière le dos du joueur.
   if (id !== null) oublieAnnonce();
+  // Quitter l'écran de jeu referme LE PREMIER COUP et son tutoriel : sans ça
+  // la manche d'arrivée continuerait de tourner derrière le menu.
+  if (id !== null && premierCoup) fermeTuto();
   /*
    * Le jour se relit ICI, pas une fois au chargement. Sauf le jeu et
    * l'écran de fin : voir `rafraichitJour`.
@@ -599,7 +604,10 @@ function show(id: ScreenId): void {
   for (const s of SCREENS) $(s).classList.toggle("hidden", s !== id);
   terrainMasque = id !== null && fondOpaque($(id));
   // La partie et le salon gardent l'écran allumé : voir `eveil.ts`.
-  gardeEcranAllume(id === null || id === "multi-lobby" || id === "multi-end");
+  // ⚠️ Pas pendant LE PREMIER COUP : la page d'arrivée attend sans chrono, et
+  // un visiteur qui laisse l'onglet ouvert ne doit pas garder son téléphone
+  // allumé pour une partie qu'il n'a pas commencée.
+  gardeEcranAllume((id === null && !premierCoup) || id === "multi-lobby" || id === "multi-end");
   /*
    * La barre haute vit HORS FLUX et disparait pendant la partie.
    *
@@ -653,7 +661,11 @@ function show(id: ScreenId): void {
   // `null` est l'écran de PARTIE : il a une adresse lui aussi, sans quoi le
   // bouton précédent sauterait par-dessus la partie comme si elle n'avait pas
   // eu lieu.
-  poseAdresse(id ?? "partie");
+  //
+  // ⚠️ SAUF LE PREMIER COUP : la manche d'arrivée EST l'accueil d'un nouveau
+  // venu. Lui poser `/partie` ferait retomber un rechargement sur SOLO
+  // (`/partie` ne restaure rien), donc sur un menu — l'inverse du but.
+  poseAdresse(id ?? (premierCoup ? "home" : "partie"));
 }
 
 /* ------------------------------------------------------------------ *
@@ -697,6 +709,10 @@ window.addEventListener("popstate", () => {
       hud.clearRound();
       hud.hideStamp();
     }
+    // Même loi pour le tutoriel : PRÉCÉDENT le quitte. Il restait armé derrière
+    // l'écran où l'on revenait — son chrono courait, et la carte « Raté »
+    // s'ouvrait sous un menu.
+    if (tuto) fermeTuto();
     /*
      * ⚠️ ET QUITTER LE SALON EN PARTANT, SINON ON Y RESTE ASSIS.
      *
@@ -4611,6 +4627,17 @@ let tuto: {
   gel: number;
 } | null = null;
 
+/**
+ * LE PREMIER COUP est en cours : le tutoriel a été ouvert PAR L'ARRIVÉE sur le
+ * site, pas par un bouton (`game/premier-coup.ts`). Tant qu'il vaut vrai, la
+ * manche attend sans chrono, le pied porte le nom du jeu et MENU, et l'adresse
+ * reste celle de l'accueil. Il retombe au premier coup JUSTE.
+ */
+let premierCoup = false;
+/** L'instant de l'arrivée, et si le premier geste a déjà été mesuré. */
+let premierCoupDebut = 0;
+let premierGesteMesure = false;
+
 /** La respiration entre deux temps : assez pour lire une ligne, pas plus. */
 const TUTO_RESPIRE_MS = 1400;
 
@@ -4663,9 +4690,69 @@ function joueTemps(n: Temps): void {
   $("tuto").classList.remove("hidden");
   $("tutoRate").classList.add("hidden");
   poseRetourTuto(null);
+  if (mancheAttend(premierCoup, n)) {
+    // La page est VIVANTE : sans cette ligne, un terrain immobile se lit comme
+    // une image. Elle ne dit rien de la réponse — la consigne s'en charge.
+    const aide = $("tutoAide");
+    aide.className = "tuto__aide is-invite";
+    aide.textContent = chTuto("pcoup.aToi");
+  }
   poseEchauffement(n);
   show(null);
 }
+
+/**
+ * LE PREMIER COUP : un nouveau venu arrive DANS la première manche.
+ *
+ * Pas de menu, pas de brief, pas de rebours (carte « Accueil jouable »). C'est
+ * le tutoriel — même terrain, même jugement, même carte « Raté » — ouvert par
+ * l'arrivée au lieu d'un bouton, et dont la première manche ATTEND.
+ */
+function ouvrePremierCoup(): void {
+  premierCoup = true;
+  premierCoupDebut = performance.now();
+  premierGesteMesure = false;
+  appEl.classList.add("est-premier-coup");
+  $("premierCoup").classList.remove("hidden");
+  track("pcoup_vu", {});
+  joueTemps(1);
+}
+
+/** Le premier geste du visiteur, mesuré UNE fois : c'est le chiffre de la carte. */
+function mesurePremierGeste(quoi: PremierGeste): void {
+  if (!premierCoup || premierGesteMesure) return;
+  premierGesteMesure = true;
+  track("pcoup_geste", { quoi, ms: Math.round(performance.now() - premierCoupDebut) });
+  // Jouer, c'est commencer le tutoriel : l'entonnoir existant le lit là.
+  if (quoi !== "menu") track("onb_start", { arrivee: true });
+}
+
+/** La barre d'arrivée s'efface : le tutoriel continue comme si on l'avait ouvert. */
+function fermePremierCoup(): void {
+  if (!premierCoup) return;
+  premierCoup = false;
+  appEl.classList.remove("est-premier-coup");
+  $("premierCoup").classList.add("hidden");
+}
+
+/**
+ * MENU : le site, d'un geste — et le visiteur reste un NOUVEAU VENU.
+ *
+ * ⚠️ PAS `finitOnboarding(true)`. PASSER marque `onboarded` : il dit « je
+ * connais, épargne-moi le tutoriel ». Ici le visiteur n'a rien passé, il est
+ * allé voir le site ; son premier JOUER lui devra encore les trois manches.
+ */
+function quittePremierCoup(): void {
+  mesurePremierGeste("menu");
+  fermeTuto();
+  renderHome();
+  show("home");
+}
+
+$("btnPremierCoupMenu").addEventListener("click", () => {
+  sfx.ui();
+  quittePremierCoup();
+});
 
 /** Un temps est gagné : le retour s'affiche, le terrain se vide, puis on enchaîne. */
 function reussitTemps(kind: "bien" | "piege", faire: () => void): void {
@@ -4709,6 +4796,7 @@ $("tutoRate").addEventListener("pointerdown", (ev) => {
 });
 
 function fermeTuto(): void {
+  fermePremierCoup();
   tuto = null;
   $("tuto").classList.add("hidden");
   $("tutoRate").classList.add("hidden");
@@ -4735,8 +4823,12 @@ function tutoClic(idx: number | null): void {
   if (!tuto?.manche || tuto.rate) return;
   const m = tuto.manche;
   const verdict = jugeClic(m, idx);
+  mesurePremierGeste(verdict);
   if (m.cible !== null && verdict === "juste") {
     sfx.success(1);
+    // Le premier coup est joué : la suite est le tutoriel ordinaire, avec son
+    // chrono, son PASSER et son tableau de bord.
+    fermePremierCoup();
     reussitTemps("bien", apresTemps);
     return;
   }
@@ -4756,6 +4848,8 @@ function majTuto(now: number): void {
     return;
   }
   if (!tuto.manche || tuto.rate) return;
+  // LE PREMIER COUP attend : personne n'est accueilli par un cadre vidé.
+  if (mancheAttend(premierCoup, tuto.temps)) return;
   if (now - tuto.debut < tuto.manche.round.durationMs) return;
   if (tuto.manche.cible !== null) {
     // La moitié des morts réelles sont des dépassements de temps : la première
@@ -6389,7 +6483,12 @@ window.addEventListener("keydown", (e) => {
 
   if (e.key === " ") return; // espace = touche de maintien, jamais une réponse
   if (tuto) {
-    if (e.key === "Escape") finitOnboarding(true);
+    // Pendant LE PREMIER COUP, ÉCHAP fait ce que fait MENU : il ne « passe »
+    // pas un tutoriel que le visiteur n'a pas demandé.
+    if (e.key === "Escape") {
+      if (premierCoup) quittePremierCoup();
+      else finitOnboarding(true);
+    }
     return;
   }
   if (e.key === "Escape") {
@@ -8012,7 +8111,8 @@ function loop(now: number): void {
      */
     const m = tuto.manche;
     // Carte « Raté » ouverte : l'horloge se fige là où elle s'est arrêtée.
-    const ecoule = (tuto.rate ? tuto.gel : now) - tuto.debut;
+    // LE PREMIER COUP : l'horloge n'a pas démarré, le cadre reste plein.
+    const ecoule = mancheAttend(premierCoup, tuto.temps) ? 0 : (tuto.rate ? tuto.gel : now) - tuto.debut;
     const ratio = Math.min(1, ecoule / m.round.durationMs);
     hud.updateRound(m.round, ecoule, ratio);
     scene.draw({ round: m.round, rule: regleTuto(), now, ratio });
@@ -8417,6 +8517,9 @@ const arrivee = ecranAuChargement(location.pathname);
 poseArrivee(arrivee);
 if (incoming) loadChallenge(incoming);
 else if (invite && multi.available) multi.openFromInvite(invite);
+// LE PREMIER COUP : un nouveau venu arrivé sur l'accueil est DANS la première
+// manche — voir `game/premier-coup.ts`. Tout le reste suit son adresse.
+else if (arriveEnJouant({ ecran: arrivee, nouveau: estNouveau(), lien: false })) ouvrePremierCoup();
 else ouvreAdresse(arrivee);
 requestAnimationFrame(loop);
 

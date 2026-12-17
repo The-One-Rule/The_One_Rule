@@ -347,6 +347,7 @@ export type CleEcrite =
   | "tuto.piegeDejoue"
   | "tuto.slogan"
   | "tuto.echauffement"
+  | "pcoup.aToi"
   | "vitrine.bleu"
   | "vitrine.rouge"
   | "vitrine.bien"
@@ -376,6 +377,7 @@ export const ECRITS: Record<Lang, Record<CleEcrite, string>> = {
     "tuto.piegeDejoue": "PIÈGE DÉJOUÉ",
     "tuto.slogan": "Parfois, obéir est l'erreur.",
     "tuto.echauffement": "ÉCHAUFFEMENT",
+    "pcoup.aToi": "À TOI DE JOUER",
     "vitrine.bleu": "CLIQUE LE BLEU",
     "vitrine.rouge": "CLIQUE LE ROUGE",
     "vitrine.bien": "BIEN",
@@ -404,6 +406,7 @@ export const ECRITS: Record<Lang, Record<CleEcrite, string>> = {
     "tuto.piegeDejoue": "TRAP DODGED",
     "tuto.slogan": "Sometimes, obeying is the mistake.",
     "tuto.echauffement": "WARM-UP",
+    "pcoup.aToi": "YOUR MOVE",
     "vitrine.bleu": "CLICK THE BLUE",
     "vitrine.rouge": "CLICK THE RED",
     "vitrine.bien": "NICE",

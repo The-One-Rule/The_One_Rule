@@ -76,6 +76,9 @@ export const ALLOWED = new Set([
   "multi_manche_illisible",
   // Où le visiteur s'arrête sur l'accueil.
   "accueil_premier_clic",
+  // Le premier coup : l'arrivée dans la première manche, et le premier geste.
+  "pcoup_vu",
+  "pcoup_geste",
   // L'avis demandé après la deuxième partie (`src/game/avis.ts`) : la note en
   // un tap, puis le mot libre s'il y en a un.
   "avis",

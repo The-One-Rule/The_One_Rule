@@ -53,6 +53,8 @@ const multi = { crees: 0, rejoints: 0, debuts: 0, fins: 0, manches: [], illisibl
  * sur quoi tombe le premier clic, quand il y en a un.
  */
 const accueil = new Map();
+/** LE PREMIER COUP : arrivées dans la manche, premier geste, et son délai. */
+const pcoup = { vus: 0, gestes: new Map(), delais: [] };
 /** Les avis (`src/game/avis.ts`) : notes 1 BOF · 2 SYMPA · 3 ACCRO, et les mots. */
 const avis = { notes: [0, 0, 0, 0], mots: [] };
 
@@ -145,6 +147,17 @@ for await (const line of rl) {
 
   if (e.ev === "accueil_premier_clic" && typeof e.quoi === "string") {
     accueil.set(e.quoi, (accueil.get(e.quoi) ?? 0) + 1);
+  }
+
+  // LE PREMIER COUP : une arrivée et un premier geste par joueur, au plus.
+  if (e.ev === "pcoup_vu" && !u.pcoupVu) {
+    u.pcoupVu = true;
+    pcoup.vus++;
+  }
+  if (e.ev === "pcoup_geste" && typeof e.quoi === "string" && !u.pcoupGeste) {
+    u.pcoupGeste = true;
+    pcoup.gestes.set(e.quoi, (pcoup.gestes.get(e.quoi) ?? 0) + 1);
+    if (typeof e.ms === "number") pcoup.delais.push(e.ms);
   }
 
   // Un joueur compte UNE fois par cran, pas une fois par affichage.
@@ -328,6 +341,34 @@ if (accueil.size) {
   console.log(`  ${total} visiteur(s) ont cliqué quelque part ; les autres sont repartis`);
   console.log("  sans toucher à l'écran. Un premier clic sur RÉGLAGES ou sur le vide");
   console.log("  ne se répare pas comme un premier clic sur une porte du jeu.");
+}
+
+/* ------------------------------------------------------------------ *
+ * LE PREMIER COUP — l'accueil d'un nouveau venu est la première manche
+ *
+ * Le chiffre qui juge la carte : parmi ceux qui ARRIVENT dans la manche,
+ * combien font un geste, et lequel. Référence d'avant (06/11 → 26/11) :
+ * 17 visiteurs sur 61 touchaient l'accueil, 9 lançaient une partie.
+ * ------------------------------------------------------------------ */
+if (pcoup.vus) {
+  const joues = ["juste", "interdit", "ailleurs"].reduce((n, k) => n + (pcoup.gestes.get(k) ?? 0), 0);
+  const menu = pcoup.gestes.get("menu") ?? 0;
+  console.log("\nLE PREMIER COUP");
+  console.log(`  arrivés dans la manche  ${String(pcoup.vus).padStart(5)}`);
+  console.log(`  ont JOUÉ un coup        ${String(joues).padStart(5)}  ${pct(joues / pcoup.vus).padStart(7)} des arrivés`);
+  for (const k of ["juste", "interdit", "ailleurs"]) {
+    const n = pcoup.gestes.get(k) ?? 0;
+    if (n) console.log(`    dont ${k.padEnd(18)} ${String(n).padStart(5)}`);
+  }
+  console.log(`  sont allés au MENU      ${String(menu).padStart(5)}  ${pct(menu / pcoup.vus).padStart(7)} des arrivés`);
+  console.log(`  repartis sans toucher   ${String(pcoup.vus - joues - menu).padStart(5)}  ${pct((pcoup.vus - joues - menu) / pcoup.vus).padStart(7)} des arrivés`);
+  if (pcoup.delais.length) {
+    const tri = [...pcoup.delais].sort((a, b) => a - b);
+    console.log(`  délai médian du geste   ${(tri[Math.floor(tri.length / 2)] / 1000).toFixed(1).padStart(5)} s`);
+  }
+  console.log("");
+  console.log("  Référence d'avant la carte : 17 visiteurs sur 61 (27,9 %) touchaient");
+  console.log("  l'accueil, et 9 (14,8 %) lançaient une partie.");
 }
 
 /* ------------------------------------------------------------------ *

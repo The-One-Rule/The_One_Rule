@@ -164,10 +164,60 @@ describe("application", () => {
      * ATTRACT · LA PARTIE TOURNE, PLAY EST AU CENTRE, LA PROFONDEUR EST EN
      * BAS » — qui a remplacé l'objet fendu SOLO / MULTI.
      */
-    expect(document.getElementById("home")!.classList.contains("hidden")).toBe(false);
     expect(document.getElementById("btnPlay")).not.toBeNull();
     expect(document.getElementById("attractCvs")).not.toBeNull();
     expect(document.getElementById("btnMulti")).not.toBeNull();
+
+    /*
+     * ⚠️ LE PREMIER COUP : UN NOUVEAU VENU N'ARRIVE PLUS SUR UN MENU.
+     *
+     * Ce test part d'une sauvegarde vierge, donc il décrit le parcours d'un
+     * nouveau venu — et c'est lui qui a changé (carte « Accueil jouable »).
+     * Relevé du 06/11 au 26/11 : 44 visiteurs sur 61 repartaient sans avoir
+     * touché l'écran. La page EST désormais la première manche : le terrain,
+     * la consigne, et un premier clic qui est jugé.
+     */
+    const app = document.getElementById("app")!;
+    expect(document.getElementById("home")!.classList.contains("hidden"), "pas de menu à l'arrivée").toBe(true);
+    expect(document.getElementById("tuto")!.classList.contains("hidden"), "la première manche est ouverte").toBe(false);
+    expect(app.classList.contains("est-premier-coup")).toBe(true);
+    expect(document.getElementById("premierCoup")!.classList.contains("hidden")).toBe(false);
+    expect(["À TOI DE JOUER", "YOUR MOVE"]).toContain(document.getElementById("tutoAide")!.textContent);
+    expect(document.getElementById("instr")).not.toBeNull();
+    // L'adresse reste celle de l'accueil : un rechargement y revient.
+    expect(location.pathname).toBe("/");
+
+    // ⚠️ ELLE ATTEND. Le chrono de la première manche fait 9 s d'ordinaire ;
+    // vingt secondes sans un geste, et aucune carte « Raté » ne s'est ouverte.
+    pump(20_000);
+    expect(
+      document.getElementById("tutoRate")!.classList.contains("hidden"),
+      "personne n'est accueilli par « le cadre s'est vidé »",
+    ).toBe(true);
+
+    // LE PREMIER CLIC EST UN COUP : il est jugé. (jsdom ne calcule aucune mise
+    // en page, donc le clic tombe dans le vide du terrain — « pas celle-là ».
+    // Le coup JUSTE se prouve dans un vrai navigateur : e2e-navigateur, n°23.)
+    document.getElementById("cv")!.dispatchEvent(new MouseEvent("pointerdown", { bubbles: true, clientX: 1, clientY: 1 }));
+    expect(document.getElementById("tutoRate")!.classList.contains("hidden"), "le premier clic est jugé").toBe(false);
+    // …et la manche se rejoue, toujours sans chrono.
+    document.getElementById("tutoRate")!.dispatchEvent(new MouseEvent("pointerdown", { bubbles: true }));
+    expect(document.getElementById("tutoRate")!.classList.contains("hidden")).toBe(true);
+    pump(20_000);
+    expect(document.getElementById("tutoRate")!.classList.contains("hidden")).toBe(true);
+    expect(app.classList.contains("est-premier-coup")).toBe(true);
+
+    // MENU mène au site d'un geste — et ne « passe » rien : le visiteur reste
+    // un nouveau venu, le tutoriel l'attend à son premier JOUER (ci-dessous).
+    document.getElementById("btnPremierCoupMenu")!.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    expect(document.getElementById("home")!.classList.contains("hidden")).toBe(false);
+    expect(document.getElementById("tuto")!.classList.contains("hidden")).toBe(true);
+    expect(app.classList.contains("est-premier-coup")).toBe(false);
+    expect(document.getElementById("premierCoup")!.classList.contains("hidden")).toBe(true);
+    {
+      const P = await import("../src/game/progress");
+      expect(P.load().onboarded, "MENU ne marque pas le tutoriel comme passé").toBeFalsy();
+    }
 
     /*
      * Les modes solo ont quitté l'accueil pour leur propre écran.
@@ -187,9 +237,10 @@ describe("application", () => {
      * après avoir fait tester le jeu à ses camarades — « ils ont adoré mais ils
      * n'ont pas immédiatement compris, j'étais à côté pour expliquer ».
      *
-     * La première arrivée n'est PAS déclenchée à l'ouverture du site : elle
-     * l'est par les portes de jeu, parce que le joueur doit avoir choisi de
-     * jouer. On vérifie les deux moitiés de cette règle.
+     * Depuis LE PREMIER COUP, l'ouverture du site le met déjà dans la
+     * première manche (vérifié plus haut). Revenu au menu par MENU, il reste
+     * un nouveau venu : les portes de jeu lui ouvrent le tutoriel ORDINAIRE,
+     * avec son chrono et sans la barre d'arrivée — c'est ce qu'on vérifie ici.
      */
     /*
      * ⚠️ PLUS D'ÉCRAN D'EXPLICATION : il arrive DIRECTEMENT sur le terrain, en
@@ -209,6 +260,7 @@ describe("application", () => {
     // — trois pastilles, la première en cours.
     expect(document.getElementById("bandRule")!.textContent!.length).toBeGreaterThan(2);
     expect(document.getElementById("tutoAide")!.textContent).toBe("");
+    expect(document.getElementById("app")!.classList.contains("est-premier-coup"), "le tutoriel ouvert par JOUER n'est pas l'arrivée").toBe(false);
     expect(document.querySelectorAll("#tutoNote .tuto__pastille").length).toBe(3);
     expect(document.querySelectorAll("#tutoNote .tuto__pastille.is-courante").length).toBe(1);
 

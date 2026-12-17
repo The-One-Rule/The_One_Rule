@@ -5820,3 +5820,117 @@ body {
   justify-content: center;
   flex-wrap: wrap;
 }
+
+/* ==================================================================
+ * LE PREMIER COUP — l'accueil d'un nouveau venu EST la première manche
+ * (carte « Accueil jouable : le premier clic est un coup »).
+ *
+ * Le tableau de bord du pied (MANCHE 0 · RECORD 0 · MODE —) ne dit rien à
+ * quelqu'un qui n'a jamais joué : il cède sa place au nom du jeu et à la
+ * porte du site.
+ *
+ * ⚠️ DANS le flux du pied, et jamais plus haut que lui : 38 px utiles en
+ * portrait (54 − 2 × 8), 30 couché. Le pied garde sa hauteur, donc le terrain
+ * sa taille (n°10, n°17) — mesuré identique avec et sans la barre. La cible
+ * tactile de MENU déborde par un pseudo-élément, pas par la boîte.
+ * ================================================================== */
+.pcoup {
+  flex: 1 1 auto;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-width: 0;
+  height: 30px;
+  align-self: center;
+}
+
+.pcoup.hidden {
+  display: none;
+}
+
+/* Le tableau de bord se tait tant que la barre est là. */
+#app.est-premier-coup #foot > .foot__cell {
+  display: none;
+}
+
+/* PASSER n'a pas de sens avant d'avoir joué : MENU le remplace. */
+#app.est-premier-coup .tuto__passer {
+  display: none;
+}
+
+.pcoup__marque {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.pcoup__signe {
+  flex: 0 0 auto;
+  width: 22px;
+  height: 22px;
+}
+
+.pcoup__nom {
+  overflow: hidden;
+  color: var(--encre);
+  font-family: var(--display);
+  font-size: 15px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.pcoup__menu {
+  position: relative;
+  flex: 0 0 auto;
+  height: 28px;
+  padding: 0 14px;
+  color: var(--encre);
+  background: var(--surface);
+  border: var(--trait) solid var(--encre);
+  border-radius: 999px;
+  font-family: var(--mono);
+  font-size: var(--t-petit);
+  font-weight: 800;
+  letter-spacing: var(--ls-petit);
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+/* 28 px de haut à l'œil, 44 au doigt. Le pseudo-élément part de l'INTÉRIEUR
+   de la bordure : sans le trait, il manquait 3 px de chaque côté (mesuré). */
+.pcoup__menu::before {
+  content: "";
+  position: absolute;
+  inset: calc(-8px - var(--trait)) -8px;
+}
+
+.pcoup__menu:hover,
+.pcoup__menu:focus-visible {
+  background: var(--lilas);
+}
+
+/* « À TOI DE JOUER » : la page est vivante, pas une démonstration. */
+.tuto__aide.is-invite {
+  font-family: var(--mono);
+  font-size: var(--t-petit);
+  letter-spacing: var(--ls-petit);
+  padding: 5px 14px;
+  border-radius: 999px;
+  animation: pcoup-respire 1800ms ease-in-out infinite;
+}
+
+@keyframes pcoup-respire {
+  50% {
+    opacity: 0.55;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tuto__aide.is-invite {
+    animation: none;
+  }
+}
