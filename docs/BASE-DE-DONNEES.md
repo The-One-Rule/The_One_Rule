@@ -182,6 +182,11 @@ par défaut) : sa migration doit donner à `tor_app` ce dont le code a besoin,
 avec la politique — le contrat le dira sinon. Bascule des adresses :
 docs/DEPLOIEMENT.md §2 bis, point 4.
 
+**Conservation des mesures** (RGPD, décision du 17/12/2026) — `evenement`
+garde les mesures **13 mois** et les mots libres des avis **3 mois** ;
+`scripts/purge-evenements.mjs` les supprime chaque matin (étape « 3 bis.
+l'oubli » du flux de mesure), sous `tor_archive` (`delete`, migration 7).
+
 ---
 
 ## 5. Stratégie de suppression

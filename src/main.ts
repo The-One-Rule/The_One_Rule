@@ -134,6 +134,7 @@ import {
 } from "./render/orientation";
 import { musicApi, setEnabled, setMusicEnabled, sfx, unlock } from "./audio";
 import { flush, initAnalytics, setAnalyticsEnabled, track } from "./analytics";
+import { identifiantDuJour } from "./analytics/identifiant";
 import { initMulti, readInvite } from "./multi";
 import {
   appliqueLangue,
@@ -8079,8 +8080,27 @@ function setupAnalytics(): void {
    */
   const endpoint = ENDPOINT_MESURE;
 
+  /*
+   * L'identifiant de MESURE, pas l'`anonId` (RGPD, 17/12/2026) : celui-ci
+   * sert aussi au multijoueur, et ne change jamais. Celui-là est à part, et
+   * renouvelé tous les 13 mois — compté depuis sa création, pas depuis la
+   * dernière visite. Renouvelé, on efface aussi le premier jour : rien ne
+   * doit relier le nouvel identifiant à l'ancien (le prochain événement est
+   * un `first_open`, comme pour un inconnu). À sa toute première adoption,
+   * le premier jour est GARDÉ : `sinceFirst` continue, la rétention aussi.
+   */
+  const m = P.mutate((st) => {
+    const d = identifiantDuJour({ id: st.metrics.id, idDepuis: st.metrics.idDepuis }, day);
+    st.metrics.id = d.id;
+    st.metrics.idDepuis = d.idDepuis;
+    if (d.renouvele) {
+      st.metrics.firstDay = -1;
+      st.metrics.lastDay = -1;
+    }
+  }).metrics;
+
   initAnalytics({
-    id: s.anonId,
+    id: m.id,
     day,
     endpoint,
     enabled: s.metrics.on,

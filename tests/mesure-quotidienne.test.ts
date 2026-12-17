@@ -138,7 +138,7 @@ describe("le flux du matin ne se tait jamais en vert", () => {
   // Audit du 16/12/2026 au soir, P1-2 : un secret absent sortait en 0 avec un
   // simple avertissement. Flux vert, aucun courriel, et Redis efface au bout
   // de 40 jours — la panne du 25/11 au 14/12 sous une autre forme.
-  it.each(["3. l'histoire est gardée", "4. les copies disent vrai"])("« %s » : secret absent = échec", (nom) => {
+  it.each(["3. l'histoire est gardée", "3 bis. l'oubli", "4. les copies disent vrai"])("« %s » : secret absent = échec", (nom) => {
     const bloc = etape(nom);
     expect(bloc).toMatch(/if \[ -z "\$DIRECT_URL" \]; then[\s\S]*?exit 1/);
     expect(bloc).not.toMatch(/exit 0/);
