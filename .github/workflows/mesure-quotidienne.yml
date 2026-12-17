@@ -95,6 +95,22 @@ jobs:
           fi
           node scripts/archive-evenements.mjs
 
+      - name: 3 bis. l'oubli
+        # Même si l'archive a échoué : oublier ne dépend pas de recopier.
+        if: ${{ !cancelled() }}
+        env:
+          DIRECT_URL: ${{ secrets.MESURE_DIRECT_URL }}
+        run: |
+          # RGPD (décision du 17/12/2026) : mesures gardées 13 mois, mots
+          # libres des avis 3 mois (`scripts/purge-evenements.mjs`). Après
+          # l'archive, jamais avant : les deux seuils dépassent de loin les
+          # 45 jours qu'elle relit, elle ne peut pas recopier ce qui part.
+          if [ -z "$DIRECT_URL" ]; then
+            echo "::error::MESURE_DIRECT_URL absent : rien n'est purgé, et la base garde les mesures au-delà de leur durée."
+            exit 1
+          fi
+          node scripts/purge-evenements.mjs
+
       - name: 4. les copies disent vrai
         if: ${{ !cancelled() }}
         env:

@@ -25,6 +25,7 @@ import { join } from "node:path";
 import pg from "pg";
 // Dans l'ordre où PRISMA les applique (localeCompare), pas celui d'un .sort().
 import { trieCommePrisma } from "../scripts/migrations-ordre.mjs";
+import { CONSERVATION, purge } from "../scripts/purge-evenements.mjs";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { DepotMemoire, utilisateurNeuf } from "../api/_depot";
 import { DepotPrisma, clientPour } from "../api/_depot-prisma";
@@ -32,7 +33,7 @@ import type { Depot, Perf } from "../api/_depot";
 import { agregatsVides } from "../shared/compte";
 import type { Agregats } from "../shared/compte";
 import { FICHIER, ecrisModule, litCatalogue } from "../scripts/catalogue.mjs";
-import { archive } from "../scripts/archive-evenements.mjs";
+import { JOURS_RELUS, archive } from "../scripts/archive-evenements.mjs";
 import { lignesArchivees, litArguments } from "../scripts/pull-base.mjs";
 import { bilan, erreurs, reconcilie } from "../scripts/reconciliation.mjs";
 import { MAX_IMPORT_PIECES } from "../shared/boutique";
@@ -766,6 +767,50 @@ describe.each(FABRIQUES)("le dépôt (%s)", (nom, fabrique) => {
       expect(() => litArguments(["--depuis"])).toThrow(/attend/);
     });
 
+    /*
+     * L'OUBLI (RGPD, décision du 17/12/2026) : mesures 13 mois, mots libres
+     * des avis 3 mois — sous `tor_archive`, le rôle du flux du matin.
+     */
+    it.skipIf(!!JUSQUA)("la purge oublie les mesures à 13 mois et les mots libres à 3, au jour près", async () => {
+      await sql("truncate evenement");
+      const ligne = (jour: string, rang: number, ev: string) =>
+        sql("insert into evenement (jour, rang, recu_le, ev, appareil, donnees) values ($1::date, $2, $1::date, $3, 'abc', '{}')", [jour, rang, ev]);
+      // Référence : le 17/12/2026. 13 mois avant : le 17/11/2025. 3 mois avant : le 17/09/2026.
+      await ligne("2025-11-16", 0, "run_end");   // 13 mois + 1 jour → part
+      await ligne("2025-11-17", 0, "run_end");   // pile 13 mois → reste
+      await ligne("2026-09-16", 0, "avis_mot");  // mot libre de 3 mois + 1 jour → part
+      await ligne("2026-09-16", 1, "avis");      // la NOTE du même jour → reste (elle suit les mesures)
+      await ligne("2026-09-17", 0, "avis_mot");  // mot libre de pile 3 mois → reste
+      await ligne("2026-12-16", 0, "avis_mot");  // la veille → reste
+      const u = new URL(URL_BASE!);
+      await sql("alter role tor_archive login password 'tor_archive_contrat'");
+      u.username = "tor_archive";
+      u.password = "tor_archive_contrat";
+      const c = new pg.Client({ connectionString: u.toString() });
+      await c.connect();
+      try {
+        const r = await purge(c, { maintenant: Date.UTC(2026, 11, 17, 5, 17) });
+        expect(r).toEqual({ mesures: 1, avisLibres: 1, avant: { mesures: "2025-11-17", avisLibres: "2026-09-17" } });
+        // Rejouée le même jour, elle ne trouve plus rien.
+        expect(await purge(c, { maintenant: Date.UTC(2026, 11, 17, 5, 17) })).toMatchObject({ mesures: 0, avisLibres: 0 });
+      } finally {
+        await c.end();
+      }
+      const restent = await sql<{ j: string; ev: string }>("select jour::text as j, ev from evenement order by jour, rang");
+      expect(restent).toEqual([
+        { j: "2025-11-17", ev: "run_end" },
+        { j: "2026-09-16", ev: "avis" },
+        { j: "2026-09-17", ev: "avis_mot" },
+        { j: "2026-12-16", ev: "avis_mot" },
+      ]);
+      // ⚠️ L'archive relit les JOURS_RELUS derniers jours dans Redis : une
+      // durée plus courte serait défaite au passage suivant (elle recopierait
+      // ce qu'on vient d'oublier). 3 mois en font au moins 89.
+      expect(CONSERVATION.avisLibres * 29).toBeGreaterThan(JOURS_RELUS);
+      expect(CONSERVATION.mesures).toBeGreaterThan(CONSERVATION.avisLibres);
+      expect(CONSERVATION.mesures).toBeLessThanOrEqual(25); // le plafond de la mesure sans consentement
+    });
+
     it.skipIf(!!JUSQUA)("la base refuse une rangée d'archive mal formée", async () => {
       const pose = (rang: number, ev: string, appareil: string, donnees: string) =>
         sql("insert into evenement (jour, rang, recu_le, ev, appareil, donnees) values ('2026-01-01', $1, now(), $2, $3, $4::jsonb)",
@@ -800,7 +845,8 @@ describe.each(FABRIQUES)("le dépôt (%s)", (nom, fabrique) => {
         "tor_app.archive_demande_ami_0008": "DELETE,SELECT",
         "tor_app.regle": S, "tor_app.carte": S, "tor_app.chapitre": S, "tor_app.skin": S,
         "tor_app.mode_jeu": S, "tor_app.mode_jeu_regle": S,
-        "tor_archive.evenement": SI,
+        // Lire, ajouter (l'archive) et SUPPRIMER (la purge RGPD, migration 7).
+        "tor_archive.evenement": "DELETE,INSERT,SELECT",
       });
       // tor_lecture lit TOUT, et rien d'autre.
       const lecture = await sql<{ d: string }>(`select distinct privilege_type as d from information_schema.role_table_grants
@@ -846,7 +892,9 @@ describe.each(FABRIQUES)("le dépôt (%s)", (nom, fabrique) => {
         ["insert into evenement (jour, rang, recu_le, ev, appareil, donnees) values ('2026-01-02', 0, now(), 'x', 'a', '{}') on conflict (jour, rang) do nothing", null],
         ["select count(*)::int as n, max(jour)::text as dernier from evenement", null],
         ["select 1 from utilisateur", refuse],
-        ["delete from evenement", refuse]);
+        // Supprimer oui (la purge), vider d'un coup non : TRUNCATE n'est pas DELETE.
+        ["delete from evenement where jour < '1970-01-02'", null],
+        ["truncate evenement", refuse]);
       await sous("tor_lecture",
         ["select count(*) from utilisateur", null],
         ["update utilisateur set pseudo = 'X'", refuse],
