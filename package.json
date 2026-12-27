@@ -45,7 +45,7 @@
     "prisma": "7.10.1",
     "typescript": "5.9",
     "typescript-eslint": "^8.71.1",
-    "vite": "^8.2.1",
+    "vite": "^8.2.5",
     "vitest": "^5.0.3"
   },
   "type": "module",
@@ -62,7 +62,8 @@
     "ws": "^8.21.3"
   },
   "overrides": {
-    "undici": "^8.10.2",
+    "mysql2": "^3.27.0",
+    "undici": "^8.12.2",
     "source-map-js": "^1.2.2",
     "effect": "^3.22.1"
   }
