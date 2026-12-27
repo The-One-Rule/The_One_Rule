@@ -1596,12 +1596,6 @@ function rejoindre(client: Client, room: Room): void {
     return;
   }
 
-  // AVANT toute reprise d'identifiant : leaveRoom retire l'entrée sous
-  // la clé `client.id`, donc il doit tourner tant que celle-ci vaut
-  // encore l'ancienne. L'appeler après laisserait une entrée morte dans
-  // le salon précédent, introuvable et jamais nettoyée.
-  leaveRoom(client);
-
   /*
    * ⚠️ LA CLÉ SUFFIT, même si l'ancienne socket paraît encore OUVERTE.
    *
@@ -1624,6 +1618,23 @@ function rejoindre(client: Client, room: Room): void {
         (c) => c.key === client.key && (c.ws.readyState !== WebSocket.OPEN || c.reprise),
       )
     : undefined;
+  /*
+   * Plein : on le dit SANS toucher à rien. Le départ du salon d'avant passait
+   * en premier : accepter l'invitation d'un ami dont la table venait de se
+   * remplir sortait donc aussi de la sienne (forfait compris si l'on jouait),
+   * et le client, prévenu d'un simple « complet », s'y croyait encore.
+   */
+  if (!fantome && room.clients.size >= MAX_PLAYERS) {
+    send(client, { t: "error", code: "room_full" });
+    return;
+  }
+
+  // AVANT toute reprise d'identifiant : leaveRoom retire l'entrée sous
+  // la clé `client.id`, donc il doit tourner tant que celle-ci vaut
+  // encore l'ancienne. L'appeler après laisserait une entrée morte dans
+  // le salon précédent, introuvable et jamais nettoyée.
+  leaveRoom(client);
+
   if (fantome) {
     if (fantome.ws.readyState === WebSocket.OPEN) {
       send(fantome, { t: "error", code: "remplace" });
@@ -1641,9 +1652,6 @@ function rejoindre(client: Client, room: Room): void {
     // L'identifiant vient de changer : le client doit le réapprendre,
     // sinon il ne se reconnaît pas dans les verdicts ni sur les plaques.
     send(client, { t: "welcome", id: client.id });
-  } else if (room.clients.size >= MAX_PLAYERS) {
-    send(client, { t: "error", code: "room_full" });
-    return;
   }
   room.clients.set(client.id, client);
   client.room = room;

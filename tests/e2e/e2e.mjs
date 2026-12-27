@@ -1993,6 +1993,51 @@ ok(
 }
 
 /* ------------------------------------------------------------------ *
+ * UN SALON PLEIN — refusé, on garde la place qu'on avait.
+ *
+ * Le serveur sortait le joueur de SON salon avant de regarder si l'autre
+ * avait de la place. L'invitation d'un ami dont la table se remplissait
+ * coûtait donc la sienne, et l'écran affichait encore l'ancien salon.
+ * ------------------------------------------------------------------ */
+{
+  const table = await Promise.all(Array.from({ length: 10 }, (_, i) => client(`PLEIN${i}`, `kplein${i}`)));
+  const [invite, ami] = await Promise.all([client("INVITE", "kinvite"), client("AMI", "kami")]);
+  for (const c of [...table, invite, ami]) c.manuel = true;
+  table[0].ws.send(JSON.stringify({ t: "create" }));
+  invite.ws.send(JSON.stringify({ t: "create" }));
+  await sleep(200);
+  for (const c of table.slice(1)) c.ws.send(JSON.stringify({ t: "join", code: table[0].room.code }));
+  ami.ws.send(JSON.stringify({ t: "join", code: invite.room.code }));
+  await sleep(250);
+  ok(table[0].room.players.length === 10, `salon plein : dix joueurs assis (${table[0].room.players.length})`);
+  const chezMoi = invite.room.code;
+  invite.ws.send(JSON.stringify({ t: "join", code: table[0].room.code }));
+  await sleep(200);
+  ok(invite.errors.some((e) => e.code === "room_full"), "salon plein : le refus est dit");
+  // La preuve vient de l'AMI : c'est lui qui voit si l'autre est parti.
+  ok(ami.room.code === chezMoi && ami.room.players.some((p) => p.id === invite.id), "salon plein : on reste dans le salon qu'on avait");
+  invite.ws.send(JSON.stringify({ t: "chat", text: "TOUJOURS LA" }));
+  await sleep(200);
+  ok(ami.chats.some((m) => m.text === "TOUJOURS LA"), "salon plein : et on y parle encore");
+  for (const c of [...table, invite, ami]) c.ws.close();
+  await sleep(220);
+}
+
+/* ------------------------------------------------------------------ *
+ * UN PORT DÉJÀ PRIS TUE LE PROCESSUS — il restait en vie sans rien écouter.
+ * ------------------------------------------------------------------ */
+{
+  const second = spawn(process.execPath, ["--import", "tsx", "server/index.ts"], {
+    cwd: fileURLToPath(new URL("../../", import.meta.url)),
+    env: { ...process.env, PORT: "8797", METRICS_PORT: "9797" },
+    stdio: "ignore",
+  });
+  const code = await Promise.race([new Promise((r) => second.on("exit", r)), sleep(10_000).then(() => "vivant")]);
+  second.kill();
+  ok(code === 1, `port occupé : le second serveur sort en erreur (${code})`);
+}
+
+/* ------------------------------------------------------------------ *
  * LES LIMITES DE DÉBIT (`server/debit.ts`) — phase 4, point 23.
  *
  * ⚠️ TOUJOURS EN DERNIER : le balayage de codes BLOQUE l'adresse pendant une
