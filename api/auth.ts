@@ -412,6 +412,9 @@ export async function traite(
   if (action === "revoke" && req.method === "POST") {
     const r = await verifieJeton(jetonDeLaRequete(req), c.secret, maintenant);
     if (!r) return json({ error: "jeton" }, 401);
+    // La seule route connectée qui touchait la base sans quota.
+    const debit = await consomme(env, "lecture", r.sub);
+    if (!debit.ok) return json({ error: "trop de requetes" }, 429, { "Retry-After": "60" });
     const u = await c.depot.parId(r.sub);
     if (!u || u.versionJeton !== r.vj) return json({ error: "jeton" }, 401);
     await c.depot.revoque(r.sub);

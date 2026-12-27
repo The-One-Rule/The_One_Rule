@@ -71,6 +71,8 @@ const MAX_CLE = 96;
 /** Un run du jour fait 40 manches ; l'entraînement n'est pas borné, mais pas infini. */
 const MAX_VALEUR = 100_000;
 const MAX_SERIE = 3650;
+/** Les actions qui écrivent, chacune avec SON quota (`api/_debit.ts`). */
+const ECRITURES: readonly string[] = ["fusion", "identite", "suppression"];
 
 const json = (data: unknown, status = 200, entetes: Record<string, string> = {}): Response =>
   new Response(JSON.stringify(data), {
@@ -274,7 +276,12 @@ export async function traite(
   // Le quota AVANT la base (le `sub` d'un jeton vérifié est sûr) : une
   // écriture consomme celui de son action, une lecture celui des lectures.
   // Seules les écritures étaient limitées, et APRÈS la lecture du compte.
-  const debit = await consomme(env, req.method === "POST" ? (action ?? "") : "lecture", r.sub);
+  //
+  // ⚠️ L'action vient du CLIENT : une action qui n'a pas de quota (inconnue, ou
+  // `profil` envoyée en POST) compte comme une lecture. Elle passait sans
+  // aucune limite, et lisait quand même le compte en base.
+  const ecriture = req.method === "POST" && ECRITURES.includes(action ?? "");
+  const debit = await consomme(env, ecriture ? action! : "lecture", r.sub);
   if (!debit.ok) return json({ error: "trop de requetes" }, 429, { "Retry-After": "60" });
 
   let u = await depot.parId(r.sub);
