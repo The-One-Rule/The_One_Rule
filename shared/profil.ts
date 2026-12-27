@@ -17,9 +17,13 @@
  * d'entrée, il ne doit jamais empêcher de jouer.
  */
 
-/** Une carte de visite est l'identifiant d'une règle : court, en minuscules. */
+/**
+ * Une carte de visite est l'identifiant d'une règle : court, en minuscules.
+ * ⚠️ Majuscules admises APRÈS la première lettre : `mainGauche` était refusée en silence, donc la carte
+ * de LA MAIN GAUCHE se choisissait et ne s'affichait chez personne.
+ */
 export function carteValide(v: unknown): string | undefined {
-  return typeof v === "string" && /^[a-z]{2,20}$/.test(v) ? v : undefined;
+  return typeof v === "string" && /^[a-z][a-zA-Z]{1,19}$/.test(v) ? v : undefined;
 }
 
 /** Le côté de la photo, en pixels, une fois réduite par le client. */

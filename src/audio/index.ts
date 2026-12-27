@@ -70,7 +70,6 @@ export function setMusicEnabled(on: boolean): void {
 }
 
 export const isEnabled = (): boolean => sfxOn;
-export const isMusicEnabled = (): boolean => musicOn;
 
 /* ------------------------------------------------------------------ *
  * Briques de synthèse

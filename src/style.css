@@ -1791,11 +1791,6 @@ body {
 
 .plate__rule-text {
   display: inline-block;
-  transition: opacity 150ms linear;
-}
-
-.plate__rule-text.is-fading {
-  opacity: 0;
 }
 
 .plate__row {
@@ -5661,9 +5656,6 @@ button.chip:active:not(:disabled) {
   .plate__emote.is-on {
     opacity: 1;
     transform: translateX(-50%);
-  }
-  .plate__rule-text {
-    transition: none;
   }
 
   /* Les cartes ne se posent plus : elles sont là. `backwards` les laisserait

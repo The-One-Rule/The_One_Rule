@@ -2417,8 +2417,6 @@ export function poseDebout(d: boolean): void {
   debout = d;
 }
 
-export const estDebout = (): boolean => debout;
-
 /** Clé de consigne couchée → clé debout. */
 const PHRASE_DEBOUT: Record<string, string> = {
   clicGauche: "clicHaut",

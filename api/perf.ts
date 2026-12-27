@@ -96,6 +96,14 @@ const jourDe = (maintenant: number): number =>
     new Date(maintenant).getUTCDate(),
   ) - EPOCH) / 86_400_000);
 
+/**
+ * Un jour qu'on peut LIRE : entier, passé ou présent. Chaque valeur différente
+ * contourne le cache et coûte une requête à la base : sans borne, il y en avait
+ * autant que d'entiers.
+ */
+const jourLisible = (jour: number, maintenant: number): boolean =>
+  Number.isInteger(jour) && jour >= 0 && jour <= jourDe(maintenant);
+
 export async function traite(
   req: Request,
   env: Record<string, string | undefined>,
@@ -127,7 +135,7 @@ export async function traite(
      */
     const brutJour = url.searchParams.get("jour");
     const jour = brutJour === null || brutJour === "" ? jourDe(maintenant) : Number(brutJour);
-    if (!Number.isInteger(jour)) return json({ error: "jour" }, 400);
+    if (!jourLisible(jour, maintenant)) return json({ error: "jour" }, 400);
 
     /*
      * ⚠️ ET `Math.max(1, Math.min(N, NaN))` VAUT NaN.
@@ -181,7 +189,7 @@ export async function traite(
   if (req.method === "GET" && new URL(req.url).searchParams.get("a") === "repartition") {
     const brutJour = new URL(req.url).searchParams.get("jour");
     const jour = brutJour === null || brutJour === "" ? jourDe(maintenant) : Number(brutJour);
-    if (!Number.isInteger(jour)) return json({ error: "jour" }, 400);
+    if (!jourLisible(jour, maintenant)) return json({ error: "jour" }, 400);
     const scores = await depot.scoresDuJour(cleDuJour(jour));
     /*
      * ⚠️ EN CACHE CDN, 30 s. C'est la lecture la plus lourde (jusqu'à

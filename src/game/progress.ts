@@ -730,19 +730,6 @@ export function majCarnet(
   };
 }
 
-export function recordRun(
-  ruleId: string,
-  score: number,
-  cleared: boolean,
-  pieges = 0,
-  run?: { allure: number; serie: number; sansFaute: boolean },
-): Save {
-  return mutate((s) => {
-    s.encountered[ruleId] = majCarnet(s.encountered[ruleId], score, cleared, pieges, run);
-    s.recent = [...s.recent, score].slice(-5);
-  });
-}
-
 /**
  * Combien d'essais du jour sont déjà consommés.
  *
@@ -843,8 +830,6 @@ export function majJour(
     ),
   };
 }
-
-export const isEncountered = (s: Save, ruleId: string): boolean => !!s.encountered[ruleId];
 
 /** Moyenne des 5 derniers runs — base de la quête de performance. */
 export function recentAverage(s: Save): number {

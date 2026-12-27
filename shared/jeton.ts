@@ -56,7 +56,7 @@ export const TOLERANCE_HORLOGE_MS = 120_000;
  */
 export const DUREE_MAX_MS = 7 * 24 * 60 * 60 * 1000;
 
-/** Longueur maximale acceptée. La socket est plafonnée à 4096 octets de charge. */
+/** Longueur maximale acceptée : un jeton réel en fait trois cents, le reste est un abus. */
 export const JETON_MAX = 1024;
 
 /**

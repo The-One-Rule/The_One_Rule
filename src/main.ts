@@ -1239,11 +1239,7 @@ function renderParcours(): void {
       : ouvert || fini
         ? nomDeRegleId(cid)
         : tp().inconnue;
-    b.querySelector<HTMLElement>(".chap__etoiles")!.textContent = ouvert
-      ? fini
-        ? `★ ${tp().etoilesSur(et, 15)}`
-        : `★ ${tp().etoilesSur(et, 15)}`
-      : "🔒";
+    b.querySelector<HTMLElement>(".chap__etoiles")!.textContent = ouvert ? `★ ${tp().etoilesSur(et, 15)}` : "🔒";
     b.addEventListener("click", () => {
       sfx.ui();
       chapitreVu = i;
@@ -4137,19 +4133,11 @@ window.addEventListener("resize", () => poseBarre());
 
 function majNav(): void {
   const s = P.load();
-  const vue = vueDuJour(s, day);
 
   // MULTI se grise plutôt que de disparaître : un trou dans une barre de
   // cinq se lit comme une panne, un bouton éteint se lit comme un état.
   $<HTMLButtonElement>("navMulti").disabled = !multi.available;
 
-  /*
-   * La pastille du run du jour : il reste quelque chose à y faire aujourd'hui.
-   *
-   * Elle s'éteint dès que le run est TERMINÉ ou les essais épuisés — c'est la
-   * même vue que la carte SOLO, donc les deux ne peuvent pas se contredire.
-   */
-  void vue;
   /*
    * Le COMPTEUR de cartes et la PASTILLE du jour vivent dans la destination
    * elle-meme (`CARTES 7/16`, `DAILY •`), comme dans la source de la maquette.
@@ -5140,9 +5128,6 @@ function finishRun(): void {
     st.coins += credit.pieces;
     piecesPartie = credit.pieces;
     partiePlafonnee = credit.plafonne;
-    // La MÊME formule que `recordRun`, et une seule fois écrite : les deux
-    // copies avaient chacune leur `pieges` à tenir à jour, et seule celle-ci
-    // tourne vraiment.
     /*
      * Ce que ce run apprend sur la règle, pour l'échelle de maîtrise.
      *
