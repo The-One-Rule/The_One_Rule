@@ -18,7 +18,9 @@
  * copient à la main depuis le tableau de bord Upstash (docs/DEPLOIEMENT.md §5).
  */
 
-if (!process.env.UPSTASH_REDIS_REST_URL && !process.env.KV_REST_API_URL) {
+import { cleDuJour, identifiantsUpstash, jourUtc, pipeline } from "./upstash.mjs";
+
+if (!identifiantsUpstash()) {
   try {
     process.loadEnvFile(".env.local");
   } catch {
@@ -26,55 +28,42 @@ if (!process.env.UPSTASH_REDIS_REST_URL && !process.env.KV_REST_API_URL) {
   }
 }
 
-// Deux jeux de noms selon le chemin d'installation dans Vercel : l'intégration
-// Marketplace « Upstash for Redis » pose KV_REST_API_*, l'intégration Upstash
-// directe pose UPSTASH_REDIS_REST_*. Même API REST, seuls les noms diffèrent.
-const URL_BASE = process.env.UPSTASH_REDIS_REST_URL ?? process.env.KV_REST_API_URL;
-const TOKEN = process.env.UPSTASH_REDIS_REST_TOKEN ?? process.env.KV_REST_API_TOKEN;
-
-if (!URL_BASE || !TOKEN) {
+const ids = identifiantsUpstash();
+if (!ids) {
   console.error(
     "Identifiants Upstash absents. Il faut, au choix :\n" +
       "  KV_REST_API_URL + KV_REST_API_TOKEN                 (intégration Marketplace)\n" +
       "  UPSTASH_REDIS_REST_URL + UPSTASH_REDIS_REST_TOKEN   (intégration directe)\n" +
-      "  vercel env pull .env.local     puis relancer",
+      "à copier depuis le tableau de bord Upstash (docs/DEPLOIEMENT.md §5).",
   );
   process.exit(1);
 }
 
-/** Un aller-retour par appel : le quota gratuit se compte en commandes. */
-async function pipeline(commands) {
-  const res = await fetch(`${URL_BASE}/pipeline`, {
-    method: "POST",
-    headers: { Authorization: `Bearer ${TOKEN}`, "Content-Type": "application/json" },
-    body: JSON.stringify(commands),
-  });
-  if (!res.ok) {
-    console.error(`Upstash a répondu ${res.status} ${res.statusText}`);
-    process.exit(1);
-  }
-  return res.json();
+/*
+ * ⚠️ LES JOURS SONT DEMANDÉS UN PAR UN, jamais listés par `KEYS`. Un jeton en
+ * lecture seule se voit refuser `KEYS`, et ce refus se lisait comme une base
+ * vide : « aucun événement stocké », sortie 0, pendant que les données étaient
+ * là. `pipeline` lève désormais sur tout refus.
+ *
+ * Quarante-cinq jours : les clés en vivent quarante (`api/collect.ts`).
+ */
+const jours = Array.from({ length: 46 }, (_, i) => jourUtc(Date.now(), 45 - i));
+let listes;
+try {
+  listes = await pipeline(ids, jours.map((j) => ["LRANGE", cleDuJour(j), "0", "-1"]));
+} catch (e) {
+  console.error(e.message);
+  process.exit(1);
 }
-
-// KEYS plutôt que SCAN : les clés expirent au bout de 40 jours, il y en a donc
-// quarante au maximum. Sur un keyspace de cette taille, itérer serait de la
-// cérémonie.
-const [{ result: keys }] = await pipeline([["KEYS", "ev:*"]]);
-
-if (!keys?.length) {
-  console.error("Aucun événement stocké. La collecte a-t-elle déjà tourné ?");
-  process.exit(0);
-}
-
-keys.sort();
-const lists = await pipeline(keys.map((k) => ["LRANGE", k, "0", "-1"]));
 
 let total = 0;
-for (const entry of lists) {
-  for (const line of entry.result ?? []) {
-    process.stdout.write(line + "\n");
-    total++;
-  }
-}
+const pleins = [];
+listes.forEach((lignes, i) => {
+  if (!lignes?.length) return;
+  pleins.push(jours[i]);
+  for (const ligne of lignes) process.stdout.write(ligne + "\n");
+  total += lignes.length;
+});
 
-console.error(`${total} événements sur ${keys.length} jour(s) : ${keys[0]} → ${keys.at(-1)}`);
+if (!total) console.error("Aucun événement sur 45 jours. La collecte tourne-t-elle ? (scripts/sonde-mesure.mjs)");
+else console.error(`${total} événements sur ${pleins.length} jour(s) : ${pleins[0]} → ${pleins.at(-1)}`);
