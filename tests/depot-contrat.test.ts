@@ -272,6 +272,22 @@ describe.each(FABRIQUES)("le dépôt (%s)", (nom, fabrique) => {
       expect((await d.collection(D)).meilleurs).toEqual([]);
     });
 
+    it("⚠️ un run douteux, même meilleur, n'efface pas la performance humaine du jour", async () => {
+      const cle = "daily|v|j:300";
+      await cree(A, B);
+      await d.posePerf(perf(A, 9, 500));
+      expect(await d.posePerf(perf(A, 40, 1, { verdictBot: "douteux" }))).toBe(false);
+      expect(await d.posePerf(perf(A, 39, 1, { verdictBot: "automatisé" }))).toBe(false);
+      expect((await d.classement(cle, 10)).map((e) => e.valeur)).toEqual([9]);
+      // Un run humain reprend la place d'un douteux, même s'il fait moins bien.
+      await d.posePerf(perf(B, 40, 1, { verdictBot: "douteux" }));
+      expect(await d.posePerf(perf(B, 6, 500))).toBe(true);
+      expect((await d.classement(cle, 10)).map((e) => e.valeur)).toEqual([9, 6]);
+      expect((await d.collection(B)).meilleurs).toEqual([{ mode: "daily", valeur: 6, valeur2: 500 }]);
+      // Tout est compté, rien ne compte un jour deux fois.
+      expect((await d.collection(A)).statistique).toEqual({ runsVerifies: 3, joursClasses: 1 });
+    });
+
     it("les performances des amis : le run du jour, humain, depuis un jour", async () => {
       await cree(A, B);
       await d.posePerf(perf(A, 5, 1, { jour: 290, cle: "daily|v|j:290" }));
@@ -604,17 +620,13 @@ describe.each(FABRIQUES)("le dépôt (%s)", (nom, fabrique) => {
         await expect(c.query("update utilisateur set pieces = 0")).rejects.toThrow(/read-only/);
         await c.query("rollback");
 
-        // ⚠️ CONNU, et produit par le dépôt lui-même : un run MEILLEUR mais
-        // douteux écrase la performance humaine du jour (une ligne par jour),
-        // le record garde la valeur humaine, sans plus rien pour la prouver —
-        // et le compte sort du podium de ce jour. Le jour où c'est corrigé,
-        // cette assertion tombe : c'est voulu.
+        // Un run MEILLEUR mais douteux n'écrase pas la performance humaine du
+        // jour : le record garde sa preuve et C garde sa place au podium.
         await cree(C);
         await d.posePerf(perf(C, 9, 9));
-        await d.posePerf(perf(C, 15, 9, { verdictBot: "douteux" }));
-        expect(await ecarts()).toEqual(["projection_manquante", "record_sans_preuve"]);
-        // Le podium du jour : A (12) et B (3) ; le 9 humain de C a disparu.
-        expect((await d.classement("daily|v|j:300", 10)).map((x) => x.valeur)).toEqual([12, 3]);
+        expect(await d.posePerf(perf(C, 15, 9, { verdictBot: "douteux" }))).toBe(false);
+        expect(await ecarts()).toEqual(["projection_manquante"]);
+        expect((await d.classement("daily|v|j:300", 10)).map((x) => x.valeur)).toEqual([12, 9, 3]);
 
         // Le bilan public ne contient AUCUN identifiant de compte.
         await c.query("update utilisateur set pieces = pieces + 1 where id = $1", [A]);

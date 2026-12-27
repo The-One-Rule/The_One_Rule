@@ -23,7 +23,7 @@ import { cleanEnv } from "../src/env.js";
 import { MAX_AMIS, MAX_DEMANDES, nouveauCodeAmi } from "../shared/amis.js";
 import { Prisma, PrismaClient } from "../prisma/client/client.js";
 import { PrismaPg } from "@prisma/adapter-pg";
-import { SCORES_MAX } from "./_depot.js";
+import { SCORES_MAX, mieuxQue, prendLaPlace } from "./_depot.js";
 import type { Ami, Collection, Depot, EntreeClassement, IssueAccepte, IssueDemande, Lien, Perf, Utilisateur } from "./_depot.js";
 
 /* ------------------------------------------------------------------ *
@@ -132,10 +132,6 @@ const litPerf = (l: LignePerf): Perf => ({
 
 /** Ce que le classement, le rang et les amis lisent : le vérifié, l'humain. */
 const CLASSABLE = { verifiee: true, verdictBot: "humain" } as const;
-
-/** « Mieux », dans l'ordre de l'index de classement — écrit une fois. */
-const mieuxQue = (n: { valeur: number; valeur2: number }, avant: { valeur: number; valeur2: number }): boolean =>
-  n.valeur > avant.valeur || (n.valeur === avant.valeur && n.valeur2 < avant.valeur2);
 
 /** Une violation d'unicité, quel que soit l'étage qui la rapporte. */
 const estDoublon = (e: unknown): boolean =>
@@ -431,7 +427,7 @@ export class DepotPrisma implements Depot {
       if (!(await this.verrouVivant(tx, p.utilisateurId))) return false;
       const avant = await tx.performance.findUnique({
         where: { utilisateurId_cle: { utilisateurId: p.utilisateurId, cle: p.cle } },
-        select: { id: true, valeur: true, valeur2: true },
+        select: { id: true, valeur: true, valeur2: true, verdictBot: true },
       });
       const champs = {
         versionContenu: p.versionContenu,
@@ -449,7 +445,7 @@ export class DepotPrisma implements Depot {
           data: { utilisateurId: p.utilisateurId, mode: p.mode, cle: p.cle, ...champs },
           select: { id: true },
         })).id;
-      } else if (mieuxQue(p, avant)) {
+      } else if (prendLaPlace(p, avant)) {
         await tx.performance.update({ where: { id: avant.id }, data: champs });
         ecrite = avant.id;
       }

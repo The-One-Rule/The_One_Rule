@@ -312,12 +312,11 @@ achat, `runs_verifies ≥ jours_classes`. Chaque contrôle est éprouvé dans
 `tests/depot-contrat.test.ts` : muet sur des écritures du dépôt, il tombe
 sous SON code quand on fausse sa copie à la main.
 
-⚠️ **Le record sans preuve est produit par le dépôt lui-même.** `performance`
-n'a qu'une ligne par compte et par jour : un run MEILLEUR mais jugé douteux
-l'écrase. Le record garde la valeur humaine d'avant, dont plus rien ne
-témoigne, et le compte SORT du podium de ce jour (le classement ne lit que
-l'humain). À trancher : garder la meilleure performance humaine à part, ou
-ne pas écraser une humaine par une douteuse.
+**Le record sans preuve ne peut plus naître du dépôt** (décision du
+27/12/2026). Un run douteux, même meilleur, ne remplace plus la performance
+humaine rangée sous la même clé, et une humaine remplace toujours une douteuse
+(`prendLaPlace`, `api/_depot.ts`, écrite une fois pour les deux dépôts). Le
+contrôle reste : il peut encore trouver des écarts d'AVANT cette date.
 
 ---
 

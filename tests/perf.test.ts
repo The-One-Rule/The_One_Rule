@@ -65,7 +65,11 @@ const appel = (corps: unknown, opts: { jeton?: string | null } = {}): Promise<Re
  * la règle unique, attend 430 ms sous LA SECONDE — qui interdit d'agir avant
  * 400 — et choisit une pièce autorisée sur une consigne libre.
  */
-function joueLeJour(jour: number, arrete = DAILY_LENGTH, reaction = 300): LoggedInput[] {
+function joueLeJour(
+  jour: number,
+  arrete = DAILY_LENGTH,
+  reaction: (level: number) => number = () => 300,
+): LoggedInput[] {
   const seed = dailySeed(jour);
   const rule = ruleOfDay(jour);
   const rng = mulberry32(seed);
@@ -74,7 +78,7 @@ function joueLeJour(jour: number, arrete = DAILY_LENGTH, reaction = 300): Logged
 
   for (let level = 0; level < arrete; level++) {
     const round = buildRound(rng, level, rule);
-    const attente = Math.max(reaction, rule.id === "seconde" ? 430 : 0);
+    const attente = Math.max(reaction(level), rule.id === "seconde" ? 430 : 0);
     const at = t + Math.min(attente, round.durationMs - 40);
 
     if (round.steps.length === 0) {
@@ -248,8 +252,12 @@ describe("écriture", () => {
   });
 
   it("garde la MEILLEURE, jamais la dernière", async () => {
-    const bon = await appel(corpsDuJour(JOUR, 20));
-    const meilleur = (await bon.json()).score;
+    // Des réactions irrégulières : le métronome de `corpsDuJour` est jugé
+    // automatisé, et un run humain lui prendrait sa place.
+    const inputs = joueLeJour(JOUR, 20, (l) => 300 + ((l * 137) % 500));
+    const bon = await (await appel({ mode: "daily", jour: JOUR, inputs })).json();
+    expect(bon.verdict).toBe("humain");
+    const meilleur = bon.score;
     const moins = await appel(corpsDuJour(JOUR, 5));
     expect((await moins.json()).enregistre).toBe(false);
     expect((await depot.mesPerfs(id, 10))[0]!.valeur).toBe(meilleur);

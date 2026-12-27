@@ -115,9 +115,9 @@ export const CONTROLES = [
     code: "record_sans_preuve",
     gravite: "avertissement",
     titre: "record qu'aucune performance humaine ne justifie plus",
-    pourquoi: "Une performance n'a qu'UNE ligne par compte et par jour : un run meilleur "
-      + "mais jugé douteux l'écrase, et le record garde la valeur humaine d'avant, "
-      + "dont la preuve a disparu. Connu, non corrigé (décision à prendre).",
+    pourquoi: "Jusqu'au 27/12/2026, un run meilleur mais jugé douteux écrasait la "
+      + "performance humaine du jour, et le record gardait une valeur sans preuve. Le dépôt "
+      + "ne le fait plus : seuls des écarts d'AVANT cette date sont attendus ici.",
     sql: `
       select ms.utilisateur_id, m.code as mode, ms.valeur as record, b.valeur as meilleure_humaine
       from meilleur_score ms join mode_jeu m on m.id = ms.mode_jeu_id
