@@ -265,6 +265,8 @@ export interface Save {
    */
   compte: {
     revendiquePar: string | null;
+    /** Nom ou signe changé ici, pas encore reçu par le compte. */
+    identiteEnAttente?: boolean;
     /**
      * Signe du COMPTE, en index canonique (voir `net/glyph.ts`).
      *
@@ -496,6 +498,7 @@ export function normaliseSave(brut: unknown): Save {
        */
       revendiquePar: typeof cp.revendiquePar === "string" ? idCompte(cp.revendiquePar) : null,
       glyphe: typeof cp.glyphe === "number" && Number.isFinite(cp.glyphe) ? cp.glyphe : null,
+      ...(cp.identiteEnAttente === true ? { identiteEnAttente: true } : {}),
     },
   };
   // Les deux drapeaux « déjà vu » : absent vaut NON, et c'est voulu (voir leur

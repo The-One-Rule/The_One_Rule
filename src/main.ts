@@ -93,7 +93,6 @@ import {
 import type { MancheTuto, Temps } from "./game/onboarding";
 import { cleanEnv } from "./env";
 import {
-  changeIdentite,
   compte,
   connexion,
   deconnexion,
@@ -116,7 +115,7 @@ import { codeAmiValide } from "../shared/amis";
 import type { Demandeur } from "../shared/amis";
 import type { Resultat } from "./compte/file";
 import type { RetourConnexion } from "./compte";
-import { revendiqueSiNecessaire, signeAffiche, synchronise } from "./compte/revendication";
+import { appareilAMoi, envoieIdentite, revendiqueSiNecessaire, signeAffiche, synchronise } from "./compte/revendication";
 import { glyphFromIndex, glyphSvg } from "./net/glyph";
 import { briefCourtDeRegle, composePhrase, poseDebout, tp } from "./i18n";
 import { CATALOGUE_SOLO } from "./engine/instructions";
@@ -8247,7 +8246,7 @@ async function demarreCompte(): Promise<void> {
     const jour = dayIndex();
     const perfs = await mesPerfs();
     const preuve = perfs.find((p) => p.mode === "daily" && p.jour === jour);
-    if (preuve) P.mutate((st) => P.posePreuveDuJour(st, jour, preuve.valeur));
+    if (preuve && appareilAMoi()) P.mutate((st) => P.posePreuveDuJour(st, jour, preuve.valeur));
     // Ce qui attendait dans la file part maintenant : un run joué hors ligne,
     // ou joué avant que le compte n'existe.
     traiteEnvois(await vide());
@@ -8383,10 +8382,10 @@ brancheProfil(() => {
   peintBoutonProfil();
 });
 
-multi.onIdentite((nom, glyphe) => {
+multi.onIdentite(() => {
   peintBoutonProfil();
   if (!estConnecte()) return;
-  void changeIdentite(nom, glyphe, P.load().profil.carte ?? null).then((moi) => {
+  void envoieIdentite().then((moi) => {
     if (!moi) {
       // On ne le dit QUE si le joueur regarde l'écran du compte : ailleurs, ce
       // serait une alerte sur un problème qui ne l'empêche de rien faire.

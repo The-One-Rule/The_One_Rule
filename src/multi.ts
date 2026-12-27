@@ -41,7 +41,7 @@ import { track } from "./analytics";
 import { cleanEnv } from "./env";
 import { NetClient } from "./net/client";
 import { photoValide } from "../shared/profil";
-import { GLYPH_COUNT, glyphFor, glyphSvg, glyphVariant } from "./net/glyph";
+import { GLYPH_COUNT, glyphFor, glyphIndex, glyphSvg, glyphVariant } from "./net/glyph";
 import type { Hud } from "./render/hud";
 import { livesDots } from "./render/hud";
 import { montreToast } from "./render/micro";
@@ -184,7 +184,7 @@ export type MultiApi = {
    * pour lui seul, et le classement continuait d'afficher l'ancien nom — ou
    * rien du tout.
    */
-  onIdentite: (cb: (nom: string, glyphe: number) => void) => void;
+  onIdentite: (cb: () => void) => void;
   /**
    * Les trois actions du bloc MULTI de l'accueil (maquette 7.1). Elles
    * passent par l'écran d'entrée — c'est là que vivent l'identité, les
@@ -3433,10 +3433,17 @@ export function initMulti(show: ShowFn, hud: Hud): MultiApi {
    * l'écran COMPTE, où l'on vient se renommer.
    */
   let retourIdentite: (() => void) | null = null;
-  let surIdentite: ((nom: string, glyphe: number) => void) | null = null;
+  let surIdentite: (() => void) | null = null;
 
   function openIdentity(): void {
-    glyphChoisi = P.load().multi.glyph;
+    const s = P.load();
+    // Connecté, c'est le signe du COMPTE qu'on porte. Il n'est pas forcément
+    // l'un des huit proposés par cet appareil : alors aucun n'est coché (-1),
+    // et valider ne le change pas.
+    glyphChoisi =
+      s.compte.glyphe === null
+        ? s.multi.glyph
+        : Array.from({ length: GLYPH_CHOICES }, (_, n) => glyphIndex(glyphVariant(s.anonId, n))).indexOf(s.compte.glyphe);
     $<HTMLInputElement>("idName").value = savedName() ?? "";
     $("idErr").classList.add("hidden");
     renderGlyphPicker();
@@ -4098,7 +4105,12 @@ export function initMulti(show: ShowFn, hud: Hud): MultiApi {
     const nom = brut.slice(0, 14).toUpperCase();
     P.mutate((st) => {
       st.ranked.name = nom;
+      if (glyphChoisi < 0) return;
       st.multi.glyph = glyphChoisi;
+      // ⚠️ Le compte parle en index CANONIQUE (144 signes), l'écran en rang de
+      // variante (8). Le rang partait tel quel : le compte prenait un autre
+      // signe que celui choisi, et l'écran gardait l'ancien.
+      if (st.compte.glyphe !== null) st.compte.glyphe = glyphIndex(glyphVariant(st.anonId, glyphChoisi));
     });
     // Le signe part au serveur au prochain `hello` ; si la socket est déjà
     // ouverte, elle porte encore l'ancien — d'où la fermeture, qui force une
@@ -4114,7 +4126,7 @@ export function initMulti(show: ShowFn, hud: Hud): MultiApi {
      * n'écrivait que la sauvegarde locale, et un joueur connecté se renommait
      * pour lui seul pendant que le classement gardait l'ancien nom.
      */
-    surIdentite?.(nom, glyphChoisi);
+    surIdentite?.();
 
     const revenir = retourIdentite;
     retourIdentite = null;

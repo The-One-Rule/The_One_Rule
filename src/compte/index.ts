@@ -22,8 +22,7 @@
 import { decoupe, fraicheur, renouvelable, TEMOIN_CONNEXION } from "../../shared/jeton";
 import type { Agregats } from "../../shared/compte";
 import { cleanEnv } from "../env";
-import { glyphFromIndex } from "../net/glyph";
-import type { Glyph } from "../../shared/protocol";
+import { avecDelai } from "../reseau";
 
 const CLE = "oneRule.compte.v1";
 const POINT = cleanEnv(import.meta.env.VITE_AUTH_URL as string | undefined) ?? "/api/auth";
@@ -132,11 +131,34 @@ export const estConnecte = (maintenant?: number): boolean => compte(maintenant) 
 /** Le jeton à mettre dans le `hello`, ou `undefined`. Ne lève jamais. */
 export const jetonPourSalon = (): string | undefined => compte()?.jeton;
 
-/** Le signe du compte, prêt à afficher. */
-export const glypheDuCompte = (): Glyph | null => {
-  const c = compte();
-  return c ? glyphFromIndex(c.glyphe) : null;
-};
+/**
+ * Le numéro de la session, changé à chaque déconnexion.
+ *
+ * ⚠️ Un appel parti AVANT de se déconnecter revient APRÈS avec un jeton neuf :
+ * l'écrire reconnectait le joueur à son insu, sur un ordinateur qu'il venait
+ * justement de quitter. Chaque réponse compare donc ce numéro au sien.
+ */
+let session = 0;
+
+function finDeSession(): void {
+  session++;
+  etat = null;
+  charge = true;
+  ecrit(null);
+}
+
+/*
+ * L'AUTRE ONGLET suit, comme pour la sauvegarde (`game/progress.ts`) : sans ça
+ * il gardait le jeton d'une session fermée ici, et l'envoyait aux salons.
+ */
+if (typeof window !== "undefined") {
+  window.addEventListener("storage", (e) => {
+    if (e.key !== CLE && e.key !== null) return;
+    session++;
+    etat = null;
+    charge = false;
+  });
+}
 
 /* ------------------------------------------------------------------ *
  * Retour de connexion
@@ -295,6 +317,7 @@ async function renouvelle(maintenant: number): Promise<void> {
     jeton = r;
   }
 
+  const aMoi = session;
   let res: Response;
   try {
     res = await fetch(`${POINT}?a=refresh`, {
@@ -304,6 +327,7 @@ async function renouvelle(maintenant: number): Promise<void> {
   } catch {
     return; // hors ligne : on réessaiera, le jeton reste où il est
   }
+  if (aMoi !== session) return;
   if (res.status === 401 || res.status === 403) {
     // Révoqué, supprimé, banni ou trop vieux : c'est une vraie déconnexion.
     // On ne jette que si le jeton n'est plus frais — un frais reste valable
@@ -316,7 +340,7 @@ async function renouvelle(maintenant: number): Promise<void> {
   }
   if (!res.ok) return;
   const j = (await res.json().catch(() => ({}))) as { jeton?: string };
-  if (!j.jeton) return;
+  if (!j.jeton || aMoi !== session) return;
   const lu = litJetonLocal(j.jeton, Date.now());
   if (!lu) return;
   etat = lu;
@@ -333,9 +357,7 @@ async function renouvelle(maintenant: number): Promise<void> {
  */
 export function deconnexion(): void {
   void appel("?a=revoke", { method: "POST" });
-  etat = null;
-  charge = true;
-  ecrit(null);
+  finDeSession();
 }
 
 /** Remplace l'état après une écriture serveur (fusion, renommage). */
@@ -406,11 +428,12 @@ export async function revendique(payload: {
   pseudo: string;
   glyphe: number;
 }): Promise<Moi | null> {
+  const aMoi = session;
   const r = await appelMoi<{ moi?: Moi; jeton?: string }>("?a=fusion", {
     method: "POST",
     body: JSON.stringify(payload),
   });
-  if (!r?.moi) return null;
+  if (!r?.moi || aMoi !== session) return null;
   // Le jeton porte le pseudo et le signe : sans le remplacer, le salon
   // continuerait d'annoncer l'ancien nom jusqu'à la péremption.
   if (r.jeton) poseJeton(r.jeton);
@@ -532,9 +555,7 @@ export async function scoresDuJour(jour: number): Promise<number[] | null> {
 export async function supprimeCompte(): Promise<boolean> {
   const r = await appelMoi<{ supprime?: boolean }>("?a=suppression", { method: "POST" });
   if (!r?.supprime) return false;
-  etat = null;
-  charge = true;
-  ecrit(null);
+  finDeSession();
   return true;
 }
 
@@ -545,11 +566,12 @@ export async function changeIdentite(
   /** La carte de visite : ce que les AMIS voient. `null` la retire. */
   carte: string | null = null,
 ): Promise<Moi | null> {
+  const aMoi = session;
   const r = await appelMoi<{ moi?: Moi; jeton?: string }>("?a=identite", {
     method: "POST",
     body: JSON.stringify({ pseudo, glyphe, carte }),
   });
-  if (!r?.moi) return null;
+  if (!r?.moi || aMoi !== session) return null;
   if (r.jeton) poseJeton(r.jeton);
   return r.moi;
 }

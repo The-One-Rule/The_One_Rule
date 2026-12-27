@@ -34,6 +34,14 @@ const MAX_FILE = 8;
 export interface Envoi {
   mode: "daily";
   jour: number;
+  /**
+   * Le compte qui a joué ce run, absent s'il a été joué sans compte.
+   *
+   * ⚠️ Un run resté en file partait avec le jeton du PROCHAIN connecté : sur un
+   * appareil partagé, le score de l'un entrait au classement sous le nom de
+   * l'autre.
+   */
+  pour?: string;
   inputs: LoggedInput[];
   /** Horodatage local de la mise en file — sert à jeter ce qui est périmé. */
   pose: number;
@@ -92,7 +100,7 @@ export function nouveauGagne(nouveau: Envoi, ancien: Envoi): boolean | null {
 }
 
 function memeCase(a: Envoi, b: Envoi): boolean {
-  return a.mode === b.mode && a.jour === b.jour;
+  return a.mode === b.mode && a.jour === b.jour && a.pour === b.pour;
 }
 
 function empreinte(e: Envoi): string {
@@ -133,7 +141,8 @@ function fusionneMeilleurs(liste: Envoi[]): Envoi[] {
  * effaçait le journal du meilleur, et `vide()` après connexion posait 23.
  */
 export function enfile(e: Envoi): void {
-  ecrit(fusionneMeilleurs([...lit(), e]));
+  const id = compte()?.id;
+  ecrit(fusionneMeilleurs([...lit(), id ? { ...e, pour: id } : e]));
 }
 
 export interface Resultat {
@@ -199,11 +208,12 @@ async function videUne(): Promise<Resultat[]> {
 
   for (const e of f) {
     try {
-      const jeton = compte()?.jeton;
-      if (!jeton) {
-        restants.push(e);
+      const c = compte();
+      if (!c || (e.pour && e.pour !== c.id)) {
+        restants.push(e); // il attend le retour de celui qui l'a joué
         continue;
       }
+      const jeton = c.jeton;
       const res = await fetch(POINT, {
         method: "POST",
         headers: { "Content-Type": "application/json", Authorization: `Bearer ${jeton}` },

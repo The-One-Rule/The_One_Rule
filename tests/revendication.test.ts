@@ -195,9 +195,7 @@ describe("un SECOND appareil, le même compte", () => {
       carnet: { ...u.agregats.carnet, gaucher: { best: 30, cleared: true } },
     });
 
-    const moi = await un.compte.profil();
-    expect(moi).not.toBeNull();
-    un.revendication.appliqueSiConnu(moi!);
+    await un.revendication.synchronise();
     expect(un.P.load().encountered.gaucher?.best).toBe(30);
   });
 });
