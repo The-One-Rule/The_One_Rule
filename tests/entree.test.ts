@@ -69,7 +69,7 @@ describe("un lien d'invitation mène au salon, pas à un formulaire", () => {
   it("garde un repli : le lien ne finit jamais dans une impasse", () => {
     // Connexion impossible : on retombe sur l'écran de saisie AVEC le code
     // pré-rempli, plutôt que sur un écran mort.
-    expect(invite).toContain("openJoin(code)");
+    expect(invite).toContain("repliSaisie(code)");
   });
 });
 

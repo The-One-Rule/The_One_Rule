@@ -41,9 +41,10 @@ import { verifyRun } from "../src/engine/verify.js";
 import type { LoggedInput, RunClaim } from "../src/engine/verify.js";
 import { analyseReactions } from "../src/ranked/antibot.js";
 import { dailySeed, ruleOfDay } from "../src/game/daily.js";
-import { cleDuJour } from "../src/game/perfs.js";
+import { cleDuJour, litAppareil } from "../src/game/perfs.js";
 import { VERSION_CONTENU } from "../src/engine/version.js";
 import { consomme } from "./_debit.js";
+import { protege } from "./_panne.js";
 import { depotConfigure } from "./_depot-prisma.js";
 import type { Depot, Perf } from "./_depot.js";
 import { jetonDeLaRequete, verifieJeton } from "./_jeton.js";
@@ -80,10 +81,10 @@ const TOP_MAX = 20;
  */
 const RETARD_MAX = 2;
 
-const json = (data: unknown, status = 200): Response =>
+const json = (data: unknown, status = 200, entetes: Record<string, string> = {}): Response =>
   new Response(JSON.stringify(data), {
     status,
-    headers: { "Content-Type": "application/json", "Cache-Control": "no-store" },
+    headers: { "Content-Type": "application/json", "Cache-Control": "no-store", ...entetes },
   });
 
 /** L'index de jour courant, en UTC — la même origine que `game/daily.ts`. */
@@ -94,6 +95,14 @@ const jourDe = (maintenant: number): number =>
     new Date(maintenant).getUTCMonth(),
     new Date(maintenant).getUTCDate(),
   ) - EPOCH) / 86_400_000);
+
+/**
+ * Un jour qu'on peut LIRE : entier, passé ou présent. Chaque valeur différente
+ * contourne le cache et coûte une requête à la base : sans borne, il y en avait
+ * autant que d'entiers.
+ */
+const jourLisible = (jour: number, maintenant: number): boolean =>
+  Number.isInteger(jour) && jour >= 0 && jour <= jourDe(maintenant);
 
 export async function traite(
   req: Request,
@@ -126,7 +135,7 @@ export async function traite(
      */
     const brutJour = url.searchParams.get("jour");
     const jour = brutJour === null || brutJour === "" ? jourDe(maintenant) : Number(brutJour);
-    if (!Number.isInteger(jour)) return json({ error: "jour" }, 400);
+    if (!jourLisible(jour, maintenant)) return json({ error: "jour" }, 400);
 
     /*
      * ⚠️ ET `Math.max(1, Math.min(N, NaN))` VAUT NaN.
@@ -141,7 +150,8 @@ export async function traite(
     const limite = Number.isFinite(brutN)
       ? Math.max(1, Math.min(TOP_MAX, Math.trunc(brutN)))
       : TOP_DEFAUT;
-    const cle = cleDuJour(jour);
+    // Un classement par appareil : le téléphone ne joue pas les mêmes manches.
+    const cle = cleDuJour(jour, litAppareil(url.searchParams.get("appareil")));
 
     // Un jeton illisible ou périmé ne fait PAS échouer la lecture : il rend
     // simplement le classement anonyme. Absent vaut anonyme, partout.
@@ -178,11 +188,21 @@ export async function traite(
    * désigne personne. Sans jeton, comme le podium (n°12).
    * ------------------------------------------------------------------ */
   if (req.method === "GET" && new URL(req.url).searchParams.get("a") === "repartition") {
-    const brutJour = new URL(req.url).searchParams.get("jour");
+    const params = new URL(req.url).searchParams;
+    const brutJour = params.get("jour");
     const jour = brutJour === null || brutJour === "" ? jourDe(maintenant) : Number(brutJour);
-    if (!Number.isInteger(jour)) return json({ error: "jour" }, 400);
-    const scores = await depot.scoresDuJour(cleDuJour(jour));
-    return json({ jour, scores });
+    if (!jourLisible(jour, maintenant)) return json({ error: "jour" }, 400);
+    const scores = await depot.scoresDuJour(cleDuJour(jour, litAppareil(params.get("appareil"))));
+    /*
+     * ⚠️ EN CACHE CDN, 30 s. C'est la lecture la plus lourde (jusqu'à
+     * `SCORES_MAX` lignes), SANS jeton, donc la cible la moins chère d'un
+     * flot (test de charge du 16/12/2026). Sa réponse ne dépend d'AUCUN
+     * jeton — que des paramètres de l'URL —, un cache partagé ne peut donc
+     * rien servir à quelqu'un qui ne lui est pas destiné. Le rival lit un
+     * rang approximatif : 30 s de retard n'y changent rien. Le podium, lui,
+     * reste hors cache : un jeton y marque SA ligne.
+     */
+    return json({ jour, scores }, 200, { "Cache-Control": "public, max-age=0, s-maxage=30, stale-while-revalidate=300" });
   }
 
   if (req.method !== "POST") return json({ error: "method" }, 405);
@@ -190,13 +210,16 @@ export async function traite(
   const r = await verifieJeton(jetonDeLaRequete(req), secret, maintenant);
   if (!r) return json({ error: "jeton" }, 401);
 
+  // Le quota AVANT la base : le jeton est vérifié (HMAC, sans base), son
+  // `sub` est donc sûr. Après `parId`, une requête refusée coûtait quand même
+  // une lecture en base — de quoi saturer le pool en se faisant refuser.
+  const debit = await consomme(env, "perf", r.sub);
+  if (!debit.ok) return json({ error: "trop de requetes" }, 429, { "Retry-After": "60" });
+
   const u = await depot.parId(r.sub);
   if (!u || u.supprimeLe) return json({ error: "inconnu" }, 401);
   if (u.banniLe) return json({ error: "banni" }, 403);
   if (u.versionJeton !== r.vj) return json({ error: "revoque" }, 401);
-
-  const debit = await consomme(env, "perf", u.id);
-  if (!debit.ok) return json({ error: "trop de requetes" }, 429);
 
   const brut = await req.text();
   if (brut.length > MAX_BODY) return json({ error: "too large" }, 413);
@@ -266,7 +289,9 @@ export async function traite(
   const perf: Perf = {
     utilisateurId: u.id,
     mode: "daily",
-    cle: cleDuJour(jour),
+    // Le même drapeau que le rejeu : le run se range avec ceux qui ont reçu les
+    // mêmes manches, jamais selon ce que la requête prétend à côté.
+    cle: cleDuJour(jour, cap.clavier === false ? "doigt" : "clavier"),
     versionContenu: VERSION_CONTENU,
     jour,
     graine,
@@ -307,19 +332,12 @@ export async function traite(
 }
 
 /*
- * Une panne de la base (`posePerf` et les lectures LÈVENT sur un statut
- * inattendu) rend une réponse JSON et une ligne de journal, plus une page
- * d'erreur de la plateforme. Le statut reste 500 : la file du client
- * (`src/compte/file.ts`) réessaie tout 5xx, c'est le comportement voulu.
+ * Une panne rend une réponse JSON et une ligne de journal, jamais la page
+ * d'erreur de la plateforme : 503 + `Retry-After` si la base est saturée,
+ * 500 sinon (`api/_panne.ts`). La file du client (`src/compte/file.ts`)
+ * réessaie tout 5xx : c'est le comportement voulu, dans les deux cas.
  */
-const entree = async (req: Request): Promise<Response> => {
-  try {
-    return await traite(req, process.env as Record<string, string | undefined>);
-  } catch (err) {
-    console.error(`perf_erreur ${err instanceof Error ? err.message : String(err)}`);
-    return json({ error: "interne" }, 500);
-  }
-};
+const entree = protege("perf", (req) => traite(req, process.env as Record<string, string | undefined>));
 
 /**
  * Le format `fetch` : en runtime Node, Vercel lirait une fonction exportée

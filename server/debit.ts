@@ -12,7 +12,7 @@
  *    socket, jamais coupée. L'espace des codes fait 31⁴ = 923 521 : balayé
  *    entier en 27 s, n'importe quel salon privé trouvé en un quart de minute.
  *
- * Deux gardes, parce que ce sont deux attaques différentes :
+ * Trois gardes, parce que ce sont trois attaques différentes :
  *
  *  1. un SEAU par socket : tous messages confondus, il borne ce qu'une
  *     connexion peut demander au serveur. Le débit légitime le plus haut est
@@ -23,7 +23,15 @@
  *     donc une limite par socket ne bornerait rien. Au-delà de
  *     `ECHECS_JOIN_MAX` codes inconnus par minute, la même réponse
  *     `room_unknown` part SANS regarder la table : l'attaquant n'apprend plus
- *     rien, et un joueur qui retape son code ne s'en aperçoit jamais.
+ *     rien, et un joueur qui retape son code ne s'en aperçoit jamais ;
+ *  3. les CONNEXIONS par ADRESSE : Fly n'en accepte que 400 pour tout le
+ *     serveur (`hard_limit` de fly.toml), et une socket muette ne touche à
+ *     aucune des deux limites du dessus. Un seul poste suffisait à les prendre
+ *     toutes, et plus personne ne pouvait jouer.
+ *
+ * ⚠️ « Adresse » veut dire RÉSEAU en IPv6 (`reseauDe`) : n'importe quel abonné
+ * reçoit un /64 entier, donc 2⁶⁴ adresses. Compter par adresse exacte rendait
+ * les gardes 2 et 3 inutiles : il suffisait d'en changer à chaque socket.
  */
 
 /** Le seau d'une socket : `capacite` jetons, `parSeconde` rendus. */
@@ -113,5 +121,57 @@ export class EchecsParAdresse {
 export function adresseDe(entetes: Record<string, string | string[] | undefined>, socket: string | undefined): string {
   const fly = entetes["fly-client-ip"];
   const v = Array.isArray(fly) ? fly[0] : fly;
-  return (v && v.trim()) || socket || "?";
+  return reseauDe((v && v.trim()) || socket || "?");
+}
+
+/**
+ * Ce qui identifie un ABONNÉ : l'adresse entière en IPv4, le /64 en IPv6.
+ *
+ * Une IPv4 transportée en IPv6 (`::ffff:1.2.3.4`, ce que Node rend sur une
+ * socket à double pile) redevient l'IPv4 : c'est la même personne.
+ */
+export function reseauDe(adresse: string): string {
+  const v4 = /(?:^|:)(\d{1,3}(?:\.\d{1,3}){3})$/.exec(adresse);
+  if (v4) return v4[1]!;
+  if (!adresse.includes(":")) return adresse;
+  const [gauche = "", droite] = adresse.toLowerCase().split("%")[0]!.split("::");
+  const groupes = gauche ? gauche.split(":") : [];
+  if (droite !== undefined) {
+    const fin = droite ? droite.split(":") : [];
+    while (groupes.length + fin.length < 8) groupes.push("0");
+    groupes.push(...fin);
+  }
+  return `${groupes.slice(0, 4).map((g) => g.replace(/^0+(?=.)/, "")).join(":")}::/64`;
+}
+
+/**
+ * Connexions simultanées par adresse. Large exprès : tout un amphi derrière la
+ * même box arrive avec UNE seule adresse, et c'est comme ça que se font nos
+ * playtests. Il faut quand même trois réseaux pour remplir le serveur, plus un.
+ */
+export const CONNEXIONS_MAX = 150;
+
+/** Les connexions ouvertes par adresse. Une adresse sans connexion disparaît de la table. */
+export class ConnexionsParAdresse {
+  private readonly table = new Map<string, number>();
+
+  constructor(private readonly max = CONNEXIONS_MAX) {}
+
+  pleine(adresse: string): boolean {
+    return (this.table.get(adresse) ?? 0) >= this.max;
+  }
+
+  entre(adresse: string): void {
+    this.table.set(adresse, (this.table.get(adresse) ?? 0) + 1);
+  }
+
+  sort(adresse: string): void {
+    const n = (this.table.get(adresse) ?? 0) - 1;
+    if (n > 0) this.table.set(adresse, n);
+    else this.table.delete(adresse);
+  }
+
+  get taille(): number {
+    return this.table.size;
+  }
 }

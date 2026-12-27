@@ -30,9 +30,10 @@ import {
 } from "../src/render/orientation";
 import { stableGutter } from "../src/render/layout";
 import { FIELD_H, FIELD_W } from "../src/engine/types";
+import { sourceClient } from "./helpers/client";
 
 const css = readFileSync("src/style.css", "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
-const main = readFileSync("src/main.ts", "utf8");
+const main = sourceClient();
 
 describe("qui est en paysage serré", () => {
   it("un téléphone couché, oui ; tenu droit, non", () => {

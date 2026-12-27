@@ -121,7 +121,7 @@ les changer après exige un redéploiement :
 
 | variable | valeur | note |
 |---|---|---|
-| `VITE_WS_URL` | `wss://ton-app.fly.dev` | **`wss://`**, jamais `ws://` |
+| `VITE_WS_URL` | `wss://ton-app.fly.dev` | **`wss://`**, jamais `ws://` — et la même adresse dans `connect-src` de `vercel.json`, sinon le navigateur refuse la connexion |
 | `VITE_COLLECT_URL` | `/api/collect` | inutile sans le stockage du §5 |
 | `VITE_RANKED_URL` | *(vide)* | classé hors routage (`api/_ranked.ts`) et non authentifié — à laisser éteint |
 
@@ -169,6 +169,42 @@ exactement comme sans comptes : aucune fonctionnalité de jeu n'en dépend.
    **`DIRECT_URL`** ne se pose PAS sur Vercel : elle ne sert qu'aux migrations,
    lancées depuis un poste (connexion directe, 5432, ou pooler en mode
    *session*).
+
+4. **Les rôles à moindre privilège** (migration 6). Elle crée `tor_app`,
+   `tor_archive` et `tor_lecture` SANS connexion : tant que rien d'autre ne
+   change, tout tourne comme avant, en propriétaire. Pour basculer, une fois
+   la migration posée, depuis l'éditeur SQL de Supabase :
+
+   ```sql
+   alter role tor_app     login password '<mot de passe fort>';
+   alter role tor_archive login password '<un autre>';
+   alter role tor_lecture login password '<un troisième>';
+   ```
+
+   puis remplacer, dans l'adresse, l'utilisateur `postgres.<projet>` par
+   `tor_app.<projet>` (et son mot de passe) :
+
+   | où | variable | rôle | mode du pooler |
+   |---|---|---|---|
+   | Vercel (Production) | `DATABASE_URL` | `tor_app` | transaction (6543) |
+   | GitHub, env. `mesure` | `MESURE_DIRECT_URL` | `tor_archive` pour l'archive… | session (5432) |
+   | GitHub, env. `sauvegarde` | `SAUVEGARDE_DIRECT_URL` | `tor_lecture` | session (5432) |
+
+   ⚠️ Le flux du matin fait l'archive ET la réconciliation avec le même
+   secret : `tor_archive` ne lit pas `utilisateur`, donc la réconciliation
+   tomberait. Le garder en `tor_lecture` ne permettrait plus d'archiver.
+   Tant que ce flux n'a qu'un secret, lui laisser le propriétaire, ou lui
+   donner deux secrets (une ligne par étape). La sauvegarde, elle, passe
+   entière sous `tor_lecture` (mesuré, `--enable-row-security` compris).
+
+   Vérifier après la bascule : `GET /api/moi` connecté rend 200, et un achat
+   de la boutique du compte passe toujours. Le contrat du dépôt tourne déjà
+   sous `tor_app` en CI : un droit manquant y fait tomber les tests. Les
+   migrations, elles, restent en propriétaire (`DIRECT_URL`, depuis un poste).
+
+   ⚠️ **Non éprouvé sur Supabase** : qu'un rôle créé par migration se
+   connecte par le pooler sous la forme `tor_app.<projet>`. Si le pooler le
+   refuse, la connexion directe (5432) le dira d'abord.
 
 ---
 
@@ -347,6 +383,7 @@ d'exécution, et `api/collect.ts` a trois comportements distincts :
 | Upstash OK | **rien** — les événements partent en Redis, silencieusement |
 | Upstash absent | **une ligne JSON par événement** (repli `console.log`) |
 | Upstash en échec | `collect_sink_error …` puis les lignes |
+| Une limite atteinte | `collect_quota_appareil` ou `collect_plafond_jour …`, une fois (§7) |
 
 Laisser le flux ouvert, ouvrir le jeu dans un onglet, et lire. Le silence est
 la bonne réponse.
@@ -370,6 +407,18 @@ Vercel sont éphémères, donc D7 restera incalculable.
 Redis : c'est la raison pour laquelle rien de plus savant qu'une ligne n'est
 stocké. Le rapport marche donc aussi sur un fichier, ou sur une sortie de
 `vercel logs`.
+
+**Au-delà de 40 jours, c'est l'archive qu'on lit**, pas Redis :
+
+```bash
+DIRECT_URL=… node scripts/pull-base.mjs | node scripts/report.mjs
+DIRECT_URL=… node scripts/pull-base.mjs --depuis 2026-11-01 --jusqua 2026-11-30 > nov.ndjson
+```
+
+Même objet JSON par ligne, dans l'ordre de réception, sans le témoin de la
+CI ; jusqu'à la veille seulement (le jour en cours est dans Redis). Ne pas
+concaténer sa sortie à celle de `pull.mjs` sans borner : les 45 derniers
+jours écoulés sont dans les deux.
 
 ### La mesure quotidienne — `.github/workflows/mesure-quotidienne.yml`
 
@@ -401,7 +450,7 @@ approbation que personne ne donne), puis ses secrets :
 |---|---|
 | `KV_REST_API_URL` | Vercel → Storage → la base Upstash de production |
 | `KV_REST_API_TOKEN` | le jeton en **lecture seule** (`KV_REST_API_READ_ONLY_TOKEN`) : sonde et archive ne font que lire |
-| `MESURE_DIRECT_URL` | PostgreSQL de production, pooler en mode **session** (:5432) — absent, l'archivage et la réconciliation sont sautés avec un avertissement |
+| `MESURE_DIRECT_URL` | PostgreSQL de production, pooler en mode **session** (:5432) — ⚠️ absent, le flux est **rouge** : un archivage sauté en vert, c'est une mesure perdue en silence |
 
 Les seuils fixés au début du projet :
 
@@ -417,3 +466,133 @@ observer pendant la soirée.
 - le chat sert-il **pendant les premières manches** ? Si non, la fenêtre
   bavarde ne sert à rien et le facteur `1.45` de `tensionAt` doit descendre
   vers `1.15`.
+
+---
+
+## 6. La sauvegarde de la base — `.github/workflows/sauvegarde-base.yml`
+
+Chaque dimanche (03:43 UTC), et à la main par « Run workflow » : `pg_dump` du
+schéma `public` (historique de migrations compris), **restauré** dans une base
+vierge de la même version, comparé à la source (`sauvegarde-controle.mjs` :
+tables, migrations, catalogue ligne pour ligne, tables des joueurs non vides),
+réconcilié (`reconciliation.mjs` sur la COPIE), puis **chiffré** avec `age` et
+déposé en artefact du flux pendant 90 jours. Une sauvegarde qui ne se restaure
+pas rend le flux rouge : c'est le seul moyen de savoir qu'elle en est une.
+
+⚠️ **Le dépôt est public : ses artefacts aussi.** Le dump ne sort jamais en
+clair ; sans clé, le flux est rouge et ne dépose rien. Les sauvegardes
+quotidiennes de Supabase restent la première ligne (vérifier ce que le plan
+garantit : durée, PITR) ; celle-ci est la copie HORS de Supabase.
+
+**À poser une fois** — sur le poste de Pierre :
+
+```bash
+age-keygen -pq=false -o tor-sauvegarde.txt   # affiche « Public key: age1… »
+```
+
+⚠️ **`-pq=false` est nécessaire.** Depuis age 1.4.0 (01/12/2026),
+`age-keygen` produit par défaut une clé POST-QUANTIQUE (`age1pq1…`, près de
+2 000 caractères), et l'`age` du runner (Ubuntu, 1.1.1) ne sait pas
+l'utiliser : le flux échouait au chiffrement, après tout le reste (premier
+passage réel, 16/12/2026). Il la refuse désormais d'entrée. Si `age-keygen`
+répond que `-pq` est inconnu, votre version est antérieure à 1.4.0 et
+produit déjà une clé classique : retirer l'option.
+
+`tor-sauvegarde.txt` est la clé PRIVÉE : hors du dépôt, en **deux** lieux
+(gestionnaire de mots de passe + un second support). Perdue, toutes les
+sauvegardes sont illisibles. Puis Settings → Environments → **New
+environment** `sauvegarde`, **sans** « Required reviewers », et ses secrets :
+
+| secret | valeur |
+|---|---|
+| `SAUVEGARDE_DIRECT_URL` | PostgreSQL de production, connexion directe ou pooler en mode **session** (`pg_dump` tient une transaction longue) |
+| `SAUVEGARDE_CLE_AGE` | la clé **publique** `age1…` — le flux refuse tout autre chose |
+
+Lancer une première fois à la main, et vérifier qu'il est vert.
+
+### Restaurer pour de vrai
+
+```bash
+gh run download <id du flux> -n base-<id du flux>     # ou depuis la page du flux
+age --decrypt -i tor-sauvegarde.txt -o base.dump base.dump.age
+# 1. TOUJOURS d'abord dans une base jetable, et la contrôler :
+createdb tor_restauree && psql -d tor_restauree -c "drop schema public cascade"
+# les rôles que nomment les politiques RLS (migration 6) : un dump ne les porte pas
+for r in tor_app tor_archive tor_lecture; do psql -d tor_restauree -c "create role $r nologin" 2>/dev/null; done
+pg_restore --dbname tor_restauree --no-owner --no-privileges --exit-on-error base.dump
+SOURCE_URL=<prod si elle répond encore> COPIE_URL=postgresql://…/tor_restauree node scripts/sauvegarde-controle.mjs
+DIRECT_URL=postgresql://…/tor_restauree node scripts/reconciliation.mjs
+```
+
+Remplacer la production est une décision, pas une commande : elle efface
+tout ce qui a été écrit depuis le dump (au pire une semaine). Si on la
+prend : couper `DATABASE_URL` sur Vercel (le jeu tourne sans comptes, n°12),
+restaurer dans le schéma `public` de la production, reposer les droits de la
+migration 3 (`revoke … from anon, authenticated`), puis remettre la variable.
+Le `drop schema public cascade` est nécessaire : un dump `--schema=public`
+porte son propre `CREATE SCHEMA`, qui échoue sur un schéma existant (mesuré
+au premier essai du flux). Les rôles aussi : un dump ne contient pas les
+rôles (globaux au serveur), mais les politiques RLS les nomment — sans eux,
+« role "tor_lecture" does not exist » (premier passage réel du flux,
+16/12/2026). La production, elle, les a déjà.
+
+---
+
+## 7. Sous charge — ce que répond l'API, et ce qui reste à poser
+
+Constat du 16/12/2026 (test de charge d'un ami) : sous un flot, les routes
+répondaient **500**, la même réponse qu'un bug — et `moi`, `amis`, `auth`
+servaient la page d'erreur de la plateforme. Depuis `api/_panne.ts` :
+
+| statut | quand | en-têtes |
+|---|---|---|
+| **429** | le compte a épuisé son quota (écriture OU lecture, `api/_debit.ts`) — vérifié **avant** toute lecture en base | `Retry-After: 60` |
+| **503** `{ error: "indisponible" }` | la base est **saturée** : pool plein, transaction qui ne démarre pas, statement timeout, trop de connexions, serveur injoignable | `Retry-After: 5` |
+| **500** `{ error: "interne" }` | tout le reste : un vrai bug | — |
+
+Les formes d'erreur qui valent « saturée » ont été MESURÉES contre
+PostgreSQL (le code Prisma `P2010` couvre aussi bien un délai dépassé qu'une
+division par zéro : le tri se fait sur la cause rapportée par l'adaptateur).
+Dans les journaux Vercel : `<route>_base_saturee …` pour une saturation,
+`<route>_erreur …` pour un bug — seul le second appelle une correction.
+
+La **répartition du jour** (`/api/perf?a=repartition`, jusqu'à 5 000 scores,
+sans jeton) est servie par le CDN 30 s : un flot ne l'atteint plus.
+
+### ⚠️ Reste ouvert : les lectures ANONYMES
+
+Le **podium** (`/api/perf?a=top` sans jeton) se lit sans compte — c'est voulu
+(décision n°12) —, donc sans identité à limiter, et il ne peut pas aller au
+CDN (un jeton y marque SA ligne). Le limiter par IP dans notre code irait
+contre la décision n°12 (aucune IP manipulée). La place de ce garde est le
+**pare-feu de Vercel**, qui compte en bordure, avant la fonction, sans
+qu'aucune IP n'entre dans notre code ni nos journaux :
+
+Vercel → le projet → **Firewall** → **Configure** → **+ New Rule** :
+- *If* : `Request Path` **starts with** `/api/`
+- *Then* : **Rate Limit**, *Fixed Window*, par **IP**, par exemple **120
+  requêtes par 60 s** (un joueur réel en fait quelques-unes par minute)
+- *Save*, puis **Publish**.
+
+Sur le plan Hobby, une seule règle de limitation par projet : celle-ci, sur
+tout `/api/`, couvre aussi la collecte. Le 429 du pare-feu a son propre
+corps : le client du jeu ne lit que le statut, rien à changer. **C'est une
+décision d'équipe** (un réglage de production, pas du code) : la poser, et
+choisir le seuil.
+
+### Ce que la collecte accepte en un jour
+
+`/api/collect` est public et sans compte, et tout ce qui y entre est archivé en
+base. Trois limites dans `api/collect.ts`, en plus du pare-feu ; au-delà,
+l'événement est ignoré, la réponse reste 204 et le jeu ne voit rien :
+
+| limite | valeur | relevé réel (40 jours, 27/12/2026) |
+|---|---|---|
+| par appareil et par jour | 2 000 événements | 48 au plus |
+| pour tout le site et par jour | 50 000 événements | 112 au plus |
+| par ligne | 1 000 caractères | 153 au plus |
+
+L'identifiant d'appareil vient du client : quelqu'un qui en change à chaque
+envoi n'est arrêté que par le plafond du site et par le pare-feu. Si le jeu
+approche des 50 000 un jour ordinaire (environ 1 700 joueurs actifs), relever
+`MAX_PAR_JOUR` : le journal dit `collect_plafond_jour` ce jour-là.

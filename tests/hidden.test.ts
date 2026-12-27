@@ -21,6 +21,7 @@
 import { beforeAll, describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
 import { pageHtml } from "./helpers/page";
+import { FICHIERS_CLIENT } from "./helpers/client";
 
 /** Classes pour lesquelles la feuille déclare bien `.classe.hidden`. */
 const masquantes = new Set<string>();
@@ -91,7 +92,7 @@ describe("classe hidden", () => {
      * `toggle` est inclus : il ajoute la classe une fois sur deux, ce qui est
      * la même exigence.
      */
-    const sources = ["src/main.ts", "src/multi.ts"]
+    const sources = [...FICHIERS_CLIENT, "src/multi.ts"]
       .map((f) => readFileSync(f, "utf8"))
       .join("\n");
     const ids = new Set<string>();

@@ -36,12 +36,6 @@
  */
 export const MEILLEUR_CONNU = { score: 201, jour: 245 } as const;
 
-/**
- * Médiane de tous les runs, gelée sur le relevé de 572 runs (jours 238-245).
- * L'écran de fin s'en sert pour situer le score, pas pour le juger.
- */
-export const MEDIANE_CONNUE = 12;
-
 /** D'où vient le chiffre affiché. L'écran en fait une étiquette, jamais l'inverse. */
 export type SourceRecord = "jour" | "entrainement";
 

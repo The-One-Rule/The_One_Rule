@@ -7,6 +7,7 @@
  * vitest lance les fichiers en parallèle.
  */
 import { execFileSync } from "node:child_process";
+import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import handler from "../api/collect";
@@ -26,7 +27,8 @@ function upstash() {
   const pousses: string[] = [];
   vi.stubGlobal("fetch", (_url: string, init: RequestInit) => {
     const [push] = JSON.parse(String(init.body));
-    pousses.push(...push.slice(2));
+    // Le premier appel compte l'appareil (`INCRBY`), le second écrit.
+    if (push[0] === "RPUSH") pousses.push(...push.slice(2));
     return Promise.resolve(new Response("[]", { status: 200 }));
   });
   return pousses;
@@ -62,7 +64,7 @@ describe("la sonde traverse la vraie collecte", () => {
   it("le rapport ne compte pas le témoin comme un joueur", () => {
     const lignes = [
       JSON.stringify({ id: "sonde", day: 0, ev: "sonde", at: 1, jeton: "x" }),
-      JSON.stringify({ id: "vrai", day: 0, ev: "first_open", at: 1 }),
+      JSON.stringify({ id: "vrai", day: 0, ev: "first_open", at: Date.UTC(2026, 0, 1, 9) }),
     ].join("\n");
     const sortie = execFileSync("node", [join(__dirname, "..", "scripts", "report.mjs")], { input: lignes, encoding: "utf8" });
     expect(sortie).toMatch(/joueurs uniques : 1\b/);
@@ -114,11 +116,40 @@ describe("l'archive : quels jours, quelles lignes", () => {
     });
   });
 
+  it("⚠️ une ligne que `jsonb` refuserait est assainie, un instant impossible est écarté sans lever", () => {
+    const r = rangee("j", 0, JSON.stringify({ id: "a\u0000b", ev: "avis_mot", at: 1, texte: "fin \ud83d", "k\u0000": ["x\u0000"] }))!;
+    expect(r.appareil).toBe("ab");
+    expect(JSON.parse(r.donnees)).toEqual({ id: "ab", ev: "avis_mot", at: 1, texte: "fin ", k: ["x"] });
+    expect(rangee("j", 0, '{"id":"a","ev":"x","at":1e300}')).toBeNull();
+  });
+
   it("refuse ce que la collecte n'écrit jamais, plutôt que d'archiver une forme fausse", () => {
     expect(rangee("j", 0, "pas du json")).toBeNull();
     expect(rangee("j", 0, "[1,2]")).toBeNull();
     expect(rangee("j", 0, JSON.stringify({ id: "a", ev: "x" }))).toBeNull(); // sans `at`
     expect(rangee("j", 0, JSON.stringify({ ev: "x", at: 1 }))).toBeNull(); // sans appareil
     expect(rangee("j", 0, JSON.stringify({ id: "a".repeat(17), ev: "x", at: 1 }))).toBeNull();
+  });
+});
+
+describe("le flux du matin ne se tait jamais en vert", () => {
+  const flux = readFileSync(join(__dirname, "..", ".github", "workflows", "mesure-quotidienne.yml"), "utf8");
+
+  /** Le bloc shell d'une étape, de son nom à l'étape suivante. */
+  const etape = (nom: string): string => {
+    const debut = flux.indexOf(`- name: ${nom}`);
+    expect(debut, `étape « ${nom} » introuvable`).toBeGreaterThan(-1);
+    const fin = flux.indexOf("- name:", debut + 1);
+    return flux.slice(debut, fin === -1 ? undefined : fin);
+  };
+
+  // Audit du 16/12/2026 au soir, P1-2 : un secret absent sortait en 0 avec un
+  // simple avertissement. Flux vert, aucun courriel, et Redis efface au bout
+  // de 40 jours — la panne du 25/11 au 14/12 sous une autre forme.
+  it.each(["3. l'histoire est gardée", "3 bis. l'oubli", "4. les copies disent vrai"])("« %s » : secret absent = échec", (nom) => {
+    const bloc = etape(nom);
+    expect(bloc).toMatch(/if \[ -z "\$DIRECT_URL" \]; then[\s\S]*?exit 1/);
+    expect(bloc).not.toMatch(/exit 0/);
+    expect(bloc).not.toMatch(/::warning::/);
   });
 });

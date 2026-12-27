@@ -20,6 +20,11 @@ const rl = createInterface({ input: src, crlfDelay: Infinity });
 const users = new Map();
 const runs = [];
 let shares = 0;
+/** Jour 0 du jeu, comme `game/daily.ts`. */
+const EPOQUE = Date.UTC(2026, 0, 1);
+let horsHorloge = 0;
+/** Un mot écrit par un inconnu : sans les codes qui piloteraient ce terminal. */
+const lisible = (s) => String(s).replace(/\p{Cc}/gu, " ");
 
 /**
  * Entonnoir social. Les trois crans se comptent séparément parce qu'ils
@@ -84,6 +89,17 @@ for await (const line of rl) {
   if (!e || typeof e.id !== "string" || typeof e.ev !== "string") continue;
   // Le témoin quotidien de la CI (`scripts/sonde-mesure.mjs`) : pas un joueur.
   if (e.ev === "sonde") continue;
+  /*
+   * Le jour vient de l'horloge du JOUEUR, `at` de celle du serveur. Un seul
+   * téléphone réglé en 2030 repoussait le dernier jour connu de quatre ans :
+   * tout le monde devenait éligible à D1 et D7, et les deux s'effondraient.
+   * Deux jours d'écart restent admis (fuseau, onglet de la veille).
+   */
+  if (!Number.isInteger(e.day)) continue;
+  if (typeof e.at === "number" && Math.abs(Math.floor((e.at - EPOQUE) / 86_400_000) - e.day) > 2) {
+    horsHorloge++;
+    continue;
+  }
 
   let u = users.get(e.id);
   if (!u) {
@@ -142,11 +158,11 @@ for await (const line of rl) {
 
   if (e.ev === "avis" && [1, 2, 3].includes(e.note)) avis.notes[e.note]++;
   if (e.ev === "avis_mot" && typeof e.texte === "string") {
-    avis.mots.push({ note: e.note, jour: e.day, texte: e.texte });
+    avis.mots.push({ note: e.note, jour: e.day, texte: lisible(e.texte) });
   }
 
   if (e.ev === "accueil_premier_clic" && typeof e.quoi === "string") {
-    accueil.set(e.quoi, (accueil.get(e.quoi) ?? 0) + 1);
+    accueil.set(lisible(e.quoi), (accueil.get(lisible(e.quoi)) ?? 0) + 1);
   }
 
   // LE PREMIER COUP : une arrivée et un premier geste par joueur, au plus.
@@ -219,6 +235,8 @@ console.log(`\nTHE ONE RULE — rapport de rétention`);
 console.log(
   `joueurs uniques : ${users.size}   ·   runs : ${runs.length}   ·   jours couverts : ${couverts}\n`,
 );
+
+if (horsHorloge) console.log(`${horsHorloge} événement(s) écarté(s) : l'horloge du joueur ne concorde pas avec la nôtre.\n`);
 
 console.log("PORTE 1");
 console.log(line("D1", Number.isNaN(d1.rate) ? "—" : pct(d1.rate), d1.rate >= GATES.d1, d1.base));
@@ -535,11 +553,13 @@ if (users.size < MIN_ECHANTILLON) {
   console.log("    lots visuels et élargir la cohorte.");
 }
 
-const byCause = {};
-const byRule = {};
+// Sans prototype : `rule: "constructor"` faisait tomber le rapport.
+const byCause = Object.create(null);
+const byRule = Object.create(null);
 for (const r of runs) {
-  byCause[r.cause ?? "?"] = (byCause[r.cause ?? "?"] ?? 0) + 1;
-  const k = r.rule ?? "?";
+  const c = lisible(r.cause ?? "?");
+  byCause[c] = (byCause[c] ?? 0) + 1;
+  const k = lisible(r.rule ?? "?");
   (byRule[k] ??= []).push(r.score ?? 0);
 }
 

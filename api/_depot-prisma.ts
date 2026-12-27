@@ -23,7 +23,7 @@ import { cleanEnv } from "../src/env.js";
 import { MAX_AMIS, MAX_DEMANDES, nouveauCodeAmi } from "../shared/amis.js";
 import { Prisma, PrismaClient } from "../prisma/client/client.js";
 import { PrismaPg } from "@prisma/adapter-pg";
-import { SCORES_MAX } from "./_depot.js";
+import { SCORES_MAX, mieuxQue, prendLaPlace } from "./_depot.js";
 import type { Ami, Collection, Depot, EntreeClassement, IssueAccepte, IssueDemande, Lien, Perf, Utilisateur } from "./_depot.js";
 
 /* ------------------------------------------------------------------ *
@@ -132,10 +132,6 @@ const litPerf = (l: LignePerf): Perf => ({
 
 /** Ce que le classement, le rang et les amis lisent : le vérifié, l'humain. */
 const CLASSABLE = { verifiee: true, verdictBot: "humain" } as const;
-
-/** « Mieux », dans l'ordre de l'index de classement — écrit une fois. */
-const mieuxQue = (n: { valeur: number; valeur2: number }, avant: { valeur: number; valeur2: number }): boolean =>
-  n.valeur > avant.valeur || (n.valeur === avant.valeur && n.valeur2 < avant.valeur2);
 
 /** Une violation d'unicité, quel que soit l'étage qui la rapporte. */
 const estDoublon = (e: unknown): boolean =>
@@ -274,14 +270,16 @@ export class DepotPrisma implements Depot {
           (await tx.carteUtilisateur.findMany({ where: { utilisateurId: id, carteId: { in: cartes.map((c) => c.id) } } }))
             .map((x) => [x.carteId, x]),
         );
+        // Les lignes NEUVES partent en une seule requête : une première
+        // revendication (16 cartes, 16 chapitres) en enchaînait 44, l'une
+        // après l'autre, dans une transaction bornée à 4 s.
+        const neuves: Prisma.CarteUtilisateurCreateManyInput[] = [];
         for (const c of p.cartes) {
           const carteId = idDe.get(c.regle);
           if (!carteId) continue;
           const x = avant.get(carteId);
           if (!x) {
-            await tx.carteUtilisateur.create({
-              data: { utilisateurId: id, carteId, meilleur: c.meilleur, pieges: c.pieges, runs: c.runs, maitrisee: c.maitrisee },
-            });
+            neuves.push({ utilisateurId: id, carteId, meilleur: c.meilleur, pieges: c.pieges, runs: c.runs, maitrisee: c.maitrisee });
             continue;
           }
           const neuf = {
@@ -297,6 +295,7 @@ export class DepotPrisma implements Depot {
             data: { ...neuf, majLe: maintenant },
           });
         }
+        if (neuves.length) await tx.carteUtilisateur.createMany({ data: neuves });
       }
 
       if (p.chapitres.length > 0) {
@@ -309,6 +308,7 @@ export class DepotPrisma implements Depot {
           (await tx.progressionChapitre.findMany({ where: { utilisateurId: id, chapitreId: { in: chapitres.map((c) => c.id) } } }))
             .map((x) => [x.chapitreId, x]),
         );
+        const neuves: Prisma.ProgressionChapitreCreateManyInput[] = [];
         for (const c of p.chapitres) {
           const chapitreId = idDe.get(c.regle);
           if (!chapitreId) continue;
@@ -317,7 +317,7 @@ export class DepotPrisma implements Depot {
           // Terminé = le boss (5e niveau) a une étoile ; la date se pose une fois.
           const termineLe = x?.termineLe ?? ((etoiles[4] ?? 0) > 0 ? maintenant : null);
           if (!x) {
-            await tx.progressionChapitre.create({ data: { utilisateurId: id, chapitreId, etoiles, termineLe } });
+            neuves.push({ utilisateurId: id, chapitreId, etoiles, termineLe });
             continue;
           }
           if (etoiles.every((v, k) => v === x.etoiles[k])) continue;
@@ -326,6 +326,7 @@ export class DepotPrisma implements Depot {
             data: { etoiles, termineLe, majLe: maintenant },
           });
         }
+        if (neuves.length) await tx.progressionChapitre.createMany({ data: neuves });
       }
       return true;
     }, TX);
@@ -335,7 +336,8 @@ export class DepotPrisma implements Depot {
     if (!estIdCompte(id)) return;
     await this.db.$transaction(async (tx) => {
       await tx.utilisateur.updateMany({
-        where: { id },
+        // Jamais un compte supprimé : son pseudo et son apparence sont partis.
+        where: { id, supprimeLe: null },
         data: {
           pseudo,
           apparence: apparence as Prisma.InputJsonObject,
@@ -404,20 +406,28 @@ export class DepotPrisma implements Depot {
     // Sans intérêt fonctionnel immédiat, et sans conséquence si elle échoue :
     // elle sert à savoir plus tard quels comptes sont morts.
     if (!estIdCompte(id)) return;
-    await this.db.utilisateur.updateMany({ where: { id }, data: { vuLe: new Date() } }).catch(() => undefined);
+    await this.db.utilisateur.updateMany({ where: { id, supprimeLe: null }, data: { vuLe: new Date() } }).catch(() => undefined);
   }
 
   /**
    * Pose ou améliore une performance, et tient `statistique` et
    * `meilleur_score` dans la même transaction. Améliorer, jamais remplacer
    * par moins bien. Le verrou du compte sérialise deux envois du même joueur.
+   *
+   * ⚠️ Le verrou ne prend qu'un compte VIVANT (audit du 16/12/2026) : la route
+   * lit le compte AVANT d'appeler, et une suppression tombée entre les deux
+   * recréait performance, statistique et record d'un compte effacé — que le
+   * test « aucune colonne ne désigne plus le compte » ne voyait pas, puisqu'il
+   * passe juste après la suppression. La suppression prend le même verrou :
+   * l'une attend l'autre, et celle qui passe en second voit l'état final.
    */
   async posePerf(p: Perf): Promise<boolean> {
+    if (!estIdCompte(p.utilisateurId)) return false;
     return this.db.$transaction(async (tx) => {
-      await tx.$queryRaw`select 1 from utilisateur where id = ${p.utilisateurId}::uuid for update`;
+      if (!(await this.verrouVivant(tx, p.utilisateurId))) return false;
       const avant = await tx.performance.findUnique({
         where: { utilisateurId_cle: { utilisateurId: p.utilisateurId, cle: p.cle } },
-        select: { id: true, valeur: true, valeur2: true },
+        select: { id: true, valeur: true, valeur2: true, verdictBot: true },
       });
       const champs = {
         versionContenu: p.versionContenu,
@@ -435,7 +445,7 @@ export class DepotPrisma implements Depot {
           data: { utilisateurId: p.utilisateurId, mode: p.mode, cle: p.cle, ...champs },
           select: { id: true },
         })).id;
-      } else if (mieuxQue(p, avant)) {
+      } else if (prendLaPlace(p, avant)) {
         await tx.performance.update({ where: { id: avant.id }, data: champs });
         ecrite = avant.id;
       }
@@ -542,13 +552,13 @@ export class DepotPrisma implements Depot {
    * l'index unique de la base tranche une collision, qu'on retente, bornée.
    */
   async codeAmi(id: string, hasard: () => number): Promise<string> {
-    const lu = await this.db.utilisateur.findUnique({ where: { id }, select: { codeAmi: true } });
+    const lu = await this.db.utilisateur.findFirst({ where: { id, supprimeLe: null }, select: { codeAmi: true } });
     if (!lu) throw new Error("code ami : compte inconnu");
     if (lu.codeAmi) return lu.codeAmi;
     for (let i = 0; i < 8; i++) {
       const c = nouveauCodeAmi(hasard);
       try {
-        const ecrit = await this.db.utilisateur.updateMany({ where: { id, codeAmi: null }, data: { codeAmi: c } });
+        const ecrit = await this.db.utilisateur.updateMany({ where: { id, codeAmi: null, supprimeLe: null }, data: { codeAmi: c } });
         if (ecrit.count > 0) return c;
         return this.codeAmi(id, hasard); // un autre onglet l'a posé entre-temps
       } catch (e) {
@@ -658,7 +668,8 @@ export class DepotPrisma implements Depot {
     if (valides.length === 0) return [];
     const l = await this.db.performance.findMany({
       where: { utilisateurId: { in: valides }, mode: "daily", jour: { gte: Math.trunc(depuisJour) }, ...CLASSABLE },
-      take: (MAX_AMIS + 1) * 40,
+      // Trente jours, deux appareils : soixante lignes par personne au plus.
+      take: (MAX_AMIS + 1) * 60,
     });
     return l.map(litPerf);
   }

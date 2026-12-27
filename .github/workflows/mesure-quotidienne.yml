@@ -34,8 +34,8 @@
 #   · KV_REST_API_URL + KV_REST_API_TOKEN : la base Upstash de la production
 #     (Vercel → Storage). Le jeton en LECTURE SEULE suffit, et vaut mieux ;
 #   · MESURE_DIRECT_URL : PostgreSQL de production, pooler en mode SESSION.
-#     Absent, l'archivage est sauté et le dit — les deux premières étapes
-#     tournent quand même.
+#     ⚠️ Absent, le flux est ROUGE (les deux premières étapes tournent quand
+#     même) : un archivage sauté en vert, c'est une mesure perdue en silence.
 name: Mesure quotidienne
 
 on:
@@ -85,11 +85,31 @@ jobs:
           KV_REST_API_TOKEN: ${{ secrets.KV_REST_API_TOKEN }}
           DIRECT_URL: ${{ secrets.MESURE_DIRECT_URL }}
         run: |
+          # ROUGE, pas un avertissement : un flux vert ne prévient personne, et
+          # Redis efface chaque jour non recopié au bout de 40 jours. C'est la
+          # panne du 25/11 au 14/12 (« répond 204 dans tous les cas ») sous une
+          # autre forme — audit Data Engineer du 16/12/2026 au soir, P1-2.
           if [ -z "$DIRECT_URL" ]; then
-            echo "::warning::MESURE_DIRECT_URL absent : archivage sauté — les mesures expirent toujours au bout de 40 jours"
-            exit 0
+            echo "::error::MESURE_DIRECT_URL absent : rien n'est archivé, et Redis efface chaque jour au bout de 40 jours. Poser le secret dans l'environnement « mesure »."
+            exit 1
           fi
           node scripts/archive-evenements.mjs
+
+      - name: 3 bis. l'oubli
+        # Même si l'archive a échoué : oublier ne dépend pas de recopier.
+        if: ${{ !cancelled() }}
+        env:
+          DIRECT_URL: ${{ secrets.MESURE_DIRECT_URL }}
+        run: |
+          # RGPD (décision du 17/12/2026) : mesures gardées 13 mois, mots
+          # libres des avis 3 mois (`scripts/purge-evenements.mjs`). Après
+          # l'archive, jamais avant : les deux seuils dépassent de loin les
+          # 45 jours qu'elle relit, elle ne peut pas recopier ce qui part.
+          if [ -z "$DIRECT_URL" ]; then
+            echo "::error::MESURE_DIRECT_URL absent : rien n'est purgé, et la base garde les mesures au-delà de leur durée."
+            exit 1
+          fi
+          node scripts/purge-evenements.mjs
 
       - name: 4. les copies disent vrai
         if: ${{ !cancelled() }}
@@ -97,7 +117,7 @@ jobs:
           DIRECT_URL: ${{ secrets.MESURE_DIRECT_URL }}
         run: |
           if [ -z "$DIRECT_URL" ]; then
-            echo "::warning::MESURE_DIRECT_URL absent : réconciliation sautée"
-            exit 0
+            echo "::error::MESURE_DIRECT_URL absent : réconciliation impossible"
+            exit 1
           fi
           node scripts/reconciliation.mjs

@@ -21,6 +21,7 @@ import { actionsDeFin } from "../src/render/finactions";
 import type { EtatFin } from "../src/render/finactions";
 import { lancementRefuse } from "../src/render/jour";
 import { pageHtml } from "./helpers/page";
+import { sourceClient } from "./helpers/client";
 
 /** Un run du jour ordinaire — seul `essaisRestants` varie dans les cas ci-dessous. */
 const FIN_JOUR: EtatFin = {
@@ -189,7 +190,7 @@ describe("REJOUER — le run du jour se rejoue tant qu'il reste un essai", () =>
    * l'état le plus coûteux des trois possibles, devant le refus expliqué et
    * devant l'autorisation.
    */
-  const source = readFileSync("src/main.ts", "utf8");
+  const source = sourceClient();
   /*
    * ⚠️ ON DÉCOUPE JUSQU'À L'ACCOLADE FERMANTE, PAS SUR UN NOMBRE D'OCTETS.
    *
@@ -204,7 +205,7 @@ describe("REJOUER — le run du jour se rejoue tant qu'il reste un essai", () =>
 
   it("replay() ne sort plus sans rien faire sur le run du jour", () => {
     expect(
-      /if\s*\(pendingMode === "daily"\)\s*return;/.test(corps),
+      /if\s*\(jeu\.pendingMode === "daily"\)\s*return;/.test(corps),
       "le retour sec est revenu : le bouton REJOUER redeviendrait muet",
     ).toBe(false);
   });
@@ -215,7 +216,7 @@ describe("REJOUER — le run du jour se rejoue tant qu'il reste un essai", () =>
      * pile par la sienne. L'ancienne forme — `"daily" ? "daily" : "training"`
      * — envoyait la PILE vers l'entraînement ; elle est refusée ici.
      */
-    expect(corps, "le run du jour doit repasser par son annonce").toMatch(/openBrief\(pendingMode\)/);
+    expect(corps, "le run du jour doit repasser par son annonce").toMatch(/openBrief\(jeu\.pendingMode\)/);
     expect(corps, "REJOUER après une pile lançait un entraînement").not.toMatch(/:\s*"training"\s*\)/);
   });
 
@@ -297,5 +298,10 @@ describe("REJOUER — le run du jour se rejoue tant qu'il reste un essai", () =>
       actionsDeFin({ ...FIN_JOUR, essaisRestants: 0 }).principale,
       "un refus muet se lit comme un jeu cassé : le bouton doit DIRE la règle",
     ).toBe("demain");
+  });
+
+  it("⚠️ une PILE ne propose pas de défi : son lien ne s'ouvrirait pas", () => {
+    expect(actionsDeFin({ ...FIN_JOUR, mode: "escalade" }).duel).toBe(false);
+    expect(actionsDeFin({ ...FIN_JOUR, mode: "training" }).duel).toBe(true);
   });
 });

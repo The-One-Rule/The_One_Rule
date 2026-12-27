@@ -30,7 +30,8 @@
  * compte : le CODE sert de poignée, et c'est lui qu'on a choisi de donner.
  */
 
-import { cleDuJour } from "../src/game/perfs.js";
+import { cleDuJour, clesDuJour, litAppareil } from "../src/game/perfs.js";
+import type { Appareil } from "../src/game/perfs.js";
 import { cleanEnv } from "../src/env.js";
 import {
   classementDesAmis,
@@ -43,6 +44,7 @@ import {
 import type { Demandeur, LigneAmi, Participant } from "../shared/amis.js";
 import { carteValide } from "../shared/profil.js";
 import { consomme } from "./_debit.js";
+import { protege } from "./_panne.js";
 import { depotConfigure } from "./_depot-prisma.js";
 import type { Ami, Depot, Perf, Utilisateur } from "./_depot.js";
 import { jetonDeLaRequete, verifieJeton } from "./_jeton.js";
@@ -54,10 +56,10 @@ import { litObjet } from "./_corps.js";
 /** La fenêtre lue pour « meilleur » : un mois. Assez pour dire quelque chose, assez court pour rester une requête. */
 const FENETRE_JOURS = 30;
 
-const json = (data: unknown, status = 200): Response =>
+const json = (data: unknown, status = 200, entetes: Record<string, string> = {}): Response =>
   new Response(JSON.stringify(data), {
     status,
-    headers: { "Content-Type": "application/json", "Cache-Control": "no-store" },
+    headers: { "Content-Type": "application/json", "Cache-Control": "no-store", ...entetes },
   });
 
 /** L'index de jour courant, en UTC — la même origine que `game/daily.ts` et `api/perf.ts`. */
@@ -74,10 +76,12 @@ function participant(
   qui: { id: string; code: string | null; pseudo: string; apparence: Utilisateur["apparence"] },
   perfs: readonly Perf[],
   jour: number,
+  appareil: Appareil,
   moi: boolean,
 ): Participant {
-  const siennes = perfs.filter((p) => p.utilisateurId === qui.id && p.cle === cleDuJour(p.jour ?? -1));
-  const auj = siennes.find((p) => p.jour === jour);
+  const siennes = perfs.filter((p) => p.utilisateurId === qui.id && clesDuJour(p.jour ?? -1).includes(p.cle));
+  const duJour = siennes.filter((p) => p.jour === jour);
+  const auj = duJour.find((p) => p.cle === cleDuJour(jour, appareil));
   return {
     code: qui.code ?? "",
     pseudo: qui.pseudo,
@@ -85,7 +89,8 @@ function participant(
     carte: carteValide(qui.apparence.carte) ?? null,
     moi,
     aujourdhui: auj ? { valeur: auj.valeur, valeur2: auj.valeur2 } : null,
-    semaine: semaineDe(siennes, jour, cleDuJour, JOURS_COMPARES),
+    ailleurs: auj ? null : (duJour[0]?.valeur ?? null),
+    semaine: semaineDe(siennes, jour, clesDuJour, JOURS_COMPARES),
     meilleur: siennes.length ? Math.max(...siennes.map((p) => p.valeur)) : null,
   };
 }
@@ -99,10 +104,17 @@ const demandeur = (a: Ami): Demandeur => ({
 });
 
 /** L'état complet de l'écran des amis. */
-async function etat(depot: Depot, u: Utilisateur, codeP: string | Promise<string>, jour: number, issue?: "demande" | "lie") {
+async function etat(
+  depot: Depot,
+  u: Utilisateur,
+  codeP: string | Promise<string>,
+  jour: number,
+  appareil: Appareil,
+  issue?: "demande" | "lie",
+) {
   const [code, amis, recues, envoyees] = await Promise.all([
     codeP,
-    cercle(depot, u, codeP, jour),
+    cercle(depot, u, codeP, jour, appareil),
     depot.demandesVers(u.id),
     depot.demandesDe(u.id),
   ]);
@@ -116,7 +128,13 @@ async function etat(depot: Depot, u: Utilisateur, codeP: string | Promise<string
   };
 }
 
-async function cercle(depot: Depot, u: Utilisateur, codeP: string | Promise<string>, jour: number): Promise<LigneAmi[]> {
+async function cercle(
+  depot: Depot,
+  u: Utilisateur,
+  codeP: string | Promise<string>,
+  jour: number,
+  appareil: Appareil,
+): Promise<LigneAmi[]> {
   // Le code ne sert qu'à MA ligne : la lecture des amis ne l'attend pas.
   const amis: Ami[] = await depot.amisDe(u.id);
   const [perfs, code] = await Promise.all([
@@ -124,17 +142,23 @@ async function cercle(depot: Depot, u: Utilisateur, codeP: string | Promise<stri
     codeP,
   ]);
   return classementDesAmis([
-    participant({ id: u.id, code, pseudo: u.pseudo, apparence: u.apparence }, perfs, jour, true),
-    ...amis.map((a) => participant(a, perfs, jour, false)),
+    participant({ id: u.id, code, pseudo: u.pseudo, apparence: u.apparence }, perfs, jour, appareil, true),
+    ...amis.map((a) => participant(a, perfs, jour, appareil, false)),
   ]);
 }
+
+/**
+ * Un nombre dans [0, 1), tiré dans la source cryptographique : un code d'ami
+ * ouvre une demande, il ne doit pas se déduire de ceux qu'on a déjà vus.
+ */
+const hasardSur = (): number => crypto.getRandomValues(new Uint32Array(1))[0]! / 2 ** 32;
 
 export async function traite(
   req: Request,
   env: Record<string, string | undefined>,
   depotInjecte?: Depot,
   maintenant: number = Date.now(),
-  hasard: () => number = Math.random,
+  hasard: () => number = hasardSur,
 ): Promise<Response> {
   const secret = cleanEnv(env.TOR_AUTH_SECRET);
   const depot = depotInjecte ?? depotConfigure(env);
@@ -142,12 +166,18 @@ export async function traite(
 
   const r = await verifieJeton(jetonDeLaRequete(req), secret, maintenant);
   if (!r) return json({ error: "jeton" }, 401);
+  // Le quota AVANT la base (le `sub` d'un jeton vérifié est sûr). La lecture
+  // GET coûte jusqu'à une douzaine de requêtes : elle a désormais le sien.
+  const debit = await consomme(env, req.method === "POST" ? "amis" : "lecture", r.sub);
+  if (!debit.ok) return json({ error: "trop de requetes" }, 429, { "Retry-After": "60" });
   const u = await depot.parId(r.sub);
   if (!u || u.supprimeLe) return json({ error: "inconnu" }, 401);
   if (u.banniLe) return json({ error: "banni" }, 403);
   if (u.versionJeton !== r.vj) return json({ error: "revoque" }, 401);
 
   const jour = jourDe(maintenant);
+  const params = new URL(req.url).searchParams;
+  const appareil = litAppareil(params.get("appareil"));
   /*
    * ⚠️ LA LATENCE SUIT LA PROFONDEUR, PAS LE NOMBRE. Chaque appel au dépôt
    * est un aller-retour vers Supabase ; mesuré avec 25 ms par appel, AJOUTER
@@ -162,12 +192,9 @@ export async function traite(
   monCodeP.catch(() => undefined);
 
   if (req.method === "GET") {
-    return json(await etat(depot, u, monCodeP, jour));
+    return json(await etat(depot, u, monCodeP, jour, appareil));
   }
   if (req.method !== "POST") return json({ error: "method" }, 405);
-
-  const debit = await consomme(env, "amis", u.id);
-  if (!debit.ok) return json({ error: "trop de requetes" }, 429);
 
   const brut = await req.text();
   if (brut.length > 1000) return json({ error: "too large" }, 413);
@@ -176,7 +203,7 @@ export async function traite(
   const code = codeAmiValide(corps.code);
   if (!code) return json({ error: "code" }, 400);
 
-  const action = new URL(req.url).searchParams.get("a");
+  const action = params.get("a");
   const [monCode, autre] = await Promise.all([monCodeP, depot.parCodeAmi(code)]);
 
   /*
@@ -192,7 +219,7 @@ export async function traite(
     if (i === "plein") return json({ error: "plein" }, 400);
     if (i === "inconnu") return json({ error: "inconnu" }, 404);
     if (i === "soi") return json({ error: "soi" }, 400);
-    return etat(depot, u, monCode, jour, i === "demande" ? "demande" : "lie").then((e) => json(e));
+    return etat(depot, u, monCode, jour, appareil, i === "demande" ? "demande" : "lie").then((e) => json(e));
   };
 
   if (action === "ajoute") {
@@ -213,24 +240,24 @@ export async function traite(
 
   if (action === "refuse") {
     if (autre) await depot.retireDemande(autre.id, u.id);
-    return json(await etat(depot, u, monCode, jour));
+    return json(await etat(depot, u, monCode, jour, appareil));
   }
 
   if (action === "annule") {
     if (autre) await depot.retireDemande(u.id, autre.id);
-    return json(await etat(depot, u, monCode, jour));
+    return json(await etat(depot, u, monCode, jour, appareil));
   }
 
   if (action === "retire") {
     if (autre) await depot.delie(u.id, autre.id);
-    return json(await etat(depot, u, monCode, jour));
+    return json(await etat(depot, u, monCode, jour, appareil));
   }
 
   return json({ error: "action inconnue" }, 404);
 }
 
-const entree = (req: Request): Promise<Response> =>
-  traite(req, process.env as Record<string, string | undefined>);
+/* Saturation → 503 + `Retry-After`, le reste → 500, en JSON (`api/_panne.ts`). */
+const entree = protege("amis", (req) => traite(req, process.env as Record<string, string | undefined>));
 
 /**
  * Le format `fetch` : en runtime Node, Vercel lirait une fonction exportée

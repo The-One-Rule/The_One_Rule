@@ -205,6 +205,17 @@ export class Analytics {
       opts.transport ?? (opts.endpoint ? httpTransport(opts.endpoint) : null);
   }
 
+  /**
+   * Minuit est passé, l'onglet est resté ouvert. Ce qui attend part sous
+   * l'ancien jour, la suite sous le nouveau : sans ça, un onglet de téléphone
+   * gardé une semaine datait tout du premier jour, et la rétention le perdait.
+   */
+  setDay(day: number): void {
+    if (day === this.opts.day) return;
+    this.flush();
+    this.opts = { ...this.opts, day };
+  }
+
   setEnabled(on: boolean): void {
     if (!on) this.flush();
     this.enabled = on;
@@ -254,4 +265,5 @@ export function initAnalytics(opts: Options): Analytics {
 
 export const track: Analytics["track"] = (ev, props) => instance?.track(ev, props);
 export const flush = (): void => instance?.flush();
+export const setAnalyticsDay = (day: number): void => instance?.setDay(day);
 export const setAnalyticsEnabled = (on: boolean): void => instance?.setEnabled(on);

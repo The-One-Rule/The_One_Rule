@@ -169,6 +169,24 @@ les tables à venir — gardé par l'existence des rôles, absents en CI et en
 local. Couper en plus l'API Data de Supabase (*Settings → API*) : plus rien ne
 l'utilise.
 
+**Rôles** (migration 6) — `tor_app` pour l'API, `tor_archive` pour
+l'archive des mesures, `tor_lecture` pour la réconciliation et la
+sauvegarde. Chaque droit vient avec sa politique `to <rôle> using (true)` :
+sans elle, le RLS sans politique laisserait voir ZÉRO ligne, sans erreur.
+`tor_app` n'a que le DML que le dépôt fait : le grand livre (`achat`,
+`mouvement_pieces`) en insertion seule, `utilisateur` sans `delete`
+(suppression logique), le catalogue en lecture, rien sur `evenement`. Le
+contrat du dépôt tourne sous `tor_app`, et un test fige les droits exacts
+des trois rôles. Une table NEUVE n'est lisible que par `tor_lecture` (droits
+par défaut) : sa migration doit donner à `tor_app` ce dont le code a besoin,
+avec la politique — le contrat le dira sinon. Bascule des adresses :
+docs/DEPLOIEMENT.md §2 bis, point 4.
+
+**Conservation des mesures** (RGPD, décision du 17/12/2026) — `evenement`
+garde les mesures **13 mois** et les mots libres des avis **3 mois** ;
+`scripts/purge-evenements.mjs` les supprime chaque matin (étape « 3 bis.
+l'oubli » du flux de mesure), sous `tor_archive` (`delete`, migration 7).
+
 ---
 
 ## 5. Stratégie de suppression
@@ -267,7 +285,11 @@ Deux familles, qui ne se mélangent jamais (décision n°14) :
 
 - **opposable** — `meilleur_score`, `statistique` : nourris par la seule
   `performance`, donc par des runs rejoués. Un run jugé douteux reste dans
-  `performance`, il ne devient jamais un record ;
+  `performance`, il ne devient jamais un record. Une ligne par compte et par
+  CLÉ : la clé du run du jour porte le jour, la version de contenu et, au doigt,
+  `doigt:1` — les téléphones ne reçoivent pas les manches des claviers. Qui joue
+  sur les deux le même jour a donc deux lignes, et `jours_classes` en compte
+  deux ;
 - **affirmé** — `carte_utilisateur`, `progression_chapitre`, `pieces` :
   ce que le client a déclaré. La projection (`api/_projection.ts`) range le
   carnet déjà fusionné ; la maîtrise est jugée par `estMaitrisee`, la même
@@ -294,12 +316,11 @@ achat, `runs_verifies ≥ jours_classes`. Chaque contrôle est éprouvé dans
 `tests/depot-contrat.test.ts` : muet sur des écritures du dépôt, il tombe
 sous SON code quand on fausse sa copie à la main.
 
-⚠️ **Le record sans preuve est produit par le dépôt lui-même.** `performance`
-n'a qu'une ligne par compte et par jour : un run MEILLEUR mais jugé douteux
-l'écrase. Le record garde la valeur humaine d'avant, dont plus rien ne
-témoigne, et le compte SORT du podium de ce jour (le classement ne lit que
-l'humain). À trancher : garder la meilleure performance humaine à part, ou
-ne pas écraser une humaine par une douteuse.
+**Le record sans preuve ne peut plus naître du dépôt** (décision du
+27/12/2026). Un run douteux, même meilleur, ne remplace plus la performance
+humaine rangée sous la même clé, et une humaine remplace toujours une douteuse
+(`prendLaPlace`, `api/_depot.ts`, écrite une fois pour les deux dépôts). Le
+contrôle reste : il peut encore trouver des écarts d'AVANT cette date.
 
 ---
 
@@ -313,6 +334,18 @@ On ne rédige plus de migration à la main. On modifie le schéma, puis :
 # une base locale jetable suffit ; SHADOW_DATABASE_URL en est une seconde
 DIRECT_URL=postgresql://…/tor_dev SHADOW_DATABASE_URL=postgresql://…/tor_fantome \
   npx prisma migrate dev --create-only --name <sujet>
+```
+
+⚠️ **Puis on RENOMME le dossier.** Prisma 7 applique les migrations dans
+l'ordre de leurs NOMS, et celui qu'il vient de créer est horodaté
+(`20261218120000_<sujet>`) : il s'intercalerait entre `2_` et `3_`, avant
+des migrations qu'il suit. La convention est `0_` … `9_`, puis `9a_`,
+`9b_`… (`scripts/migrations-ordre.mjs`) ; le nom à donner s'affiche dans la
+sortie de `npx vitest run tests/migrations-noms.test.ts` (« le prochain nom
+à donner : … »), qui refuse aussi en CI tout nom hors convention.
+
+```bash
+mv prisma/migrations/2026…_<sujet> prisma/migrations/7_<sujet>
 ```
 
 et on **relit** le `migration.sql` produit avant de le committer. Trois choses

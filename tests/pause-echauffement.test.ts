@@ -6,8 +6,7 @@
  * gardait la trace de la pause, le serveur verrait un joueur immobile pendant
  * cinq secondes — une manche perdue au temps qu'il n'a jamais perdue.
  *
- * DENTS : décaler `runStart` sans `roundStart` (ou l'inverse) fait tomber le
- * test.
+ * DENTS : un `decale` qui ne fait rien fait tomber le test.
  */
 import { describe, expect, it } from "vitest";
 import { mulberry32 } from "../src/engine/rng";

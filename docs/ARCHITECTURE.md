@@ -76,7 +76,7 @@ connaît ni le DOM, ni l'heure, ni le réseau ; c'est ce qui permet :
 
 | test | ce qu'il refuse |
 |---|---|
-| `tests/architecture.test.ts` | un import hors de sa couche ; `Math.random`, `Date.now`, minuterie, API du navigateur, `fetch` dans une couche pure |
+| `tests/architecture.test.ts` | un import hors de sa couche ; `Math.random`, `Date.now`, minuterie, API du navigateur, `fetch` dans une couche pure ; un module de `src/app/` oublié, ou qui en lit un autre pendant son chargement |
 | `tests/invariants-compte.test.ts` | le moteur ou la logique de match qui dépendraient du compte (ADR [0005](adr/0005-comptes-optionnels-et-fusion-monotone.md)) |
 | `tests/image.test.ts` | un import du serveur vers un fichier que le Dockerfile ne copie pas |
 
@@ -91,10 +91,13 @@ connaît ni le DOM, ni l'heure, ni le réseau ; c'est ce qui permet :
 | `compte/` | jeton local, revendication des runs, file d'envoi persistée |
 | `analytics/` | file de mesure groupée, `sendBeacon` |
 | `audio/` | sons synthétisés (WebAudio), aucun fichier |
-| `main.ts`, `multi.ts` | l'application : écrans, boucle de jeu unique, salons |
+| `ui/` | le balisage des écrans, en composants React statiques (ADR [0010](adr/0010-react-par-etranglement.md)) |
+| `app/` | les écrans du client, un module par sujet, autour d'un état partagé (ADR [0014](adr/0014-client-decoupe-en-modules.md)) |
+| `main.ts` | le démarrage, dans l'ordre |
+| `multi.ts` | les salons côté client |
 
-Pas de framework : le DOM est écrit par `index.html` et piloté par `main.ts`.
-**Une seule boucle** (`requestAnimationFrame` dans `main.ts`) : tout ce qui
+React écrit le DOM une fois ; `app/` et `multi.ts` le pilotent ensuite à la main.
+**Une seule boucle** (`requestAnimationFrame` dans `app/boucle.ts`) : tout ce qui
 anime — jeu, décor, rebours — y passe, pour qu'un décor ne puisse jamais
 affamer le jeu.
 

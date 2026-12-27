@@ -418,7 +418,8 @@ describe("fil — journal une fois, pas dans le verdict, pas de match_end", () =
 
   it("après les 10 manches le serveur ouvre observe, pas match_end", () => {
     const src = readFileSync("server/index.ts", "utf8");
-    const close = src.slice(src.indexOf("function closeRound"), src.indexOf("Connexions"));
+    const debut = src.indexOf("function closeRound");
+    const close = src.slice(debut, src.indexOf("* Connexions", debut));
     const iImp = close.search(/over && match\.imposteur/);
     const iJournal = close.search(/t:\s*"journal"/);
     const iObserve = close.search(/t:\s*"observe"/);

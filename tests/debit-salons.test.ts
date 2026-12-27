@@ -4,12 +4,16 @@
  * Ce qui compte : aucun JOUEUR ne les touche, et un SCRIPT y bute tout de
  * suite. Le débit légitime le plus haut est celui des curseurs du coop.
  */
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import {
   adresseDe,
+  CONNEXIONS_MAX,
+  ConnexionsParAdresse,
   ECHECS_JOIN_FENETRE_MS,
   ECHECS_JOIN_MAX,
   EchecsParAdresse,
+  reseauDe,
   SEAU_CAPACITE,
   SEAU_PAR_SECONDE,
   Seau,
@@ -81,5 +85,48 @@ describe("l'adresse du joueur", () => {
     expect(adresseDe({}, "10.0.0.1")).toBe("10.0.0.1");
     expect(adresseDe({ "fly-client-ip": ["8.8.8.8", "x"] }, undefined)).toBe("8.8.8.8");
     expect(adresseDe({}, undefined)).toBe("?");
+  });
+
+  it("⚠️ en IPv6, tout le /64 d'un abonné est UNE adresse", () => {
+    // Sinon la limite sur les codes inconnus se contourne en changeant
+    // d'adresse à chaque socket : un abonné en a 2⁶⁴.
+    const moi = adresseDe({ "fly-client-ip": "2a01:cb00:12:3400:1:2:3:4" }, "10.0.0.1");
+    for (const autre of ["2a01:cb00:12:3400:ffff:ffff:ffff:ffff", "2A01:CB00:0012:3400::1", "2a01:cb00:12:3400::"]) {
+      expect(adresseDe({ "fly-client-ip": autre }, "10.0.0.1"), autre).toBe(moi);
+    }
+    expect(adresseDe({ "fly-client-ip": "2a01:cb00:12:3401::1" }, "10.0.0.1")).not.toBe(moi);
+  });
+
+  it("une IPv4 reste elle-même, portée en IPv6 ou non", () => {
+    expect(reseauDe("::ffff:1.2.3.4")).toBe("1.2.3.4");
+    expect(reseauDe("1.2.3.4")).toBe("1.2.3.4");
+    expect(reseauDe("1.2.3.5")).not.toBe(reseauDe("1.2.3.4"));
+    expect(reseauDe("::1")).toBe("0:0:0:0::/64");
+    expect(reseauDe("fe80::1%eth0")).toBe("fe80:0:0:0::/64");
+  });
+});
+
+describe("les connexions par adresse", () => {
+  it("au plafond, l'adresse est pleine — et elle seule ; une sortie rend la place", () => {
+    const c = new ConnexionsParAdresse(3);
+    for (let i = 0; i < 3; i++) c.entre("a");
+    expect(c.pleine("a")).toBe(true);
+    expect(c.pleine("b")).toBe(false);
+    c.sort("a");
+    expect(c.pleine("a")).toBe(false);
+  });
+
+  it("la table se vide toute seule", () => {
+    const c = new ConnexionsParAdresse();
+    for (let i = 0; i < 50; i++) c.entre(`a${i}`);
+    for (let i = 0; i < 50; i++) c.sort(`a${i}`);
+    expect(c.taille).toBe(0);
+  });
+
+  it("un réseau ne peut pas remplir le serveur, un amphi y tient", () => {
+    const fly = readFileSync("fly.toml", "utf8");
+    const plafond = Number(/hard_limit = (\d+)/.exec(fly)![1]);
+    expect(CONNEXIONS_MAX * 2).toBeLessThan(plafond);
+    expect(CONNEXIONS_MAX).toBeGreaterThanOrEqual(100);
   });
 });

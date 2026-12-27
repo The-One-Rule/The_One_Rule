@@ -33,6 +33,7 @@ import {
   MAX_IMPORT_PIECES,
 } from "../shared/boutique.js";
 import { consomme } from "./_debit.js";
+import { protege } from "./_panne.js";
 import { depotConfigure } from "./_depot-prisma.js";
 import type { Depot } from "./_depot.js";
 import { jetonDeLaRequete, verifieJeton } from "./_jeton.js";
@@ -45,10 +46,10 @@ const MAX_BODY = 2000;
 /** Autant de styles qu'un appareil peut en porter, avec de la marge. */
 const MAX_STYLES = 32;
 
-const json = (data: unknown, status = 200): Response =>
+const json = (data: unknown, status = 200, entetes: Record<string, string> = {}): Response =>
   new Response(JSON.stringify(data), {
     status,
-    headers: { "Content-Type": "application/json", "Cache-Control": "no-store" },
+    headers: { "Content-Type": "application/json", "Cache-Control": "no-store", ...entetes },
   });
 
 export async function traite(
@@ -65,6 +66,11 @@ export async function traite(
   const r = await verifieJeton(jetonDeLaRequete(req), secret, maintenant);
   if (!r) return json({ error: "jeton" }, 401);
 
+  // Le quota AVANT la base (le `sub` d'un jeton vérifié est sûr) : lire un
+  // compte pour lui refuser la requête, c'était déjà payer la base.
+  const debit = await consomme(env, req.method === "POST" ? "boutique" : "lecture", r.sub);
+  if (!debit.ok) return json({ error: "trop de requetes" }, 429, { "Retry-After": "60" });
+
   const u = await depot.parId(r.sub);
   if (!u || u.supprimeLe) return json({ error: "inconnu" }, 401);
   if (u.banniLe) return json({ error: "banni" }, 403);
@@ -80,9 +86,6 @@ export async function traite(
   if (brut.length > MAX_BODY) return json({ error: "too large" }, 413);
   const corps = litObjet(brut || "{}");
   if (!corps) return json({ error: "bad json" }, 400);
-
-  const debit = await consomme(env, "boutique", u.id);
-  if (!debit.ok) return json({ error: "trop de requetes" }, 429);
 
   const action = new URL(req.url).searchParams.get("a");
 
@@ -117,18 +120,8 @@ export async function traite(
   return json({ error: "action inconnue" }, 404);
 }
 
-/*
- * Une panne de la base rend une réponse JSON et une ligne de journal, comme
- * `api/perf.ts` : la plateforme n'affiche pas sa page d'erreur au client.
- */
-const entree = async (req: Request): Promise<Response> => {
-  try {
-    return await traite(req, process.env as Record<string, string | undefined>);
-  } catch (err) {
-    console.error(`boutique_erreur ${err instanceof Error ? err.message : String(err)}`);
-    return json({ error: "interne" }, 500);
-  }
-};
+/* Saturation → 503 + `Retry-After`, le reste → 500, en JSON (`api/_panne.ts`). */
+const entree = protege("boutique", (req) => traite(req, process.env as Record<string, string | undefined>));
 
 /**
  * Le format `fetch` : en runtime Node, Vercel lirait une fonction exportée

@@ -172,7 +172,7 @@ const STATIQUE: Record<Lang, Record<string, string>> = {
     "aide.verdictOk": "→ Clique-le. Le carré bleu n'enfreint rien.",
     "aide.verdictPiege": "→ Ne fais rien. Obéir enfreindrait la règle.",
     "mesure.texte":
-      "Ce jeu compte les parties jouées, les scores et les jours de retour, sous un identifiant aléatoire. Pas de compte, pas de cookie, pas de revente, aucune donnée personnelle. Ça sert uniquement à savoir si le jeu mérite d'être continué.",
+      "Ce jeu compte les parties jouées, les scores et les jours de retour, sous un identifiant aléatoire. Cette mesure se passe de compte et de cookie : rien n'est vendu, aucune donnée personnelle. Elle sert uniquement à savoir si le jeu mérite d'être continué.",
     "hud.regle": "RÈGLE UNIQUE",
     "hud.fantome": "FANTÔME",
     "hud.regarde": "JE REGARDE",
@@ -190,7 +190,6 @@ const STATIQUE: Record<Lang, Record<string, string>> = {
     "carte.ranked.titre": "CLASSÉ",
     "carte.ranked.desc": "Quelqu'un de ton niveau. La même partie que lui.",
     "carnet.titre": "CARNET DES RÈGLES",
-    "brief.meme": "MÊME PARTIE POUR TOUT LE MONDE",
     "brief.go": "J'Y VAIS",
     "brief.training": "D'ABORD S'ENTRAÎNER",
     "brief.allure": "ALLURE",
@@ -253,7 +252,7 @@ const STATIQUE: Record<Lang, Record<string, string>> = {
     "rgl.motifs": "MOTIFS SUR LES PIÈCES",
     "rgl.motifsQuoi": "Chaque couleur porte aussi une trame.",
     "rgl.allure": "ALLURE PAR DÉFAUT · ENTRAÎNEMENT",
-    "rgl.allureQuoi": "Elle ne vaut que pour l'entraînement. Le run du jour est le même pour tout le monde.",
+    "rgl.allureQuoi": "Elle ne vaut que pour l'entraînement. Le run du jour impose la sienne, la même pour tous.",
     "tuto.passer": "PASSER",
     "pcoup.menu": "MENU",
     "relance.bilan": "BILAN ›",
@@ -277,7 +276,7 @@ const STATIQUE: Record<Lang, Record<string, string>> = {
     "rgl.langue": "LANGUE",
     "rgl.mesure": "MESURE",
     "rgl.compter": "COMPTER MES PARTIES",
-    "rgl.compterQuoi": "Identifiant aléatoire local. Aucun compte, aucun cookie, rien de vendu.",
+    "rgl.compterQuoi": "Identifiant aléatoire local. La mesure n'utilise ni compte ni cookie, rien n'est vendu.",
     "compte.eyebrow": "COMPTE",
     "cpt.collection": "TA COLLECTION",
     "cpt.jour": "RUN DU JOUR",
@@ -309,7 +308,7 @@ const STATIQUE: Record<Lang, Record<string, string>> = {
     "fiche.retour": "‹ LA COLLECTION",
     "compte.nom": "NOM ET SIGNE",
     "profil.eyebrow": "PROFIL",
-    "compte.deconnexion": "SE DÉCONNECTER",
+    "compte.deconnexion": "SE DÉCONNECTER PARTOUT",
     "compte.supprimer": "SUPPRIMER LE COMPTE",
     "multi.eyebrow": "MULTIJOUEUR",
     "multi.signe": "TON SIGNE",
@@ -339,7 +338,6 @@ const STATIQUE: Record<Lang, Record<string, string>> = {
     "aria.chat": "Message",
     "aria.emotes": "Réactions",
     "aria.regles": "Règles à travailler",
-    "podium.titre": "LES MEILLEURS DU JOUR",
     "brief.choisis": "TRAVAILLER UNE RÈGLE",
     "aria.joueurs": "Joueurs",
     "aria.spectateur": "Spectateur",
@@ -389,7 +387,7 @@ const STATIQUE: Record<Lang, Record<string, string>> = {
     "aide.verdictOk": "→ Click it. The blue square breaks no rule.",
     "aide.verdictPiege": "→ Do nothing. Obeying would break the rule.",
     "mesure.texte":
-      "This game counts games played, scores and return days, under a random identifier. No account, no cookie, nothing sold, no personal data. It only serves to know whether the game deserves to go on.",
+      "This game counts games played, scores and return days, under a random identifier. This measurement uses no account and no cookie: nothing sold, no personal data. It only serves to know whether the game deserves to go on.",
     "hud.regle": "ONE RULE",
     "hud.fantome": "GHOST",
     "hud.regarde": "WATCHING",
@@ -407,7 +405,6 @@ const STATIQUE: Record<Lang, Record<string, string>> = {
     "carte.ranked.titre": "RANKED",
     "carte.ranked.desc": "Someone at your level. The very same run.",
     "carnet.titre": "RULE BOOK",
-    "brief.meme": "SAME RUN FOR EVERYONE",
     "brief.go": "I'M IN",
     "brief.training": "TRAIN FIRST",
     "brief.allure": "PACE",
@@ -470,7 +467,7 @@ const STATIQUE: Record<Lang, Record<string, string>> = {
     "rgl.motifs": "PATTERNS ON PIECES",
     "rgl.motifsQuoi": "Every colour also carries a texture.",
     "rgl.allure": "DEFAULT PACE · TRAINING",
-    "rgl.allureQuoi": "It only applies to training. The daily run is the same for everyone.",
+    "rgl.allureQuoi": "It only applies to training. The daily run sets its own, the same for everyone.",
     "tuto.passer": "SKIP",
     "pcoup.menu": "MENU",
     "relance.bilan": "SUMMARY ›",
@@ -494,7 +491,7 @@ const STATIQUE: Record<Lang, Record<string, string>> = {
     "rgl.langue": "LANGUAGE",
     "rgl.mesure": "METRICS",
     "rgl.compter": "COUNT MY GAMES",
-    "rgl.compterQuoi": "A random local id. No account, no cookie, nothing sold.",
+    "rgl.compterQuoi": "A random local id. Measuring uses no account and no cookie, nothing is sold.",
     "compte.eyebrow": "ACCOUNT",
     "cpt.collection": "YOUR COLLECTION",
     "cpt.jour": "DAILY RUN",
@@ -526,7 +523,7 @@ const STATIQUE: Record<Lang, Record<string, string>> = {
     "fiche.retour": "‹ COLLECTION",
     "compte.nom": "NAME AND SIGN",
     "profil.eyebrow": "PROFILE",
-    "compte.deconnexion": "SIGN OUT",
+    "compte.deconnexion": "SIGN OUT EVERYWHERE",
     "compte.supprimer": "DELETE ACCOUNT",
     "multi.eyebrow": "MULTIPLAYER",
     "multi.signe": "YOUR SIGN",
@@ -556,7 +553,6 @@ const STATIQUE: Record<Lang, Record<string, string>> = {
     "aria.chat": "Message",
     "aria.emotes": "Reactions",
     "aria.regles": "Rules to train",
-    "podium.titre": "TODAY'S BEST",
     "brief.choisis": "TRAIN A RULE",
     "aria.joueurs": "Players",
     "aria.spectateur": "Spectating",
@@ -745,8 +741,11 @@ type Dyn = {
   comboPieces: (mult: number) => string;
   serieEnCours: string;
   defiRecu: string;
+  defiIllisible: string;
+  defiIllisibleQuoi: string;
   defiDe: (qui: string) => string;
-  defiMemeOrdre: (manches: number) => string;
+  /** `memeRegle` faux : la règle du lien était injouable ici, une autre la remplace. */
+  defiATenu: (manches: number, memeRegle: boolean) => string;
   defierAmi: string;
   defierHorsLigne: string;
   lienCopie: string;
@@ -847,6 +846,9 @@ type Dyn = {
   pickRestePiege: string;
   pickMaitrisee: string;
   /* --- le podium du jour --- */
+  /** `doigt` : le classement des téléphones ; faux, celui des claviers. */
+  podiumTitre: (doigt: boolean) => string;
+  briefMeme: (doigt: boolean) => string;
   podiumRang: (rang: number, score: number) => string;
   podiumAbsent: string;
   /**
@@ -950,6 +952,8 @@ type Dyn = {
   amisSeul: string;
   amisNote: string;
   amisPasJoue: string;
+  /** Il a joué aujourd'hui, mais sur l'autre appareil. Court : la ligne se coupe. */
+  amisAilleurs: (n: number, doigt: boolean) => string;
   amisCopie: string;
   amisAccepter: string;
   amisRefuser: string;
@@ -1400,8 +1404,10 @@ const DYN: Record<Lang, Dyn> = {
     comboPieces: (m) => `COMBO ×${String(m).replace(".", ",")}`,
     serieEnCours: "SÉRIE EN COURS",
     defiRecu: "DÉFI REÇU",
+    defiIllisible: "CE DÉFI NE S'OUVRE PAS",
+    defiIllisibleQuoi: "Le lien est coupé ou abîmé. Redemande-le.",
     defiDe: (q) => `DÉFI DE ${q}`,
-    defiMemeOrdre: (m) => `MÊME PARTIE, MÊME ORDRE · L'ADVERSAIRE A TENU ${m} MANCHES`,
+    defiATenu: (m, meme) => `${meme ? "MÊME RÈGLE · " : ""}L'ADVERSAIRE A TENU ${m} MANCHE${m > 1 ? "S" : ""}`,
     defierAmi: "DÉFIER UN AMI",
     defierHorsLigne: "OUVRE LE JEU EN LIGNE POUR DÉFIER",
     lienCopie: "LIEN COPIÉ ✓",
@@ -1503,6 +1509,8 @@ const DYN: Record<Lang, Dyn> = {
     pickResteManches: (n) => `${n} MANCHE${n > 1 ? "S" : ""}`,
     pickRestePiege: "1 PIÈGE",
     pickMaitrisee: "MAÎTRISÉE",
+    podiumTitre: (doigt) => `LES MEILLEURS DU JOUR ${doigt ? "SUR TÉLÉPHONE" : "AU CLAVIER"}`,
+    briefMeme: (doigt) => `MÊME PARTIE SUR TOUS LES ${doigt ? "TÉLÉPHONES" : "CLAVIERS"}`,
     podiumRang: (r, sc) => `TU ES ${r}${r === 1 ? "ᵉʳ" : "ᵉ"} · ${sc} MANCHE${sc > 1 ? "S" : ""}`,
     podiumAbsent: "CRÉE UN COMPTE POUR Y FIGURER",
     pickPourMaitriser: (r) => `POUR LA MAÎTRISER : ${r}`,
@@ -1590,7 +1598,7 @@ const DYN: Record<Lang, Dyn> = {
       reseau: "PAS DE RÉPONSE. RÉESSAIE DANS UN INSTANT.",
     },
     amisSeul: "DONNE TON CODE À UN AMI, OU TAPE LE SIEN.",
-    murJourTitre: "RUN DU JOUR · LE MÊME POUR TOUS",
+    murJourTitre: "RUN DU JOUR",
     murJourMien: (score, essais) =>
       score !== null && score > 0
         ? `TON MEILLEUR AUJOURD'HUI · ${score} / 40${essais > 0 ? ` · ${essais} ESSAI${essais > 1 ? "S" : ""} RESTANT${essais > 1 ? "S" : ""}` : ""}`
@@ -1602,8 +1610,9 @@ const DYN: Record<Lang, Dyn> = {
     recordPile: "LA PILE",
     recordUnite: "MANCHES",
     recordUnitePile: "RÈGLES TENUES",
-    amisNote: "CLASSÉS SUR LE RUN DU JOUR — LE MÊME POUR TOUT LE MONDE. LES BARRES : LES 7 DERNIERS JOURS. « 30 J » : LE MEILLEUR DU MOIS.",
+    amisNote: "CLASSÉS SUR LE RUN DU JOUR, TÉLÉPHONES ET CLAVIERS À PART : ILS NE REÇOIVENT PAS LES MÊMES MANCHES. LES BARRES : LES 7 DERNIERS JOURS. « 30 J » : LE MEILLEUR DU MOIS.",
     amisPasJoue: "PAS JOUÉ",
+    amisAilleurs: (n, doigt) => `${doigt ? "TÉL." : "CLAVIER"} · ${n}`,
     amisCopie: "COPIÉ",
     amisAccepter: "ACCEPTER",
     amisRefuser: "NON",
@@ -1720,7 +1729,7 @@ const DYN: Record<Lang, Dyn> = {
     cptSansCompte:
       "Le jeu marche sans. Un compte ne sert qu'à garder ce que tu fais quand tu changes de navigateur ou d'appareil.",
     cptCeQuiSerait:
-      "CE QUI SERAIT ENREGISTRÉ : TON CARNET, TA SÉRIE ET TES RECORDS. RIEN D'AUTRE.",
+      "CE QUI SERAIT ENREGISTRÉ : TON NOM, TON SIGNE, TON CARNET, TA SÉRIE ET TES RECORDS. LA CONNEXION POSE UN COOKIE TECHNIQUE, EFFACÉ AU RETOUR.",
     cptGoogle: "CONTINUER AVEC GOOGLE",
     cptDiscord: "CONTINUER AVEC DISCORD",
     cptSupprimerAvert1: "TON COMPTE, TON HISTORIQUE ET TES RUNS ENREGISTRÉS SERONT EFFACÉS. ",
@@ -1965,8 +1974,10 @@ const DYN: Record<Lang, Dyn> = {
     comboPieces: (m) => `COMBO ×${m}`,
     serieEnCours: "STREAK RUNNING",
     defiRecu: "CHALLENGE RECEIVED",
+    defiIllisible: "THIS CHALLENGE WON'T OPEN",
+    defiIllisibleQuoi: "The link is cut or damaged. Ask for it again.",
     defiDe: (q) => `CHALLENGE FROM ${q}`,
-    defiMemeOrdre: (m) => `SAME RUN, SAME ORDER · THEY HELD ${m} ROUNDS`,
+    defiATenu: (m, meme) => `${meme ? "SAME RULE · " : ""}THEY HELD ${m} ROUND${m === 1 ? "" : "S"}`,
     defierAmi: "CHALLENGE A FRIEND",
     defierHorsLigne: "OPEN THE GAME ONLINE TO CHALLENGE",
     lienCopie: "LINK COPIED ✓",
@@ -2057,6 +2068,8 @@ const DYN: Record<Lang, Dyn> = {
     pickResteManches: (n) => `${n} ROUND${n === 1 ? "" : "S"}`,
     pickRestePiege: "1 TRAP",
     pickMaitrisee: "MASTERED",
+    podiumTitre: (doigt) => `TODAY'S BEST ON ${doigt ? "PHONE" : "KEYBOARD"}`,
+    briefMeme: (doigt) => `SAME RUN ON EVERY ${doigt ? "PHONE" : "KEYBOARD"}`,
     podiumRang: (r, sc) => `YOU ARE ${r}${rangSuffixe(r)} · ${sc} ROUND${sc === 1 ? "" : "S"}`,
     podiumAbsent: "CREATE AN ACCOUNT TO APPEAR HERE",
     pickPourMaitriser: (r) => `TO MASTER IT: ${r}`,
@@ -2145,7 +2158,7 @@ const DYN: Record<Lang, Dyn> = {
       reseau: "NO ANSWER. TRY AGAIN IN A MOMENT.",
     },
     amisSeul: "GIVE YOUR CODE TO A FRIEND, OR TYPE THEIRS.",
-    murJourTitre: "DAILY RUN · THE SAME FOR EVERYONE",
+    murJourTitre: "DAILY RUN",
     murJourMien: (score, essais) =>
       score !== null && score > 0
         ? `YOUR BEST TODAY · ${score} / 40${essais > 0 ? ` · ${essais} ${essais === 1 ? "TRY" : "TRIES"} LEFT` : ""}`
@@ -2157,8 +2170,9 @@ const DYN: Record<Lang, Dyn> = {
     recordPile: "THE STACK",
     recordUnite: "ROUNDS",
     recordUnitePile: "RULES HELD",
-    amisNote: "RANKED ON THE DAILY RUN — THE SAME FOR EVERYONE. THE BARS: THE LAST 7 DAYS. “30 D”: THE BEST OF THE MONTH.",
+    amisNote: "RANKED ON THE DAILY RUN, PHONES AND KEYBOARDS APART: THEY DO NOT GET THE SAME ROUNDS. THE BARS: THE LAST 7 DAYS. “30 D”: THE BEST OF THE MONTH.",
     amisPasJoue: "NOT YET",
+    amisAilleurs: (n, doigt) => `${doigt ? "PHONE" : "KEYS"} · ${n}`,
     amisCopie: "COPIED",
     amisAccepter: "ACCEPT",
     amisRefuser: "NO",
@@ -2249,7 +2263,7 @@ const DYN: Record<Lang, Dyn> = {
     cptSansCompte:
       "The game works without one. An account only keeps what you do when you switch browser or device.",
     cptCeQuiSerait:
-      "WHAT WOULD BE SAVED: YOUR RULE BOOK, YOUR STREAK AND YOUR BESTS. NOTHING ELSE.",
+      "WHAT WOULD BE SAVED: YOUR NAME, YOUR SIGN, YOUR RULE BOOK, YOUR STREAK AND YOUR BESTS. SIGNING IN SETS A TECHNICAL COOKIE, REMOVED WHEN YOU RETURN.",
     cptGoogle: "CONTINUE WITH GOOGLE",
     cptDiscord: "CONTINUE WITH DISCORD",
     cptSupprimerAvert1: "YOUR ACCOUNT, YOUR HISTORY AND YOUR SAVED RUNS WILL BE ERASED. ",
@@ -2412,8 +2426,6 @@ let debout = false;
 export function poseDebout(d: boolean): void {
   debout = d;
 }
-
-export const estDebout = (): boolean => debout;
 
 /** Clé de consigne couchée → clé debout. */
 const PHRASE_DEBOUT: Record<string, string> = {

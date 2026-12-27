@@ -335,6 +335,13 @@ describe("application", () => {
     const P = await import("../src/game/progress");
     expect(Object.keys(P.load().encountered).length).toBeGreaterThan(0);
 
+    // La règle du jour est déjà connue : une DÉCOUVERTE ferait passer l'écran de
+    // fin devant la carte de relance (éprouvé dans `jeu-defi.test.ts`).
+    const { dayIndex, ruleOfDay } = await import("../src/game/daily");
+    P.mutate((s) => {
+      s.encountered[ruleOfDay(dayIndex()).id] ??= { best: 1, cleared: false };
+    });
+
     document.getElementById("btnNiveauParcours")!.dispatchEvent(new MouseEvent("click", { bubbles: true }));
     /*
      * ⚠️ RIEN N'EST FERMÉ — directive de Pierre (30/09) : le tutoriel et le

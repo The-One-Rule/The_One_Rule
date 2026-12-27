@@ -22,6 +22,7 @@
  */
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { dirname, join, normalize } from "node:path";
+import ts from "typescript";
 import { describe, expect, it } from "vitest";
 
 const fichiers = (dossier: string): string[] =>
@@ -113,5 +114,88 @@ describe("les couches pures le restent", () => {
     // Et un commentaire qui en parle n'est pas un appel.
     const commente = "/** appelle Date.now() */\n// window.x\nconst a = 1;";
     expect(IMPUR.some(([re]) => re.test(sansCommentaires(commente)))).toBe(false);
+  });
+});
+
+/*
+ * LE CLIENT EST DÉCOUPÉ EN MODULES QUI S'APPELLENT EN ROND (ADR 0014).
+ *
+ * Un écran ouvre une partie, la partie revient à l'écran : ces cycles sont
+ * inoffensifs tant qu'on ne se sert d'un voisin qu'À L'APPEL. Au CHARGEMENT,
+ * l'ordre d'évaluation dépend des imports, et une constante lue trop tôt lève
+ * « Cannot access … before initialization » — au démarrage, donc page morte.
+ */
+describe("le client : src/app/", () => {
+  const APP = fichiers("src/app").map((f) => f.split("\\").join("/"));
+  const nom = (f: string): string => f.replace(/^src\/app\/|\.ts$/g, "");
+  const tousLesTs = (d: string): string[] =>
+    readdirSync(d).flatMap((n) => {
+      const p = `${d}/${n}`;
+      return statSync(p).isDirectory() ? tousLesTs(p) : /\.tsx?$/.test(p) ? [p] : [];
+    });
+
+  /** Les noms d'un module voisin lus pendant le chargement de `texte`. */
+  const lusAuChargement = (texte: string): string[] => {
+    const sf = ts.createSourceFile("x.ts", texte, ts.ScriptTarget.Latest, true);
+    const voisins = new Map<string, string>();
+    for (const s of sf.statements) {
+      if (!ts.isImportDeclaration(s) || s.importClause?.isTypeOnly) continue;
+      const de = (s.moduleSpecifier as ts.StringLiteral).text;
+      const noms = s.importClause?.namedBindings;
+      if (!/^\.\/(?!socle$|etat$)/.test(de) || !noms || !ts.isNamedImports(noms)) continue;
+      for (const e of noms.elements) if (!e.isTypeOnly) voisins.set(e.name.text, de);
+    }
+    const vus: string[] = [];
+    const visite = (n: ts.Node): void => {
+      if (ts.isImportDeclaration(n) || ts.isFunctionLike(n) || ts.isTypeNode(n)) return;
+      if (ts.isIdentifier(n) && voisins.has(n.text)) vus.push(`${voisins.get(n.text)}.${n.text}`);
+      ts.forEachChild(n, visite);
+    };
+    visite(sf);
+    return vus;
+  };
+
+  it("personne n'importe main.ts, sauf l'entrée de la page", () => {
+    const qui = tousLesTs("src").filter((f) => imports(f).some((m) => /^src\/main(\.ts)?$/.test(m)));
+    expect(qui).toEqual(["src/entry.tsx"]);
+  });
+
+  it("src/app/ n'est importé que par le démarrage et par lui-même", () => {
+    const hors = tousLesTs("src")
+      .filter((f) => f !== "src/main.ts" && !f.startsWith("src/app/"))
+      .filter((f) => imports(f).some((m) => m.startsWith("src/app/")));
+    expect(hors).toEqual([]);
+  });
+
+  it("le socle et l'état n'importent aucun autre module de src/app/ : ils se chargent d'abord", () => {
+    const hors = ["src/app/socle.ts", "src/app/etat.ts"].flatMap((f) =>
+      imports(f).filter((m) => m.startsWith("src/app/")).map((m) => `${f} → ${m}`),
+    );
+    expect(hors).toEqual([]);
+  });
+
+  it("chaque module est chargé : un module oublié perdrait ses écouteurs en silence", () => {
+    const vus = new Set<string>();
+    const suit = (f: string): void => {
+      if (vus.has(f)) return;
+      vus.add(f);
+      for (const m of imports(f)) if (m.startsWith("src/app/")) suit(`${m}.ts`);
+    };
+    suit("src/main.ts");
+    expect(APP.length).toBeGreaterThan(20);
+    expect(APP.filter((f) => !vus.has(f)).map(nom)).toEqual([]);
+  });
+
+  it("aucun module ne lit un voisin pendant son chargement", () => {
+    const fautes = APP.flatMap((f) =>
+      lusAuChargement(readFileSync(f, "utf8")).map((v) => `${nom(f)} lit ${v}`),
+    );
+    expect(fautes).toEqual([]);
+  });
+
+  it("ce détecteur voit bien ce qu'il cherche", () => {
+    const tete = 'import { a } from "./voisin";\nimport { $ } from "./socle";\n';
+    expect(lusAuChargement(`${tete}const b = a + 1;`)).toEqual(["./voisin.a"]);
+    expect(lusAuChargement(`${tete}$("x").onclick = () => a();\nlet t: typeof a;`)).toEqual([]);
   });
 });

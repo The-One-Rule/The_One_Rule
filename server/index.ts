@@ -18,8 +18,10 @@
  */
 
 import { choisitTable, echeanceDepart, RAPIDE_MIN } from "./rapide";
-import { adresseDe, EchecsParAdresse, REFUS_AVANT_COUPURE, SEAU_CAPACITE, SEAU_PAR_SECONDE, Seau } from "./debit";
+import { adresseDe, ConnexionsParAdresse, EchecsParAdresse, REFUS_AVANT_COUPURE, SEAU_CAPACITE, SEAU_PAR_SECONDE, Seau } from "./debit";
+import { codeBienForme, nouveauCode, nouvelIdentifiant, nouvelleGraine } from "./code";
 import { createServer } from "node:http";
+import type { IncomingMessage } from "node:http";
 import { WebSocketServer, WebSocket } from "ws";
 import type { RawData } from "ws";
 import { formatMetrics } from "./metrics";
@@ -97,7 +99,7 @@ const STARTED_AT = Date.now();
  * et « SALON INTROUVABLE » ressemble à une faute de frappe sur le code. Ce
  * champ la rend décidable en une commande (scripts/check-salons.mjs).
  */
-const INSTANCE = Math.random().toString(36).slice(2, 10);
+const INSTANCE = nouvelIdentifiant();
 
 /* ------------------------------------------------------------------ *
  * État
@@ -281,18 +283,6 @@ process.on("unhandledRejection", (err) => {
   console.error(`crash_evite ${err instanceof Error ? (err.stack ?? err.message) : String(err)}`);
 });
 
-const CODE_ALPHABET = "ABCDEFGHJKMNPQRSTUVWXYZ23456789"; // sans I/L/O/0/1 : un code se dicte à voix haute
-function newCode(): string {
-  for (let tries = 0; tries < 50; tries++) {
-    let c = "";
-    for (let i = 0; i < 4; i++) c += CODE_ALPHABET[Math.floor(Math.random() * CODE_ALPHABET.length)];
-    if (!rooms.has(c)) return c;
-  }
-  throw new Error("plus de codes disponibles");
-}
-
-const uid = (): string => Math.random().toString(36).slice(2, 10);
-
 /* ------------------------------------------------------------------ *
  * Diffusion
  * ------------------------------------------------------------------ */
@@ -462,7 +452,7 @@ function planifieDepart(room: Room, apresMatch = false): void {
 
 function nouveauSalon(client: Client, publique: boolean): Room {
   const room: Room = {
-    code: newCode(),
+    code: nouveauCode((c) => rooms.has(c)),
     clients: new Map([[client.id, client]]),
     hostId: client.id,
     match: null,
@@ -512,7 +502,7 @@ function startMatch(room: Room): void {
     return;
   }
   const ids = idsAssis(room);
-  const seed = (Math.random() * 2 ** 31) | 0;
+  const seed = nouvelleGraine();
   /*
    * Accueil du débutant. Le serveur n'a aucune mémoire entre les salons : il
    * ne peut donc pas VÉRIFIER qu'un joueur est nouveau, seulement le croire.
@@ -594,7 +584,7 @@ function startMatch(room: Room): void {
 
 function startMatchCoop(room: Room): void {
   const ids = idsAssis(room);
-  const seed = (Math.random() * 2 ** 31) | 0;
+  const seed = nouvelleGraine();
   room.coop = new MatchCoop(seed, ids);
   room.cursorPos.clear();
   const rules = room.coop.reglesPubliques();
@@ -932,6 +922,8 @@ const httpServer = createServer((req, res) => {
 
 /** Les échecs de `join` par adresse : voir `debit.ts`. */
 const echecsJoin = new EchecsParAdresse();
+/** Les sockets ouvertes par adresse : voir `debit.ts`. */
+const connexions = new ConnexionsParAdresse();
 
 /**
  * L'état du salon, regroupé : au plus une diffusion toutes les
@@ -958,8 +950,9 @@ const wss = new WebSocketServer({
   // Le type de `verifyClient` est une union de signatures, que TypeScript ne
   // sait pas propager à un paramètre déstructuré : on l'annote donc à la main,
   // au plus étroit de ce qu'on lit.
-  verifyClient: ({ origin }: { origin: string }) =>
-    originAllowed(origin, ALLOWED_ORIGINS, PRODUCTION),
+  verifyClient: ({ origin, req }: { origin: string; req: IncomingMessage }) =>
+    originAllowed(origin, ALLOWED_ORIGINS, PRODUCTION) &&
+    !connexions.pleine(adresseDe(req.headers, req.socket.remoteAddress)),
   // Le plus gros message légitime est le `profil` portant une photo : au plus
   // `PHOTO_MAX` caractères, plus son enveloppe. Le défaut de `ws` est de
   // 100 Mo — de quoi bloquer la boucle d'événements dans JSON.parse, et donc
@@ -1020,9 +1013,26 @@ metricsServer.on("error", (err) => {
   process.exit(1);
 });
 
+/*
+ * ⚠️ Un port qui ne s'ouvre pas doit TUER le processus.
+ *
+ * `ws` relaie l'erreur d'écoute du serveur HTTP ; sans écouteur elle levait, le
+ * filet `uncaughtException` la rattrapait, et le serveur restait en vie sans
+ * rien écouter — « crash évité » au journal, et personne ne peut jouer. Vivant
+ * mais sourd, l'hébergeur ne le relance pas ; mort, si.
+ */
+wss.on("error", (err: NodeJS.ErrnoException) => {
+  console.error(
+    err.code === "EADDRINUSE"
+      ? `ARRÊT : le port ${PORT} est déjà pris — un autre serveur (ou un autre e2e) tourne probablement encore.`
+      : `serveur_error ${err.stack ?? err.message}`,
+  );
+  process.exit(1);
+});
+
 wss.on("connection", (ws, req) => {
   const client: Client = {
-    id: uid(),
+    id: nouvelIdentifiant(),
     name: "ANONYME",
     ws,
     room: null,
@@ -1050,6 +1060,7 @@ wss.on("connection", (ws, req) => {
   client.glyph = glyphFor(client.id);
 
   clients.add(client);
+  connexions.entre(client.adresse);
   ws.on("pong", () => (client.alive = true));
   /*
    * ⚠️ SANS CET ÉCOUTEUR, UN SEUL CLIENT FAIT TOMBER TOUS LES SALONS.
@@ -1222,8 +1233,7 @@ wss.on("connection", (ws, req) => {
          * hostile (le corpus de l'e2e, un client bricolé) bloquerait le vrai
          * code tapé juste après par quelqu'un du même réseau.
          */
-        const bienForme = code.length === 4 && [...code].every((ch) => CODE_ALPHABET.includes(ch));
-        if (!bienForme || echecsJoin.bloquee(client.adresse, t)) {
+        if (!codeBienForme(code) || echecsJoin.bloquee(client.adresse, t)) {
           send(client, { t: "error", code: "room_unknown" });
           return;
         }
@@ -1287,7 +1297,7 @@ wss.on("connection", (ws, req) => {
          déterministe, le spectateur la reconstruit lui-même. On ne fait
          qu'enregistrer son choix pour l'afficher aux autres. */
       case "watch": {
-        // Borné : un identifiant fait 8 caractères, et cette valeur est
+        // Borné : un identifiant fait 12 caractères, et cette valeur est
         // retenue par connexion. Sans borne, chaque client pourrait faire
         // stocker au serveur près de 4 Ko à volonté.
         client.watching = String(msg.playerId ?? "").slice(0, 16) || null;
@@ -1535,6 +1545,7 @@ wss.on("connection", (ws, req) => {
 
   ws.on("close", guarded(() => {
     clients.delete(client);
+    connexions.sort(client.adresse);
 
     /*
      * Coupure pendant un match : on GARDE le siège au lieu de déclarer forfait.
@@ -1602,12 +1613,6 @@ function rejoindre(client: Client, room: Room): void {
     return;
   }
 
-  // AVANT toute reprise d'identifiant : leaveRoom retire l'entrée sous
-  // la clé `client.id`, donc il doit tourner tant que celle-ci vaut
-  // encore l'ancienne. L'appeler après laisserait une entrée morte dans
-  // le salon précédent, introuvable et jamais nettoyée.
-  leaveRoom(client);
-
   /*
    * ⚠️ LA CLÉ SUFFIT, même si l'ancienne socket paraît encore OUVERTE.
    *
@@ -1630,6 +1635,23 @@ function rejoindre(client: Client, room: Room): void {
         (c) => c.key === client.key && (c.ws.readyState !== WebSocket.OPEN || c.reprise),
       )
     : undefined;
+  /*
+   * Plein : on le dit SANS toucher à rien. Le départ du salon d'avant passait
+   * en premier : accepter l'invitation d'un ami dont la table venait de se
+   * remplir sortait donc aussi de la sienne (forfait compris si l'on jouait),
+   * et le client, prévenu d'un simple « complet », s'y croyait encore.
+   */
+  if (!fantome && room.clients.size >= MAX_PLAYERS) {
+    send(client, { t: "error", code: "room_full" });
+    return;
+  }
+
+  // AVANT toute reprise d'identifiant : leaveRoom retire l'entrée sous
+  // la clé `client.id`, donc il doit tourner tant que celle-ci vaut
+  // encore l'ancienne. L'appeler après laisserait une entrée morte dans
+  // le salon précédent, introuvable et jamais nettoyée.
+  leaveRoom(client);
+
   if (fantome) {
     if (fantome.ws.readyState === WebSocket.OPEN) {
       send(fantome, { t: "error", code: "remplace" });
@@ -1647,9 +1669,6 @@ function rejoindre(client: Client, room: Room): void {
     // L'identifiant vient de changer : le client doit le réapprendre,
     // sinon il ne se reconnaît pas dans les verdicts ni sur les plaques.
     send(client, { t: "welcome", id: client.id });
-  } else if (room.clients.size >= MAX_PLAYERS) {
-    send(client, { t: "error", code: "room_full" });
-    return;
   }
   room.clients.set(client.id, client);
   client.room = room;

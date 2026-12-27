@@ -22,6 +22,7 @@ import {
   policeDisplay,
   policeMono,
 } from "../src/render/polices";
+import { FICHIERS_CLIENT } from "./helpers/client";
 
 const css = readFileSync("src/style.css", "utf8");
 
@@ -66,7 +67,7 @@ describe("les polices ont une seule source", () => {
   });
 
   it("aucune chaîne de canvas ne cite une police en dur", () => {
-    for (const f of ["src/render/partage.ts", "src/render/scene.ts", "src/main.ts"]) {
+    for (const f of ["src/render/partage.ts", "src/render/scene.ts", ...FICHIERS_CLIENT]) {
       const src = readFileSync(f, "utf8");
       const dur = [...src.matchAll(/\.font\s*=\s*["'`][^"'`]*["'`]/g)].map((m) => m[0]);
       expect(dur, `${f} écrit une police en dur : ${dur.join(" · ")}`).toEqual([]);

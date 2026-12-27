@@ -18,8 +18,11 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { arriveEnJouant, mancheAttend } from "../src/game/premier-coup";
+import { sourceClient } from "./helpers/client";
 
-const main = readFileSync("src/main.ts", "utf8");
+// Tout le client : `main.ts` ne porte plus que le démarrage, le reste vit dans
+// `src/app/` (ADR 0014) — une fonction peut changer de module sans qu'on y pense.
+const main = sourceClient();
 
 function corps(signature: string): string {
   const i = main.indexOf(signature);
@@ -67,7 +70,7 @@ describe("le branchement", () => {
   it("le démarrage passe par la décision, APRÈS les liens et AVANT l'adresse", () => {
     const defi = main.indexOf("if (incoming) loadChallenge(incoming);");
     const invitation = main.indexOf("else if (invite && multi.available) multi.openFromInvite(invite);");
-    const coup = main.indexOf("else if (arriveEnJouant({ ecran: arrivee, nouveau: estNouveau(), lien: false })) ouvrePremierCoup();");
+    const coup = main.indexOf("else if (arriveEnJouant({ ecran: arrivee, nouveau: estNouveau(), lien: lienDeDefi })) ouvrePremierCoup();");
     const adresse = main.indexOf("else ouvreAdresse(arrivee);");
     expect(defi).toBeGreaterThan(-1);
     expect(invitation).toBeGreaterThan(defi);
@@ -107,8 +110,14 @@ describe("le branchement", () => {
     const show = corps("function show");
     expect(show).toContain('poseAdresse(id ?? (premierCoup ? "home" : "partie"));');
     expect(show).toContain("gardeEcranAllume((id === null && !premierCoup)");
-    // Quitter l'écran de jeu referme la manche d'arrivée.
-    expect(show).toContain("if (id !== null && premierCoup) fermeTuto();");
+    // Quitter l'écran de jeu referme le tutoriel — donc la manche d'arrivée,
+    // que `fermeTuto` referme en premier.
+    const quitte = show.indexOf("if (tuto && id !== null) {");
+    expect(quitte).toBeGreaterThan(-1);
+    expect(show.slice(quitte, quitte + 60)).toContain("fermeTuto();");
+    expect(corps("function fermeTuto")).toContain("fermePremierCoup();");
+    // Et il se referme AVANT que l'adresse et l'éveil ne lisent `premierCoup`.
+    expect(quitte).toBeLessThan(show.indexOf("gardeEcranAllume("));
   });
 
   it("rien n'est verrouillé : la barre du bas et les modes ne dépendent pas d'elle", () => {

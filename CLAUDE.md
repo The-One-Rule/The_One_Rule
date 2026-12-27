@@ -188,7 +188,7 @@ Get-ChildItem -Recurse -Include *.ts,*.mjs,*.css,*.html -Path src,server,shared,
 Vue d'ensemble pour un nouveau venu : `docs/ARCHITECTURE.md`. Les décisions
 structurantes ont chacune leur ADR dans `docs/adr/` (0002 moteur pur, 0003
 fil, 0004 instance unique, 0005 comptes, 0006 rejoué, 0007 HMAC, 0008
-négociation, 0011 base normalisée, 0012 Prisma, 0013 catalogue en base). La base : `docs/BASE-DE-DONNEES.md`. Ce qui suit est l'arborescence détaillée et ce qui ne s'écrit
+négociation, 0011 base normalisée, 0012 Prisma, 0013 catalogue en base, 0014 client découpé). La base : `docs/BASE-DE-DONNEES.md`. Ce qui suit est l'arborescence détaillée et ce qui ne s'écrit
 pas dans une ADR.
 
 ```
@@ -222,6 +222,14 @@ src/
   ranked/      elo, antibot, client
   analytics/   file groupée, sendBeacon, transport injectable
   compte/      client du compte : jeton local, revendication, file PERSISTÉE
+  ui/          le balisage, en composants React STATIQUES (ADR 0010)
+  app/         LE CLIENT, un module par écran ou par sujet (ADR 0014) :
+               `etat` (l'objet partagé `jeu`), `socle` (DOM, terrain, HUD),
+               `navigation` (`show`), `partie`, `boucle` (la seule),
+               `entrees`, `fin`, puis les écrans
+  main.ts      le DÉMARRAGE seulement, dans l'ordre ; ses imports « inutiles »
+               posent les écouteurs
+  multi.ts     les salons côté client
   env.ts       cleanEnv() — nettoie BOM/blancs des variables de build
 api/           fonctions Vercel : collect (EDGE) ; auth, authcb, moi, perf,
                amis, boutique (NODE, Prisma — imports relatifs en `.js`)
@@ -354,8 +362,10 @@ sur deux passages.
     rendu ailleurs. Corollaire : un habillage latéral doit vivre **hors flux**
     (comme `#app.has-gutters .plates`), jamais dans le flux.
 11. **Le run du jour reste identique pour tout le monde** — c'est ce qui donne
-    un sens aux scores et aux liens de défi. Seule exception admise : une règle
-    matériellement injouable sur l'appareil (voir `withoutHold`).
+    un sens aux scores et aux liens de défi. Seule exception admise : ce qui est
+    matériellement injouable sur l'appareil (règle à maintien, consignes
+    clavier). **Téléphones et claviers ne reçoivent donc pas les mêmes manches,
+    et ont chacun leur classement** (`cleDuJour(jour, appareil)`, §12).
 12. **Aucune fonctionnalité de jeu ne dépend du compte.** Le compte est une
     couche AU-DESSUS de l'identité d'appareil, jamais un remplacement, jamais
     un préalable. Personne ne décide jamais de rendre un compte obligatoire :
@@ -721,7 +731,8 @@ provisionne 2 par défaut, ce qui donne « SALON INTROUVABLE » entre amis. À
 revérifier après chaque `fly deploy`.
 
 ⚠️ `VITE_*` sont lues **à la compilation** : les changer sans redéployer ne
-fait rien.
+fait rien. Et changer `VITE_WS_URL` demande de changer AUSSI `connect-src` dans
+`vercel.json`, sinon le navigateur refuse la connexion.
 
 `report.mjs` porte une règle de décision écrite avant les chiffres, muette sous
 30 joueurs. Upstash accepte `KV_REST_API_*` ou `UPSTASH_REDIS_REST_*` ;
@@ -787,6 +798,156 @@ Deux façons propres de s'en passer, toutes deux en place :
 **Branche** `master`, travail en branches et PR. **Vérification** : la
 liste du §2, toute reprise par la CI.
 
+### `main.ts` découpé (27/12/2026) — branche `refonte/decoupe-main`
+
+Directive de Pierre : « découpe main.ts ». 8 696 lignes → 34 modules dans
+`src/app/` et 200 lignes de démarrage. Tout est dans l'ADR 0014 ; ce qui ne s'y
+lit pas :
+
+- **Où ranger une variable neuve** : dans son module. Elle ne rejoint `jeu`
+  (`etat.ts`) que le jour où un SECOND module doit l'ÉCRIRE. La lire ne suffit
+  pas : un `export let` se lit très bien d'ailleurs.
+- ⚠️ **Un test qui REFUSE un motif perd ses dents en silence quand un nom
+  change.** `screen` est devenu `jeu.screen` : les tests qui EXIGENT un motif
+  sont tombés, les deux qui en INTERDISENT un (`sync-ui`, `playtest-247`)
+  seraient restés verts pour toujours. Après tout renommage, chercher les
+  `not.toMatch` qui portent l'ancien nom.
+- ⚠️ **Il reste 0,6 Ko** avant le plafond du paquet : la prochaine
+  fonctionnalité devra le relever, avec sa raison (`scripts/taille-paquet.mjs`).
+
+### Audit complet du dépôt (27/12/2026) — branche `correctif/audit-complet`, jamais vu par un joueur
+
+Directive de Pierre : analyser, corriger et optimiser tout le dépôt. Un commit
+par point, avec ses chiffres. `VERSION_CONTENU` inchangée (`bi44iq`). Ce qui ne
+se déduit pas du code :
+
+- ⚠️ **LE REJEU SERVEUR NE RETROUVAIT PAS LE SCORE AFFICHÉ**, et aucun test ne
+  comparait les deux. Le client jugeait sur une horloge absolue, le serveur sur
+  des instants arrondis : 12 au serveur pour 14 à l'écran, 10 pour 40 après un
+  onglet masqué. `Session` compte maintenant en temps RELATIF, et
+  `tests/rejeu-client.test.ts` joue une vraie partie puis la fait rejouer. Toute
+  évolution de `Session` passe par ce test.
+- ⚠️ **UNE SEULE LIGNE ARRÊTAIT L'ARCHIVE DES MESURES.** `jsonb` refuse le
+  caractère nul et une moitié d'emoji, et `slice(0, 280)` fabrique la seconde.
+  **Couper un texte, puis le nettoyer (`\p{Cs}`), jamais l'inverse.** Même
+  famille : majuscules AVANT la coupe, « ß » en donne deux et la base refusait
+  le pseudo — le compte ne pouvait pas naître.
+- **Le téléphone d'un autre** : connecté sur l'appareil de quelqu'un, rien ne
+  monte ni ne descend, et on n'y voit plus sa propre progression. L'afficher
+  serait une fonctionnalité, à décider.
+- **Le retour de connexion porte un témoin** : un cookie technique de dix
+  minutes, posé seulement quand on part se connecter. Une connexion commencée
+  dans un navigateur et finie dans un autre est refusée. L'écran de connexion
+  annonce ce cookie ; les textes MESURE ne parlent plus que de la mesure.
+- **Téléphones et claviers ont chacun leur classement du jour** (décision de
+  Pierre, 27/12) : podium, répartition, rival, amis. Le serveur range un run
+  d'après le drapeau `clavier` qui a servi à le rejouer ; la lecture demande le
+  sien (`?appareil=doigt`, absent = clavier). ⚠️ La clé du clavier n'a pas
+  bougé : les runs de téléphone d'AVANT y restent, donc le jour du déploiement
+  mélange encore les deux. ⚠️ Un joueur peut avoir DEUX performances le même
+  jour : `jours_classes` les compte toutes les deux. Chez les amis, qui a joué
+  sur l'autre appareil s'affiche avec son score mais sans rang (`ailleurs`) :
+  « PAS JOUÉ » serait faux. La semaine reste tous appareils confondus.
+- **Un run douteux n'efface plus un run humain** (`prendLaPlace`, écrite une
+  fois pour les deux dépôts) ; un run humain, même moins bon, reprend sa place.
+- ⚠️ **SE DÉCONNECTER l'a toujours fait PARTOUT** (`revoke` périme tous les
+  jetons) : le bouton le dit maintenant. Un « juste ici » serait à construire.
+- **La CSP vit dans `vercel.json`** et nomme le serveur de salons : changer
+  `VITE_WS_URL` sans elle coupe le multijoueur en PRODUCTION seulement.
+  `tests/entetes.test.ts` la compare à `fly.toml`. ⚠️ `vite` ne sert pas ces
+  en-têtes : un écran qui charge quelque chose d'ailleurs marchera en local.
+- **Le nom de règle des plaques était à opacité nulle** depuis une transition
+  jamais terminée. Remis, terrain et plaques mesurés identiques au pixel sur
+  sept formats.
+- **D1 et D7 vont monter, la session médiane baisser** au déploiement, sans que
+  les joueurs aient changé : un onglet gardé d'un jour à l'autre compte
+  désormais comme un retour, et `visit_end` part à chaque visite.
+- **Performance** : la première revendication d'un compte passe de 44 requêtes à
+  13. Côté client, rien à gagner et rien de gagné : 1,3 ms par image et premier
+  affichage inchangé à processeur ×4.
+- ⚠️ **Trois échecs du contrat sous PGlite existent aussi sur `master`** (RGPD,
+  rôles, base saturée) : ce sont des limites de PGlite. Le job `base` de la CI,
+  sur un vrai PostgreSQL, tranche.
+- ⚠️ **Git Bash réécrit `VITE_COLLECT_URL=/api/collect`** en chemin Windows : le
+  paquet construit ainsi n'est pas celui de production. Poser
+  `MSYS2_ENV_CONV_EXCL='*'` avant de construire à la main.
+
+### Second audit Data Engineer de la base (16/12/2026 au soir) — six branches
+
+Audit de `master` @ `aabae4a`, en rejouant les migrations sur un
+PostgreSQL vierge. Le schéma est sain ; les risques étaient OPÉRATIONNELS.
+Six branches, une par sujet, fusionnables dans n'importe quel ordre
+(essayé ensemble : aucun conflit, 1 595 tests, couverture tenue) :
+
+| branche | ce qu'elle fait |
+|---|---|
+| `correctif/archive-jamais-muette` | secret absent ⇒ « Mesure quotidienne » ROUGE, plus un avertissement |
+| `correctif/ecritures-compte-supprime` | `posePerf` & co. n'écrivent plus sur un compte supprimé (course réelle) |
+| `feat/archive-lisible` | `pull-base.mjs` : `report.mjs` lit enfin la table `evenement` |
+| `correctif/reconciliation-achat-gratuit` | un achat à 0 pièce n'est plus une « erreur » |
+| `feat/sauvegarde-base` | dump hebdomadaire, RESTAURÉ et contrôlé à chaque fois, chiffré `age` |
+| `securite/roles-moindre-privilege` | migration 6 : `tor_app` / `tor_archive` / `tor_lecture`, codes du catalogue en `RESTRICT` |
+
+Ce qui ne se lit pas dans les commits :
+
+- ⚠️ **Le contrat du dépôt tourne sous `tor_app`**, plus en propriétaire.
+  Une migration qui crée une table utilisée par le code doit lui donner
+  ses droits ET sa politique RLS (sans politique : zéro ligne, sans
+  erreur). Un test fige les droits exacts : un droit en trop le fait tomber.
+- ⚠️ **Le grand livre est en insertion seule pour l'API.** Une évolution
+  qui voudrait corriger un achat passe par un mouvement compensatoire,
+  jamais par un `update`.
+- **Une course qui ne mord pas ne prouve rien** : celle de la suppression
+  passait 25/25 SANS le correctif, l'ordre de lancement favorisant toujours
+  le même. Elle alterne désormais.
+- **Le contrôle de sauvegarde a trouvé un défaut du flux à son premier
+  essai** (un dump `--schema=public` ne se restaure pas sur un schéma
+  existant) : c'est exactement pourquoi la sauvegarde se restaure à chaque
+  passage.
+- Non éprouvé d'ici : les deux flux dans Actions, `base:derive` (§3), et
+  un rôle personnalisé derrière le pooler Supabase.
+
+**À faire par Pierre**, dans cet ordre :
+1. lancer « Mesure quotidienne » à la main — elle n'a jamais tourné, et
+   chaque jour non recopié dans les 40 jours est perdu ;
+2. vérifier que `DATABASE_URL` n'est cochée que pour *Production* sur Vercel ;
+3. `age-keygen`, l'environnement `sauvegarde` et ses deux secrets
+   (DEPLOIEMENT.md §6), puis lancer « Sauvegarde de la base » à la main ;
+4. après fusion : `DIRECT_URL=… npm run base:migre` (migration 6), puis la
+   bascule des rôles (DEPLOIEMENT.md §2 bis, point 4). ⚠️ Le flux du matin
+   archive ET réconcilie avec un seul secret : il lui faut le propriétaire,
+   ou deux secrets.
+
+**Décisions encore ouvertes** : durée de conservation de `evenement`
+(RGPD : `appareil` est un identifiant pseudonyme, `avis_mot` du texte
+libre) ; limite de débit sur `/api/collect` (des lignes injectées sont
+désormais archivées pour toujours) ; retrait d'`ancien_id` et de sa
+séquence ; carnet à double source.
+
+### ⚠️ Plus rien ne remontait au compte depuis le 25/11 (16/12/2026)
+
+Trouvé par la réconciliation, lancée sur la production : 144 règles de
+carnet sans carte projetée, dont deux comptes REVENUS depuis le 25/11 —
+0 carte chacun, révision figée (53 avant et après une ouverture du profil).
+En base : une seule projection en tout, le 25/11 à 12 h 26 ; plus aucune
+performance depuis le 16/11.
+
+- **Cause** : la migration 0006 a fait passer les comptes de `u_<hex>` à
+  l'UUID. Le jeton est normalisé (`decoupe`), mais la sauvegarde d'un
+  appareil rattaché AVANT gardait `revendiquePar = "u_<hex>"`. `synchronise`
+  comparait brut, prenait l'appareil pour celui d'un AUTRE (le garde du
+  téléphone prêté) et ne faisait plus que DESCENDRE. Sans une erreur, 200 à
+  chaque appel. Le commentaire d'`idCompte` annonçait pourtant qu'il
+  convertirait « les sauvegardes qui ont noté `revendiquePar` » — personne
+  ne l'appelait là. **Les documents mentent, même les commentaires.**
+- **Correctif** : `normaliseSave` passe `revendiquePar` par `idCompte`. Rien
+  n'a été perdu : la progression est restée sur les appareils, et la fusion
+  (union, maximum) la remonte au premier passage après le déploiement. Les
+  projections se rempliront d'elles-mêmes ; la réconciliation dira quand.
+- Dents : sans la conversion, le test (sauvegarde écrite à la main sous
+  l'ancienne forme) tombe sur `expected undefined to be 23` — le symptôme.
+  L'ancienne forme d'un AUTRE compte reste un autre compte (testé).
+
 ### Les copies se réconcilient chaque matin (16/12/2026) — branche `feat/reconciliation`
 
 Audit Data Engineer, point 4. `scripts/reconciliation.mjs` compare en
@@ -799,11 +960,9 @@ grand livre, record et statistique ↔ performances, collection ↔ carnet) ;
 - **Erreur** (rouge) = impossible par construction ; **avertissement** =
   écart expliqué. Un compte qui a tout écrit par le dépôt ne lève RIEN,
   sinon le contrôle crierait au loup chaque matin (testé).
-- ⚠️ **Trouvé en l'écrivant, NON corrigé — une décision** : un run meilleur
-  mais DOUTEUX écrase la performance humaine du jour (une ligne par compte
-  et par jour). Le record garde la valeur humaine sans plus rien pour la
-  prouver, et le joueur SORT du podium de ce jour. Le test le fige : il
-  tombera le jour où c'est corrigé.
+- **Trouvé en l'écrivant, corrigé le 27/12** : un run meilleur mais DOUTEUX
+  écrasait la performance humaine du jour. Le contrôle « record sans preuve »
+  peut encore trouver des écarts d'avant cette date.
 - Ce qu'un CHECK tient déjà n'est pas recontrôlé (`runs_verifies ≥
   jours_classes` : mon premier test l'a appris en se faisant refuser).
 - Dents : chaque copie faussée à la main tombe sous SON code ; un contrôle
@@ -1784,8 +1943,8 @@ Un commit par priorité. Ce qui ne se déduit pas du code :
 - **Le vote imposteur** se clôt aussi au départ d'un votant (si les présents
   ont tous voté) et au bout de `OBSERVATION_MAX_MS` (90 s).
 - **Point 10, premier pas seulement** : `lancementRefuse` (render/jour.ts)
-  remplace trois copies du verrou du jour dans main.ts. `initMulti` et
-  `finishRun` restent à découper — une direction.
+  remplace trois copies du verrou du jour. `main.ts` est découpé depuis (ADR
+  0014) ; `initMulti` et `finishRun` restent à découper — une direction.
 
 ### La navigation aux places habituelles, et trois écrans réparés (01/10/2026)
 
@@ -2312,8 +2471,7 @@ rejouait dans le catalogue complet sous la règle brute. Mesuré sur 200 graines
 divergence dès la manche 3 (au plus tard la 7), 200 sur 200 — **tout run du
 jour mobile avait un score vérifié faux**, donc podium et amis faux. La
 revendication porte `capacites: { clavier, maintien, encre }` (absent = clavier,
-comme avant). Reste une direction : la clé de comparabilité ne sépare pas
-téléphone et clavier, qui ne jouent pas les mêmes manches.
+comme avant). La clé de comparabilité les sépare depuis le 27/12/2026.
 
 ### Le double appui — première consigne neuve, multijoueur seulement (25/09/2026)
 

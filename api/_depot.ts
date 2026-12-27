@@ -78,6 +78,29 @@ export interface Perf {
   creeLe: number;
 }
 
+/** « Mieux », dans l'ordre de l'index de classement — écrit une fois pour les deux dépôts. */
+export const mieuxQue = (
+  n: { valeur: number; valeur2: number },
+  avant: { valeur: number; valeur2: number },
+): boolean => n.valeur > avant.valeur || (n.valeur === avant.valeur && n.valeur2 < avant.valeur2);
+
+/**
+ * Ce run prend-il la place de celui qui est déjà rangé sous la même clé ?
+ *
+ * ⚠️ UN RUN DOUTEUX NE REMPLACE JAMAIS UN RUN HUMAIN, même meilleur : la table
+ * n'a qu'une ligne par clé, et l'écraser faisait sortir le joueur du podium et
+ * laissait son record sans preuve. L'inverse remplace toujours : un humain,
+ * même moins bon, est le seul des deux qui se classe. À verdict égal, le
+ * meilleur gagne.
+ */
+export const prendLaPlace = (
+  n: { valeur: number; valeur2: number; verdictBot: string },
+  avant: { valeur: number; valeur2: number; verdictBot: string },
+): boolean => {
+  const humain = n.verdictBot === "humain";
+  return humain === (avant.verdictBot === "humain") ? mieuxQue(n, avant) : humain;
+};
+
 /**
  * Une ligne de classement — et RIEN de plus.
  *
@@ -123,7 +146,8 @@ export interface Depot {
    * même clé. Renvoie `true` si quelque chose a été écrit.
    *
    * « Améliorer » et non « remplacer » : c'est la même loi que la fusion des
-   * agrégats. Un second envoi moins bon ne doit pas effacer le premier.
+   * agrégats. Un second envoi moins bon ne doit pas effacer le premier, ni un
+   * run douteux un run humain (`prendLaPlace`).
    */
   posePerf(p: Perf): Promise<boolean>;
   /** L'historique personnel, du plus récent au plus ancien. */
@@ -363,7 +387,7 @@ export class DepotMemoire implements Depot {
 
   async majIdentite(id: string, pseudo: string, apparence: Apparence): Promise<void> {
     const u = this.users.get(id);
-    if (!u) return;
+    if (!u || u.supprimeLe) return;
     u.pseudo = pseudo;
     u.apparence = structuredClone(apparence);
   }
@@ -415,18 +439,18 @@ export class DepotMemoire implements Depot {
 
   /** La loi de `performance_pose`, sans `await` intermédiaire : donc atomique. */
   async posePerf(p: Perf): Promise<boolean> {
+    // Un compte SUPPRIMÉ ne reçoit plus rien : sinon une suppression tombée
+    // entre la lecture du compte par la route et cette écriture recréerait
+    // performance, statistique et record d'un compte effacé (audit du 16/12).
+    const u = this.users.get(p.utilisateurId);
+    if (!u || u.supprimeLe) return false;
     const i = this.perfs.findIndex((x) => x.utilisateurId === p.utilisateurId && x.cle === p.cle);
     const st = this.stats.get(p.utilisateurId) ?? { runsVerifies: 0, joursClasses: 0 };
     st.runsVerifies += 1;
     if (i < 0) st.joursClasses += 1;
     this.stats.set(p.utilisateurId, st);
     if (i >= 0) {
-      const avant = this.perfs[i]!;
-      // Le même ordre que l'index de classement : valeur décroissante, puis
-      // départage croissant sur la durée.
-      const mieux =
-        p.valeur > avant.valeur || (p.valeur === avant.valeur && p.valeur2 < avant.valeur2);
-      if (!mieux) return false;
+      if (!prendLaPlace(p, this.perfs[i]!)) return false;
       this.perfs[i] = { ...p };
     } else {
       this.perfs.push({ ...p });
@@ -435,7 +459,7 @@ export class DepotMemoire implements Depot {
     if (p.verdictBot === "humain") {
       const parMode = this.meilleurs.get(p.utilisateurId) ?? new Map<string, { valeur: number; valeur2: number }>();
       const m = parMode.get(p.mode);
-      if (!m || p.valeur > m.valeur || (p.valeur === m.valeur && p.valeur2 < m.valeur2)) {
+      if (!m || mieuxQue(p, m)) {
         parMode.set(p.mode, { valeur: p.valeur, valeur2: p.valeur2 });
       }
       this.meilleurs.set(p.utilisateurId, parMode);
@@ -504,6 +528,8 @@ export class DepotMemoire implements Depot {
   private amities = new Set<string>(); // "a→b"
 
   async codeAmi(id: string, hasard: () => number): Promise<string> {
+    const u = this.users.get(id);
+    if (!u || u.supprimeLe) throw new Error("code ami : compte inconnu");
     const deja = this.codes.get(id);
     if (deja) return deja;
     const pris = new Set(this.codes.values());

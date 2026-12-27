@@ -23,6 +23,9 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import pg from "pg";
+// Dans l'ordre où PRISMA les applique (localeCompare), pas celui d'un .sort().
+import { trieCommePrisma } from "../scripts/migrations-ordre.mjs";
+import { CONSERVATION, purge } from "../scripts/purge-evenements.mjs";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { DepotMemoire, utilisateurNeuf } from "../api/_depot";
 import { DepotPrisma, clientPour } from "../api/_depot-prisma";
@@ -30,9 +33,11 @@ import type { Depot, Perf } from "../api/_depot";
 import { agregatsVides } from "../shared/compte";
 import type { Agregats } from "../shared/compte";
 import { FICHIER, ecrisModule, litCatalogue } from "../scripts/catalogue.mjs";
-import { archive } from "../scripts/archive-evenements.mjs";
+import { JOURS_RELUS, archive } from "../scripts/archive-evenements.mjs";
+import { lignesArchivees, litArguments } from "../scripts/pull-base.mjs";
 import { bilan, erreurs, reconcilie } from "../scripts/reconciliation.mjs";
 import { MAX_IMPORT_PIECES } from "../shared/boutique";
+import { estSaturation } from "../api/_panne";
 
 const URL_BASE = process.env.TOR_BASE_TEST_URL?.trim() || null;
 
@@ -54,7 +59,7 @@ async function reconstruit(url: string): Promise<void> {
   await c.connect();
   try {
     await c.query("drop schema if exists public cascade; create schema public;");
-    for (const d of readdirSync(MIGRATIONS, { withFileTypes: true }).filter((x) => x.isDirectory()).map((x) => x.name).sort()) {
+    for (const d of trieCommePrisma(readdirSync(MIGRATIONS, { withFileTypes: true }).filter((x) => x.isDirectory()).map((x) => x.name))) {
       await c.query(readFileSync(join(MIGRATIONS, d, "migration.sql"), "utf8"));
       if (d === JUSQUA) break;
     }
@@ -85,15 +90,51 @@ async function sql<T = Record<string, unknown>>(texte: string, valeurs: unknown[
   }
 }
 
+/**
+ * LE DÉPÔT TOURNE SOUS `tor_app` (migration 6), pas en propriétaire : c'est
+ * le rôle des fonctions Vercel. Un droit ou une politique RLS qui manque fait
+ * donc tomber le contrat lui-même — et un rôle sans politique ne lèverait
+ * même pas : il verrait ZÉRO ligne, des comptes « absents ». Les aides de
+ * test (`vide`, `sql`) restent en propriétaire : elles font ce que l'API ne
+ * peut pas faire. Sur une base d'AVANT la migration 6 (`TOR_BASE_JUSQUA`),
+ * le rôle n'existe pas : le dépôt reprend l'adresse du propriétaire.
+ */
+const MDP_APP = "tor_app_contrat";
+let urlDepot: string | null = null;
+
+async function urlApp(url: string): Promise<string> {
+  const c = new pg.Client({ connectionString: url });
+  await c.connect();
+  try {
+    // Les rôles sont GLOBAUX au serveur : ils survivent à la reconstruction du
+    // schéma. La question n'est donc pas « le rôle existe-t-il ? » mais « la
+    // migration 6 lui a-t-elle donné ses droits dans CETTE base ? » (mesuré :
+    // la première forme faisait tomber 26 tests sous `TOR_BASE_JUSQUA`).
+    const r = await c.query(`select exists (select 1 from pg_roles where rolname = 'tor_app')
+      and has_table_privilege('tor_app', 'public.utilisateur'::regclass, 'update') as pret`);
+    if (!r.rows[0].pret) return url;
+    await c.query(`alter role tor_app login password '${MDP_APP}'`);
+  } finally {
+    await c.end();
+  }
+  const u = new URL(url);
+  u.username = "tor_app";
+  u.password = MDP_APP;
+  return u.toString();
+}
+
 type Fabrique = () => Promise<Depot>;
 const FABRIQUES: Array<[string, Fabrique]> = [["mémoire", async () => new DepotMemoire()]];
 if (URL_BASE) {
   FABRIQUES.push(["postgres", async () => {
     await vide(URL_BASE);
-    return new DepotPrisma(clientPour(URL_BASE));
+    return new DepotPrisma(clientPour(urlDepot!));
   }]);
-  beforeAll(() => reconstruit(URL_BASE), 60_000);
-  afterAll(() => clientPour(URL_BASE).$disconnect());
+  beforeAll(async () => {
+    await reconstruit(URL_BASE);
+    urlDepot = await urlApp(URL_BASE);
+  }, 60_000);
+  afterAll(() => clientPour(urlDepot ?? URL_BASE).$disconnect());
 }
 
 const A = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
@@ -231,6 +272,22 @@ describe.each(FABRIQUES)("le dépôt (%s)", (nom, fabrique) => {
       expect((await d.collection(D)).meilleurs).toEqual([]);
     });
 
+    it("⚠️ un run douteux, même meilleur, n'efface pas la performance humaine du jour", async () => {
+      const cle = "daily|v|j:300";
+      await cree(A, B);
+      await d.posePerf(perf(A, 9, 500));
+      expect(await d.posePerf(perf(A, 40, 1, { verdictBot: "douteux" }))).toBe(false);
+      expect(await d.posePerf(perf(A, 39, 1, { verdictBot: "automatisé" }))).toBe(false);
+      expect((await d.classement(cle, 10)).map((e) => e.valeur)).toEqual([9]);
+      // Un run humain reprend la place d'un douteux, même s'il fait moins bien.
+      await d.posePerf(perf(B, 40, 1, { verdictBot: "douteux" }));
+      expect(await d.posePerf(perf(B, 6, 500))).toBe(true);
+      expect((await d.classement(cle, 10)).map((e) => e.valeur)).toEqual([9, 6]);
+      expect((await d.collection(B)).meilleurs).toEqual([{ mode: "daily", valeur: 6, valeur2: 500 }]);
+      // Tout est compté, rien ne compte un jour deux fois.
+      expect((await d.collection(A)).statistique).toEqual({ runsVerifies: 3, joursClasses: 1 });
+    });
+
     it("les performances des amis : le run du jour, humain, depuis un jour", async () => {
       await cree(A, B);
       await d.posePerf(perf(A, 5, 1, { jour: 290, cle: "daily|v|j:290" }));
@@ -359,6 +416,24 @@ describe.each(FABRIQUES)("le dépôt (%s)", (nom, fabrique) => {
       expect(neuf.id).toBe(C);
       await d.supprime(D);
     });
+
+    /*
+     * Audit du 16/12/2026 au soir, P2-5. Les routes lisent le compte AVANT
+     * d'écrire ; une écriture qui arrive après la suppression (la course que
+     * le test de CONCURRENCE plus bas provoque pour de vrai) ne doit rien
+     * rendre au compte effacé.
+     */
+    it("un compte supprimé ne reçoit plus aucune écriture", async () => {
+      await cree(A);
+      await d.supprime(A);
+      expect(await d.posePerf(perf(A, 9, 9))).toBe(false);
+      await d.majIdentite(A, "REVENU", { glyphe: 5, carte: "sang" });
+      await expect(d.codeAmi(A, () => 0.5)).rejects.toThrow(/inconnu/);
+      await d.touche(A);
+      expect(await d.collection(A)).toEqual({ cartes: [], chapitres: [], meilleurs: [], statistique: null });
+      expect(await d.mesPerfs(A, 10)).toEqual([]);
+      expect(await d.classement("daily|v|j:300", 10)).toEqual([]);
+    });
   });
 
   // ------------------------------------------------------------------
@@ -484,6 +559,12 @@ describe.each(FABRIQUES)("le dépôt (%s)", (nom, fabrique) => {
       await d.posePerf(perf(A, 12, 30));
       await d.posePerf(perf(A, 7, 10, { cle: "daily|v|j:301", jour: 301 }));
       await d.majAgregats(A, 0, carnet({ sang: { best: 12, cleared: true, pieges: 3, runs: 4 } } as Agregats["carnet"]));
+      // Un achat GRATUIT (audit du 16/12 au soir, P3-9) : `acheteSkin` n'écrit
+      // AUCUN mouvement à 0 pièce (`delta <> 0` l'interdirait). Le contrôle
+      // « achat » exigeait exactement un mouvement : la tâche du matin aurait
+      // été rouge chaque jour dès le premier style gratuit achetable.
+      await sql("delete from skin_utilisateur where utilisateur_id = $1", [B]);
+      expect((await d.acheteSkin(B, "sticker", cle(9))).issue).toBe("ok");
 
       const c = new pg.Client({ connectionString: URL_BASE! });
       await c.connect();
@@ -539,17 +620,13 @@ describe.each(FABRIQUES)("le dépôt (%s)", (nom, fabrique) => {
         await expect(c.query("update utilisateur set pieces = 0")).rejects.toThrow(/read-only/);
         await c.query("rollback");
 
-        // ⚠️ CONNU, et produit par le dépôt lui-même : un run MEILLEUR mais
-        // douteux écrase la performance humaine du jour (une ligne par jour),
-        // le record garde la valeur humaine, sans plus rien pour la prouver —
-        // et le compte sort du podium de ce jour. Le jour où c'est corrigé,
-        // cette assertion tombe : c'est voulu.
+        // Un run MEILLEUR mais douteux n'écrase pas la performance humaine du
+        // jour : le record garde sa preuve et C garde sa place au podium.
         await cree(C);
         await d.posePerf(perf(C, 9, 9));
-        await d.posePerf(perf(C, 15, 9, { verdictBot: "douteux" }));
-        expect(await ecarts()).toEqual(["projection_manquante", "record_sans_preuve"]);
-        // Le podium du jour : A (12) et B (3) ; le 9 humain de C a disparu.
-        expect((await d.classement("daily|v|j:300", 10)).map((x) => x.valeur)).toEqual([12, 3]);
+        expect(await d.posePerf(perf(C, 15, 9, { verdictBot: "douteux" }))).toBe(false);
+        expect(await ecarts()).toEqual(["projection_manquante"]);
+        expect((await d.classement("daily|v|j:300", 10)).map((x) => x.valeur)).toEqual([12, 9, 3]);
 
         // Le bilan public ne contient AUCUN identifiant de compte.
         await c.query("update utilisateur set pieces = pieces + 1 where id = $1", [A]);
@@ -638,11 +715,17 @@ describe.each(FABRIQUES)("le dépôt (%s)", (nom, fabrique) => {
         expect(second.bilan.reduce((n, b) => n + b.nouvelles, 0)).toBe(0);
 
         // Un passage plus tard, le 16 est écoulé ; une ligne illisible est
-        // comptée sans empêcher les autres.
+        // comptée sans empêcher les autres. ⚠️ Un avis coupé au milieu d'un
+        // emoji et un caractère nul, eux, arrêtaient TOUTE la recopie.
+        redis.set("ev:2026-12-13", [
+          ligne("avis_mot", "e", Date.UTC(2026, 11, 13, 8), { texte: "super \ud83d" }),
+          ligne("avis_mot", "f\u0000", Date.UTC(2026, 11, 13, 9), { texte: "a\u0000b" }),
+        ]);
         redis.set("ev:2026-12-14", ["pas du json", ligne("visit_end", "d", Date.UTC(2026, 11, 14, 8))]);
         const lendemain = await archive({ lireListes, client, maintenant: maintenant + 86_400_000 });
         expect(lendemain.illisibles).toBe(1);
         expect(lendemain.bilan.filter((b) => b.nouvelles > 0)).toEqual([
+          { jour: "2026-12-13", lues: 2, nouvelles: 2 },
           { jour: "2026-12-14", lues: 2, nouvelles: 1 },
           { jour: "2026-12-16", lues: 1, nouvelles: 1 },
         ]);
@@ -652,6 +735,8 @@ describe.each(FABRIQUES)("le dépôt (%s)", (nom, fabrique) => {
         );
         expect(rangees).toEqual([
           { jour: "2026-11-06", rang: 0, ev: "first_open", appareil: "c", regle: null },
+          { jour: "2026-12-13", rang: 0, ev: "avis_mot", appareil: "e", regle: null },
+          { jour: "2026-12-13", rang: 1, ev: "avis_mot", appareil: "f", regle: null },
           { jour: "2026-12-14", rang: 1, ev: "visit_end", appareil: "d", regle: null },
           { jour: "2026-12-15", rang: 0, ev: "first_open", appareil: "a", regle: null },
           { jour: "2026-12-15", rang: 1, ev: "run_start", appareil: "a", regle: "sang" },
@@ -662,6 +747,90 @@ describe.each(FABRIQUES)("le dépôt (%s)", (nom, fabrique) => {
       }
     });
 
+    /*
+     * L'archive RELUE (audit du 16/12/2026 au soir, P2-4) : sans lecteur, la
+     * table `evenement` gardait des mesures que personne ne pouvait compter.
+     * `pull-base.mjs` doit rendre les lignes que la collecte a écrites — le
+     * même objet JSON, dans l'ordre de réception —, sans le témoin de la CI.
+     */
+    it.skipIf(!!JUSQUA)("l'archive se relit dans l'ordre, sans le témoin, par lots et entre deux bornes", async () => {
+      await sql("truncate evenement");
+      const ligne = (ev: string, id: string, at: number) => JSON.stringify({ id, day: 3, ev, at, rule: "azur" });
+      const parJour: Array<[string, string[]]> = [
+        ["2026-12-10", [ligne("first_open", "a", Date.UTC(2026, 11, 10)), ligne("sonde", "sonde", Date.UTC(2026, 11, 10, 1))]],
+        ["2026-12-11", [ligne("run_start", "a", Date.UTC(2026, 11, 11)), ligne("run_end", "a", Date.UTC(2026, 11, 11, 0, 2)), ligne("visit_end", "b", Date.UTC(2026, 11, 11, 3))]],
+        ["2026-12-12", [ligne("day_return", "a", Date.UTC(2026, 11, 12))]],
+      ];
+      const redis = new Map(parJour.map(([j, l]) => [`ev:${j}`, l]));
+      const client = new pg.Client({ connectionString: URL_BASE! });
+      await client.connect();
+      try {
+        await archive({ lireListes: async (cles) => cles.map((c) => redis.get(c) ?? []), client, maintenant: Date.UTC(2026, 11, 13, 5) });
+        const relu = async (bornes: Parameters<typeof lignesArchivees>[1]) => {
+          const out: unknown[] = [];
+          for await (const l of lignesArchivees(client, bornes)) out.push(JSON.parse(l));
+          return out;
+        };
+        const attendu = parJour.flatMap(([, l]) => l).map((l) => JSON.parse(l)).filter((e) => e.ev !== "sonde");
+        // Des lots de DEUX : la reprise par clé traverse les jours sans perdre
+        // ni répéter une ligne (un `offset` mal tenu ferait l'un ou l'autre).
+        expect(await relu({ parLot: 2 })).toEqual(attendu);
+        expect(await relu({ parLot: 1 })).toEqual(attendu);
+        expect(await relu({ depuis: "2026-12-11", jusqua: "2026-12-11" })).toEqual(attendu.slice(1, 4));
+        expect(await relu({ depuis: "2026-12-12" })).toEqual(attendu.slice(4));
+        await expect(relu({ depuis: "12/11/2026" })).rejects.toThrow(/AAAA-MM-JJ/);
+      } finally {
+        await client.end();
+      }
+      expect(litArguments(["--depuis", "2026-11-01", "--jusqua", "2026-11-30"])).toEqual({ depuis: "2026-11-01", jusqua: "2026-11-30" });
+      expect(() => litArguments(["--tout"])).toThrow(/inconnu/);
+      expect(() => litArguments(["--depuis"])).toThrow(/attend/);
+    });
+
+    /*
+     * L'OUBLI (RGPD, décision du 17/12/2026) : mesures 13 mois, mots libres
+     * des avis 3 mois — sous `tor_archive`, le rôle du flux du matin.
+     */
+    it.skipIf(!!JUSQUA)("la purge oublie les mesures à 13 mois et les mots libres à 3, au jour près", async () => {
+      await sql("truncate evenement");
+      const ligne = (jour: string, rang: number, ev: string) =>
+        sql("insert into evenement (jour, rang, recu_le, ev, appareil, donnees) values ($1::date, $2, $1::date, $3, 'abc', '{}')", [jour, rang, ev]);
+      // Référence : le 17/12/2026. 13 mois avant : le 17/11/2025. 3 mois avant : le 17/09/2026.
+      await ligne("2025-11-16", 0, "run_end");   // 13 mois + 1 jour → part
+      await ligne("2025-11-17", 0, "run_end");   // pile 13 mois → reste
+      await ligne("2026-09-16", 0, "avis_mot");  // mot libre de 3 mois + 1 jour → part
+      await ligne("2026-09-16", 1, "avis");      // la NOTE du même jour → reste (elle suit les mesures)
+      await ligne("2026-09-17", 0, "avis_mot");  // mot libre de pile 3 mois → reste
+      await ligne("2026-12-16", 0, "avis_mot");  // la veille → reste
+      const u = new URL(URL_BASE!);
+      await sql("alter role tor_archive login password 'tor_archive_contrat'");
+      u.username = "tor_archive";
+      u.password = "tor_archive_contrat";
+      const c = new pg.Client({ connectionString: u.toString() });
+      await c.connect();
+      try {
+        const r = await purge(c, { maintenant: Date.UTC(2026, 11, 17, 5, 17) });
+        expect(r).toEqual({ mesures: 1, avisLibres: 1, avant: { mesures: "2025-11-17", avisLibres: "2026-09-17" } });
+        // Rejouée le même jour, elle ne trouve plus rien.
+        expect(await purge(c, { maintenant: Date.UTC(2026, 11, 17, 5, 17) })).toMatchObject({ mesures: 0, avisLibres: 0 });
+      } finally {
+        await c.end();
+      }
+      const restent = await sql<{ j: string; ev: string }>("select jour::text as j, ev from evenement order by jour, rang");
+      expect(restent).toEqual([
+        { j: "2025-11-17", ev: "run_end" },
+        { j: "2026-09-16", ev: "avis" },
+        { j: "2026-09-17", ev: "avis_mot" },
+        { j: "2026-12-16", ev: "avis_mot" },
+      ]);
+      // ⚠️ L'archive relit les JOURS_RELUS derniers jours dans Redis : une
+      // durée plus courte serait défaite au passage suivant (elle recopierait
+      // ce qu'on vient d'oublier). 3 mois en font au moins 89.
+      expect(CONSERVATION.avisLibres * 29).toBeGreaterThan(JOURS_RELUS);
+      expect(CONSERVATION.mesures).toBeGreaterThan(CONSERVATION.avisLibres);
+      expect(CONSERVATION.mesures).toBeLessThanOrEqual(25); // le plafond de la mesure sans consentement
+    });
+
     it.skipIf(!!JUSQUA)("la base refuse une rangée d'archive mal formée", async () => {
       const pose = (rang: number, ev: string, appareil: string, donnees: string) =>
         sql("insert into evenement (jour, rang, recu_le, ev, appareil, donnees) values ('2026-01-01', $1, now(), $2, $3, $4::jsonb)",
@@ -670,6 +839,147 @@ describe.each(FABRIQUES)("le dépôt (%s)", (nom, fabrique) => {
       await expect(pose(900, "", "a", "{}")).rejects.toThrow(/evenement_ev/);
       await expect(pose(901, "x", "a".repeat(17), "{}")).rejects.toThrow(/evenement_appareil/);
       await expect(pose(902, "x", "a", "[1]")).rejects.toThrow(/evenement_donnees_objet/);
+    });
+
+    /*
+     * LES RÔLES (migration 6, audit du 16/12 au soir, P1-3). Le contrat
+     * prouve que `tor_app` a ASSEZ de droits (il tourne sous lui) ; ceci
+     * prouve qu'il n'en a PAS TROP — un droit en trop ne fait tomber aucun
+     * autre test (mesuré : `update` sur `achat` ajouté, 48 verts sur 48).
+     */
+    it.skipIf(!!JUSQUA)("les rôles : exactement leurs droits, et ce qu'ils ne peuvent pas faire", async () => {
+      const droits = await sql<{ role: string; t: string; d: string }>(`
+        select grantee as role, table_name as t, string_agg(privilege_type, ',' order by privilege_type) as d
+        from information_schema.role_table_grants
+        where grantee in ('tor_app', 'tor_archive') and table_schema = 'public'
+        group by 1, 2 order by 1, 2`);
+      const lu = Object.fromEntries(droits.map((x) => [`${x.role}.${x.t}`, x.d]));
+      const S = "SELECT", SI = "INSERT,SELECT", SID = "DELETE,INSERT,SELECT", SIU = "INSERT,SELECT,UPDATE", TOUT = "DELETE,INSERT,SELECT,UPDATE";
+      expect(lu).toEqual({
+        "tor_app.utilisateur": SIU, "tor_app.lien_plateforme": SID, "tor_app.performance": TOUT,
+        "tor_app.statistique": TOUT, "tor_app.meilleur_score": TOUT, "tor_app.amitie": SID,
+        "tor_app.demande_ami": SID, "tor_app.skin_utilisateur": SID,
+        // Le grand livre : on y AJOUTE, on ne le réécrit jamais.
+        "tor_app.achat": SI, "tor_app.mouvement_pieces": SI,
+        "tor_app.carte_utilisateur": TOUT, "tor_app.progression_chapitre": TOUT,
+        "tor_app.archive_demande_ami_0008": "DELETE,SELECT",
+        "tor_app.regle": S, "tor_app.carte": S, "tor_app.chapitre": S, "tor_app.skin": S,
+        "tor_app.mode_jeu": S, "tor_app.mode_jeu_regle": S,
+        // Lire, ajouter (l'archive) et SUPPRIMER (la purge RGPD, migration 7).
+        "tor_archive.evenement": "DELETE,INSERT,SELECT",
+      });
+      // tor_lecture lit TOUT, et rien d'autre.
+      const lecture = await sql<{ d: string }>(`select distinct privilege_type as d from information_schema.role_table_grants
+        where grantee = 'tor_lecture' and table_schema = 'public'`);
+      expect(lecture.map((x) => x.d)).toEqual(["SELECT"]);
+      // Par OID, pas par nom : PostgreSQL ne garantit pas l'ordre du `where`, et
+      // un nom construit était évalué aussi sur les tables système (mesuré).
+      const nonLues = await sql(`select c.relname from pg_class c
+        where c.relnamespace = 'public'::regnamespace and c.relkind = 'r'
+          and not has_table_privilege('tor_lecture', c.oid, 'select')`);
+      expect(nonLues).toEqual([]);
+
+      // Sous chaque rôle, pour de vrai : refus nommés, et le RLS laisse voir.
+      const sous = async (role: string, ...requetes: Array<[string, RegExp | null]>) => {
+        const u = new URL(URL_BASE!);
+        await sql(`alter role ${role} login password '${role}_contrat'`);
+        u.username = role;
+        u.password = `${role}_contrat`;
+        const c = new pg.Client({ connectionString: u.toString() });
+        await c.connect();
+        try {
+          for (const [q, refus] of requetes) {
+            if (refus) await expect(c.query(q), q).rejects.toThrow(refus);
+            else await c.query(q);
+          }
+        } finally {
+          await c.end();
+        }
+      };
+      await cree(A);
+      const refuse = /permission denied/;
+      await sous("tor_app",
+        ["select count(*) from regle", null],
+        ["update achat set prix_paye = 0", refuse],
+        ["delete from mouvement_pieces", refuse],
+        ["delete from utilisateur", refuse],
+        ["update regle set nom_fr = 'X'", refuse],
+        ["select 1 from evenement", refuse],
+        ["create table intrus (x int)", refuse],
+        ["drop table performance", /must be owner/]);
+      await sous("tor_archive",
+        // Ce que `archive-evenements.mjs` fait, à la lettre.
+        ["insert into evenement (jour, rang, recu_le, ev, appareil, donnees) values ('2026-01-02', 0, now(), 'x', 'a', '{}') on conflict (jour, rang) do nothing", null],
+        ["select count(*)::int as n, max(jour)::text as dernier from evenement", null],
+        ["select 1 from utilisateur", refuse],
+        // Supprimer oui (la purge), vider d'un coup non : TRUNCATE n'est pas DELETE.
+        ["delete from evenement where jour < '1970-01-02'", null],
+        ["truncate evenement", refuse]);
+      await sous("tor_lecture",
+        ["select count(*) from utilisateur", null],
+        ["update utilisateur set pseudo = 'X'", refuse],
+        ["truncate evenement", refuse]);
+      // Sous tor_lecture, le RLS laisse voir les lignes (une politique manquante
+      // rendrait 0, en silence) — vérifié par la réconciliation et la
+      // sauvegarde, qui tournent sous ce rôle ; ici, le compte créé ci-dessus.
+      const u = new URL(URL_BASE!);
+      u.username = "tor_lecture";
+      u.password = "tor_lecture_contrat";
+      const c = new pg.Client({ connectionString: u.toString() });
+      await c.connect();
+      try {
+        expect((await c.query("select count(*)::int as n from utilisateur")).rows[0].n).toBe(1);
+        expect((await c.query("select count(*)::int as n from regle")).rows[0].n).toBeGreaterThan(0);
+      } finally {
+        await c.end();
+      }
+    });
+
+    /*
+     * LE TRI DES PANNES SUR LES ERREURS RÉELLES (test de charge du 16/12 au
+     * soir). `tests/panne.test.ts` éprouve `estSaturation` sur des formes
+     * recopiées ; ici, elles sortent de VRAIES pannes provoquées à travers
+     * Prisma et l'adaptateur `pg` de production. Une montée de version qui
+     * changerait leur forme tombe ici, pas en production sous un flot.
+     */
+    it.skipIf(!!JUSQUA)("une base saturée se reconnaît sur ses vraies erreurs, un bug SQL non", async () => {
+      const db = clientPour(urlDepot!);
+      const leve = async (f: () => Promise<unknown>): Promise<unknown> => {
+        try {
+          await f();
+        } catch (e) {
+          return e;
+        }
+        throw new Error("aucune erreur levée");
+      };
+      // statement timeout (57014), provoqué en abaissant le délai de la transaction
+      const delai = await leve(() => db.$transaction(async (tx) => {
+        await tx.$executeRawUnsafe("set local statement_timeout = 50");
+        await tx.$queryRaw`select pg_sleep(1)::text`;
+      }));
+      expect(estSaturation(delai), String(delai)).toBe(true);
+      // transaction plus longue que son propre délai (P2028)
+      const expiree = await leve(() => db.$transaction(async (tx) => {
+        await tx.$queryRaw`select pg_sleep(0.4)::text`;
+      }, { timeout: 100 }));
+      expect(estSaturation(expiree), String(expiree)).toBe(true);
+      // serveur injoignable
+      const ailleurs = clientPour("postgresql://personne:rien@127.0.0.1:1/aucune");
+      const injoignable = await leve(() => ailleurs.$queryRaw`select 1`);
+      await ailleurs.$disconnect();
+      expect(estSaturation(injoignable), String(injoignable)).toBe(true);
+      // TÉMOIN : un vrai bug SQL porte le MÊME code Prisma (P2010) et doit rester un 500
+      const bug = await leve(() => db.$queryRaw`select 1 / 0`);
+      expect((bug as { code?: string }).code).toBe("P2010");
+      expect(estSaturation(bug)).toBe(false);
+    }, 30_000);
+
+    it.skipIf(!!JUSQUA)("un code du catalogue ne se renomme pas sous une performance (migration 6)", async () => {
+      await cree(A);
+      await d.posePerf(perf(A, 9, 9));
+      // Avant : `on update cascade` réécrivait en silence la table opposable.
+      await expect(sql("update regle set code = 'sangneuf' where code = 'sang'")).rejects.toThrow(/performance_regle_fkey/);
+      await expect(sql("update mode_jeu set code = 'dailyneuf' where code = 'daily'")).rejects.toThrow(/performance_mode_fkey/);
     });
 
     /*
@@ -741,6 +1051,20 @@ describe.each(FABRIQUES)("le dépôt (%s)", (nom, fabrique) => {
         expect(r.filter(Boolean)).toHaveLength(1);
         expect((await d.parId(x))?.revision).toBe(1);
         expect((await d.collection(x)).cartes).toHaveLength(1);
+      }
+    }, 60_000);
+
+    it("CONCURRENCE — une suppression et un run simultanés : rien ne survit au compte", async () => {
+      for (let t = 0; t < TOURS; t++) {
+        const [x] = (await neufs(1)) as [string];
+        // L'ordre de LANCEMENT alterne : lancée en premier, la performance
+        // prenait toujours le verrou d'abord, et la course ne voyait jamais la
+        // fenêtre (mesuré : sans le correctif, 25 tours verts sur 25).
+        const run = () => d.posePerf(perf(x, 10, 5));
+        await Promise.all(t % 2 ? [run(), d.supprime(x)] : [d.supprime(x), run()]);
+        for (const table of ["performance", "statistique", "meilleur_score"]) {
+          expect(await sql(`select 1 from ${table} where utilisateur_id = $1`, [x]), table).toHaveLength(0);
+        }
       }
     }, 60_000);
 

@@ -6,7 +6,6 @@
  * elles renvoient `null` et l'appelant retombe sur l'entraînement.
  */
 
-import { divisionOf, START_RATING } from "./elo";
 import type { Division } from "./elo";
 import type { LoggedInput } from "../engine/verify";
 
@@ -77,12 +76,3 @@ export const submitRun = (payload: {
   /** Le run servi par `queue` : le serveur relit son score et son classement. */
   opponentRunId?: string;
 }): Promise<SubmitResult | null> => post<SubmitResult>("submit", payload);
-
-/** Profil local affiché tant que le serveur n'a pas répondu. */
-export const localProfile = (name: string, rating = START_RATING): PublicProfile => ({
-  name,
-  rating,
-  games: 0,
-  wins: 0,
-  division: divisionOf(rating),
-});

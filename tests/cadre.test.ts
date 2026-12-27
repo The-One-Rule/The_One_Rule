@@ -10,6 +10,7 @@ import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
 import { FIELD_H, FIELD_W } from "../src/engine/types";
 import { FIELD_GUTTER, poseCadre } from "../src/render/scene";
+import { sourceClient } from "./helpers/client";
 
 describe("poseCadre", () => {
   it("zoom 1 reproduit le letterbox centré", () => {
@@ -53,7 +54,7 @@ describe("poseCadre", () => {
 });
 
 describe("lot C — sources", () => {
-  const main = readFileSync("src/main.ts", "utf8");
+  const main = sourceClient();
   const css = readFileSync("src/style.css", "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
   const scene = readFileSync("src/render/scene.ts", "utf8");
 

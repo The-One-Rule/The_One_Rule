@@ -30,6 +30,7 @@ import type { Agregats, CarnetEntree, EscalierEntree } from "../shared/compte.js
 import { PALIER_SOMMET } from "../src/game/escalier.js";
 import { DAILY_ESSAIS } from "../src/engine/difficulty.js";
 import { consomme } from "./_debit.js";
+import { protege } from "./_panne.js";
 import { depotConfigure } from "./_depot-prisma.js";
 import type { Depot, Utilisateur } from "./_depot.js";
 import { jetonDeLaRequete, signeJeton, verifieJeton } from "./_jeton.js";
@@ -70,11 +71,13 @@ const MAX_CLE = 96;
 /** Un run du jour fait 40 manches ; l'entraînement n'est pas borné, mais pas infini. */
 const MAX_VALEUR = 100_000;
 const MAX_SERIE = 3650;
+/** Les actions qui écrivent, chacune avec SON quota (`api/_debit.ts`). */
+const ECRITURES: readonly string[] = ["fusion", "identite", "suppression"];
 
-const json = (data: unknown, status = 200): Response =>
+const json = (data: unknown, status = 200, entetes: Record<string, string> = {}): Response =>
   new Response(JSON.stringify(data), {
     status,
-    headers: { "Content-Type": "application/json", "Cache-Control": "no-store" },
+    headers: { "Content-Type": "application/json", "Cache-Control": "no-store", ...entetes },
   });
 
 const entier = (v: unknown, max: number): number => {
@@ -209,18 +212,20 @@ export function litAgregats(brut: unknown): Agregats {
  */
 async function fusionneEtEcrit(
   depot: Depot,
-  id: string,
+  /** Le compte que la route vient de lire : le premier essai part de lui. */
+  lu: Utilisateur,
   apport: Agregats,
 ): Promise<Utilisateur | null> {
-  for (let essai = 0; essai < 3; essai++) {
-    const u = await depot.parId(id);
-    if (!u) return null;
+  let u: Utilisateur | null = lu;
+  for (let essai = 0; essai < 3 && u; essai++) {
     const cible = fusionne(u.agregats, apport);
-    if (await depot.majAgregats(id, u.revision, cible)) {
+    if (await depot.majAgregats(u.id, u.revision, cible)) {
       return { ...u, agregats: cible, revision: u.revision + 1 };
     }
+    // Quelqu'un est passé entre-temps : la révision a bougé, on relit.
+    u = await depot.parId(lu.id);
   }
-  return depot.parId(id);
+  return u;
 }
 
 /* ------------------------------------------------------------------ *
@@ -269,6 +274,17 @@ export async function traite(
 
   const url = new URL(req.url);
   const action = url.searchParams.get("a");
+
+  // Le quota AVANT la base (le `sub` d'un jeton vérifié est sûr) : une
+  // écriture consomme celui de son action, une lecture celui des lectures.
+  // Seules les écritures étaient limitées, et APRÈS la lecture du compte.
+  //
+  // ⚠️ L'action vient du CLIENT : une action qui n'a pas de quota (inconnue, ou
+  // `profil` envoyée en POST) compte comme une lecture. Elle passait sans
+  // aucune limite, et lisait quand même le compte en base.
+  const ecriture = req.method === "POST" && ECRITURES.includes(action ?? "");
+  const debit = await consomme(env, ecriture ? action! : "lecture", r.sub);
+  if (!debit.ok) return json({ error: "trop de requetes" }, 429, { "Retry-After": "60" });
 
   let u = await depot.parId(r.sub);
   if (!u || u.supprimeLe) return json({ error: "inconnu" }, 401);
@@ -327,15 +343,9 @@ export async function traite(
   const corps = litObjet(brut || "{}");
   if (!corps) return json({ error: "bad json" }, 400);
 
-  // Seules les ÉCRITURES sont limitées, et le sujet est le compte — jamais une
-  // IP : ces routes exigent déjà un jeton, donc le compte est un sujet plus
-  // précis et moins intrusif. Voir `api/_debit.ts`.
-  const debit = await consomme(env, action, u.id);
-  if (!debit.ok) return json({ error: "trop de requetes" }, 429);
-
   /* --- la revendication : une progression d'appareil rejoint un compte --- */
   if (action === "fusion") {
-    const apres = await fusionneEtEcrit(depot, u.id, litAgregats(corps.agregats));
+    const apres = await fusionneEtEcrit(depot, u, litAgregats(corps.agregats));
     if (!apres) return json({ error: "inconnu" }, 401);
     u = apres;
 
@@ -407,8 +417,8 @@ export async function traite(
   return json({ error: "action inconnue" }, 404);
 }
 
-const entree = (req: Request): Promise<Response> =>
-  traite(req, process.env as Record<string, string | undefined>);
+/* Saturation → 503 + `Retry-After`, le reste → 500, en JSON (`api/_panne.ts`). */
+const entree = protege("moi", (req) => traite(req, process.env as Record<string, string | undefined>));
 
 /**
  * Le format `fetch` : en runtime Node, Vercel lirait une fonction exportée

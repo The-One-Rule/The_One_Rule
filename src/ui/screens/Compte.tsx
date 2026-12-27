@@ -155,7 +155,7 @@ export function Compte() {
                 id="btnCompteQuitter"
                 data-i18n="compte.deconnexion"
               >
-                SIGN OUT
+                SIGN OUT EVERYWHERE
               </button>
               {" "}
               {/*

@@ -11,8 +11,9 @@
  */
 import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
+import { sourceClient } from "./helpers/client";
 
-const main = readFileSync("src/main.ts", "utf8");
+const main = sourceClient();
 const file = readFileSync("src/compte/file.ts", "utf8");
 const progress = readFileSync("src/game/progress.ts", "utf8");
 
@@ -37,7 +38,7 @@ describe("l'UI suit la sync", () => {
     expect(fn).toMatch(/renderCompte\(/);
     expect(fn).toMatch(/show\(\s*["']compte["']\s*\)/);
     expect(fn).toMatch(/await synchronise\(/);
-    expect(fn).toMatch(/screen === ["']compte["']/);
+    expect(fn).toMatch(/jeu\.screen === ["']compte["']/);
     // Doctrine n°12 : on n'attend PAS la sync AVANT le premier rendu.
     const premier = fn.indexOf("renderCompte(");
     const sync = fn.indexOf("await synchronise(");
@@ -66,7 +67,7 @@ describe("l'UI suit la sync", () => {
     expect(fn).toMatch(/repeintChiffres\(/);
     // L'ancien garde `if (screen === "home") renderHome()` en fin de fonction
     // laissait compte / solo / classement avec les chiffres d'avant la sync.
-    expect(fn).not.toMatch(/if\s*\(\s*screen\s*===\s*["']home["']\s*\)\s*renderHome\s*\(\s*\)\s*;?\s*\}/);
+    expect(fn).not.toMatch(/if\s*\(\s*jeu\.screen\s*===\s*["']home["']\s*\)\s*renderHome\s*\(\s*\)\s*;?\s*\}/);
   });
 });
 
@@ -111,8 +112,8 @@ describe("day n'est plus une constante de session", () => {
 
   it("rafraichitJour pose day = dayIndex() puis ensureDay", () => {
     const fn = corps(main, "function rafraichitJour");
-    expect(fn).toMatch(/day = dayIndex\(\)/);
-    expect(fn).toMatch(/ensureDay\(s,\s*day\)/);
+    expect(fn).toMatch(/jeu\.day = dayIndex\(\)/);
+    expect(fn).toMatch(/ensureDay\(s,\s*jeu\.day\)/);
   });
 });
 
@@ -219,6 +220,6 @@ describe("le lancement du jour refuse un compteur à zéro", () => {
   });
 
   it("l'écran de fin lit les restants via vueDuJour, pas essaisDuJour nu", () => {
-    expect(main).toMatch(/essaisRestants = mode === "daily" \? vueDuJour\(s, day\)\.restants/);
+    expect(main).toMatch(/essaisRestants = mode === "daily" \? vueDuJour\(s, jeu\.day\)\.restants/);
   });
 });

@@ -19,11 +19,11 @@
  * des 64 places que `api/moi.ts` accepte. Une seule partie d'escalade suffisait.
  */
 import { describe, expect, it } from "vitest";
-import { readFileSync } from "node:fs";
 import { combineRules } from "../src/engine/rules/combine";
 import { ONE_RULES } from "../src/engine/rules";
 import { pileEscalade } from "../src/engine/escalade";
 import { mulberry32 } from "../src/engine/rng";
+import { sourceClient } from "./helpers/client";
 
 describe("l'identifiant d'une pile n'est pas une règle", () => {
   it("il est fabriqué, et il n'existe nulle part au catalogue", () => {
@@ -67,7 +67,7 @@ describe("l'identifiant d'une pile n'est pas une règle", () => {
 });
 
 describe("ce que le code s'interdit désormais", () => {
-  const source = readFileSync("src/main.ts", "utf8");
+  const source = sourceClient();
 
   it("la vignette refuse un identifiant absent du catalogue", () => {
     /*

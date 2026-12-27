@@ -35,7 +35,7 @@
  */
 
 /**
- * Les écrans du jeu, tels que `main.ts` les nomme.
+ * Les écrans du jeu, tels que `app/etat.ts` les nomme.
  *
  * `null` est l'écran de PARTIE — le canvas seul, sans habillage. Il a une
  * adresse lui aussi : sans elle, le bouton précédent du navigateur sauterait

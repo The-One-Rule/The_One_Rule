@@ -67,11 +67,16 @@ export const CONTROLES = [
     code: "achat",
     gravite: "erreur",
     titre: "achat sans son débit exact au grand livre",
-    pourquoi: "Un achat = un mouvement, du même compte, de −prix_payé.",
+    pourquoi: "Un achat payant = un mouvement, du même compte, de −prix_payé ; un achat gratuit = aucun (`delta <> 0`).",
+    // ⚠️ À 0 pièce, `acheteSkin` n'écrit AUCUN mouvement — un delta nul est
+    // refusé par la base. Exiger « exactement un » rendait la tâche du matin
+    // rouge chaque jour dès le premier achat gratuit (audit du 16/12 au soir).
     sql: `
       select a.utilisateur_id, a.prix_paye, count(m.id)::int as mouvements, coalesce(sum(m.delta), 0)::int as debit
       from achat a left join mouvement_pieces m on m.achat_id = a.id and m.utilisateur_id = a.utilisateur_id
-      group by a.id having count(m.id) <> 1 or coalesce(sum(m.delta), 0) <> -a.prix_paye`,
+      group by a.id
+      having count(m.id) <> case when a.prix_paye > 0 then 1 else 0 end
+          or coalesce(sum(m.delta), 0) <> -a.prix_paye`,
   },
   {
     code: "record_absent",
@@ -110,9 +115,9 @@ export const CONTROLES = [
     code: "record_sans_preuve",
     gravite: "avertissement",
     titre: "record qu'aucune performance humaine ne justifie plus",
-    pourquoi: "Une performance n'a qu'UNE ligne par compte et par jour : un run meilleur "
-      + "mais jugé douteux l'écrase, et le record garde la valeur humaine d'avant, "
-      + "dont la preuve a disparu. Connu, non corrigé (décision à prendre).",
+    pourquoi: "Jusqu'au 27/12/2026, un run meilleur mais jugé douteux écrasait la "
+      + "performance humaine du jour, et le record gardait une valeur sans preuve. Le dépôt "
+      + "ne le fait plus : seuls des écarts d'AVANT cette date sont attendus ici.",
     sql: `
       select ms.utilisateur_id, m.code as mode, ms.valeur as record, b.valeur as meilleure_humaine
       from meilleur_score ms join mode_jeu m on m.id = ms.mode_jeu_id
@@ -133,7 +138,8 @@ export const CONTROLES = [
     code: "statistique",
     gravite: "erreur",
     titre: "jours classés ≠ nombre de performances",
-    pourquoi: "Un jour classé = une performance (runs ≥ jours, lui, est un CHECK de la base).",
+    pourquoi: "Un jour classé = une performance, donc deux quand le même jour est joué au téléphone "
+      + "et au clavier (runs ≥ jours, lui, est un CHECK de la base).",
     sql: `
       select s.utilisateur_id, s.jours_classes, s.runs_verifies, count(p.id)::int as performances
       from statistique s left join performance p on p.utilisateur_id = s.utilisateur_id

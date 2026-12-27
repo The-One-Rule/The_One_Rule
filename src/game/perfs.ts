@@ -35,14 +35,33 @@ export type ModePerf = "daily" | "training" | "escalade";
 export type Regime = Record<string, string | number | boolean>;
 
 /**
- * Le run du jour : même graine et même règle pour tout le monde, donc le seul
- * mode dont deux résultats se comparent DIRECTEMENT. Le jour entre dans la
- * clé — c'est ce qui en fera un classement quotidien le jour venu, et c'est
- * aussi ce qui borne naturellement la triche : une soumission par compte et
- * par jour.
+ * Sur quoi le run a été joué. Le téléphone tire dans le catalogue tactile : à
+ * graine égale, il ne reçoit PAS les mêmes manches qu'un clavier.
  */
-export const cleDuJour = (jour: number): string =>
-  cleComparaison({ mode: "daily", regime: {}, versionContenu: VERSION_CONTENU, jour });
+export type Appareil = "clavier" | "doigt";
+
+/** Lit un appareil venu du réseau. Absent ou inconnu vaut clavier, comme partout. */
+export const litAppareil = (v: unknown): Appareil => (v === "doigt" ? "doigt" : "clavier");
+
+/**
+ * Le run du jour : même graine et même règle pour tout le monde, donc le seul
+ * mode dont deux résultats se comparent DIRECTEMENT — à appareil égal. Le jour
+ * entre dans la clé : c'est ce qui en fait un classement quotidien, et ce qui
+ * borne la triche à une soumission par compte, par jour et par appareil.
+ *
+ * La clé du clavier est celle d'avant la séparation (27/12/2026), au caractère
+ * près : les performances déjà rangées, téléphones compris, y restent.
+ */
+export const cleDuJour = (jour: number, appareil: Appareil): string =>
+  cleComparaison({
+    mode: "daily",
+    regime: appareil === "doigt" ? { doigt: 1 } : {},
+    versionContenu: VERSION_CONTENU,
+    jour,
+  });
+
+/** Les clés d'un même jour, tous appareils confondus. */
+export const clesDuJour = (jour: number): string[] => [cleDuJour(jour, "clavier"), cleDuJour(jour, "doigt")];
 
 /**
  * L'entraînement porte son allure. `PACE_DEFAULT` n'a rien de privilégié ici :

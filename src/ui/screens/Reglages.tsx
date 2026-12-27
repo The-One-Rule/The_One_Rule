@@ -2,11 +2,11 @@ import type { Libelle } from "../libelle";
 import { Screen } from "./Screen";
 
 interface ReglageProps {
-  /** Id du bouton : c'est lui que `main.ts` branche et dont il pose `aria-checked`. */
+  /** Id du bouton : c'est lui que `app/reglages.ts` branche et dont il pose `aria-checked`. */
   id: string;
   nom: Libelle;
   quoi: Libelle;
-  /** État affiché avant que `main.ts` ne lise la sauvegarde. */
+  /** État affiché avant que `app/reglages.ts` ne lise la sauvegarde. */
   coche?: boolean;
 }
 
@@ -127,7 +127,7 @@ export function Reglages() {
           <p className="eyebrow rgl__groupe" data-i18n="rgl.allure">DEFAULT PACE · TRAINING</p>
           <div className="opts" id="rglAllure" />
           <p className="rgl__note" data-i18n="rgl.allureQuoi">
-            It only applies to training. The daily run is the same for everyone.
+            It only applies to training. The daily run sets its own, the same for everyone.
           </p>
         </div>
         <div className="rgl__section">
@@ -160,7 +160,7 @@ export function Reglages() {
             <Reglage
               id="btnMetrics"
               nom={["rgl.compter", "COUNT MY GAMES"]}
-              quoi={["rgl.compterQuoi", " A random local id. No account, no cookie, nothing sold. "]}
+              quoi={["rgl.compterQuoi", " A random local id. Measuring uses no account and no cookie, nothing is sold. "]}
             />
           </div>
         </div>

@@ -11,7 +11,7 @@
  * ÉPREUVE : un score sans son mode est un chiffre faux (§12). Une ligne vide
  * se tait plutôt que d'afficher « 0 » — un zéro se lit comme un échec.
  *
- * PUR, et testé : aucune lecture de stockage, aucune langue. `main.ts` fournit
+ * PUR, et testé : aucune lecture de stockage, aucune langue. `app/classement.ts` fournit
  * les chiffres et compose les libellés.
  */
 

@@ -17,7 +17,6 @@ import {
   encode,
 } from "../../shared/protocol";
 import type { ClientMsg, Glyph, RoomSettings, ServerMsg } from "../../shared/protocol";
-import { glyphFor } from "./glyph";
 
 /* ------------------------------------------------------------------ *
  * Horloge
@@ -278,11 +277,6 @@ export class NetClient {
    */
   vote(playerId: string): void {
     this.send({ t: "vote", playerId });
-  }
-
-  /** Signe visuel local, dérivé de l'identifiant du joueur. */
-  glyph(): Glyph {
-    return glyphFor(this.myId);
   }
 
   /**

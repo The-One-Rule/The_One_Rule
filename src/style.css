@@ -1789,13 +1789,9 @@ body {
   color: inherit;
 }
 
+/* EN LIGNE : en bloc, un nom trop long serait tranché net au lieu de finir par « … ». */
 .plate__rule-text {
-  display: inline-block;
-  transition: opacity 150ms linear;
-}
-
-.plate__rule-text.is-fading {
-  opacity: 0;
+  display: inline;
 }
 
 .plate__row {
@@ -5662,9 +5658,6 @@ button.chip:active:not(:disabled) {
     opacity: 1;
     transform: translateX(-50%);
   }
-  .plate__rule-text {
-    transition: none;
-  }
 
   /* Les cartes ne se posent plus : elles sont là. `backwards` les laisserait
      invisibles si l'animation était seulement neutralisée — même piège pour
@@ -6219,7 +6212,7 @@ button.chip:active:not(:disabled) {
 /*
  * LA BARRE HAUTE.
  *
- * Elle vit DANS le flux de l'ecran (voir `show()` dans main.ts) et non en
+ * Elle vit DANS le flux de l'ecran (voir `show()` dans app/navigation.ts) et non en
  * absolu : elle prend exactement la place qu'elle occupe, quelle que soit sa
  * hauteur. Deux hauteurs a tenir d'accord avaient deja produit un
  * recouvrement de 58 px sur le logo.

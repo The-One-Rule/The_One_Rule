@@ -17,18 +17,29 @@
  *     mémoire entre deux requêtes, et poser une ligne en base pour trente
  *     secondes de validité serait une table de plus pour rien.
  *
+ *     ⚠️ SIGNÉ NE SUFFIT PAS : la signature prouve que l'état vient de NOUS,
+ *     pas qu'il vient de CE navigateur. N'importe qui pouvait lancer une
+ *     connexion, garder son `code` et son `state`, et envoyer le lien de
+ *     retour à quelqu'un d'autre — qui se retrouvait connecté au compte de
+ *     l'expéditeur, sa progression avec. D'où le TÉMOIN : un aléa posé en
+ *     cookie au départ, porté dans l'état, et exigé au retour. Le client le
+ *     vérifie à son tour (`litRetourConnexion`), sans quoi un simple lien
+ *     `#compte=<jeton>` contournerait tout ce qui précède.
+ *
  *   · Sans configuration, tout répond « comptes indisponibles » et le jeu
  *     tourne exactement comme avant. C'est la dégradation prévue partout dans
  *     ce chantier : une panne d'authentification ne doit jamais bloquer un
  *     chemin de jeu.
  */
 
-import { b64url, deB64url } from "../shared/jeton.js";
+import { b64url, deB64url, TEMOIN_CONNEXION } from "../shared/jeton.js";
 import { nouvelId, utilisateurNeuf } from "./_depot.js";
 import { depotConfigure } from "./_depot-prisma.js";
 import type { Depot, Lien, Utilisateur } from "./_depot.js";
 import { jetonDeLaRequete, signeJeton, verifieJeton, verifieJetonRenouvelable } from "./_jeton.js";
 import { cleanEnv } from "../src/env.js";
+import { consomme } from "./_debit.js";
+import { protege } from "./_panne.js";
 
 // Runtime NODE (le défaut de Vercel) : le dépôt ouvre une connexion
 // PostgreSQL par Prisma, ce que le runtime edge ne sait pas faire (ADR 0012).
@@ -157,8 +168,20 @@ async function hmac(secret: string, message: string): Promise<string> {
   return b64url(new Uint8Array(await crypto.subtle.sign("HMAC", cle, ENC.encode(message))));
 }
 
-async function faisEtat(c: Config, fournisseur: string, maintenant: number): Promise<string> {
-  const charge = `${fournisseur}.${maintenant}.${crypto.randomUUID().slice(0, 8)}`;
+/** Le témoin d'un départ : 128 bits, sans point (l'état se découpe dessus). */
+const nouveauTemoin = (): string => b64url(crypto.getRandomValues(new Uint8Array(16)));
+
+/** Le témoin que ce navigateur a reçu au départ, ou `null`. */
+function temoinDuNavigateur(req: Request): string | null {
+  for (const morceau of (req.headers.get("cookie") ?? "").split(";")) {
+    const i = morceau.indexOf("=");
+    if (i > 0 && morceau.slice(0, i).trim() === TEMOIN_CONNEXION) return morceau.slice(i + 1).trim() || null;
+  }
+  return null;
+}
+
+async function faisEtat(c: Config, fournisseur: string, maintenant: number, temoin: string): Promise<string> {
+  const charge = `${fournisseur}.${maintenant}.${temoin}`;
   return `${b64url(ENC.encode(charge))}.${await hmac(c.secret, charge)}`;
 }
 
@@ -166,7 +189,7 @@ async function litEtat(
   c: Config,
   etat: string | null,
   maintenant: number,
-): Promise<{ fournisseur: string } | null> {
+): Promise<{ fournisseur: string; temoin: string } | null> {
   if (!etat) return null;
   const [charge64, sig] = etat.split(".") as [string?, string?];
   if (!charge64 || !sig) return null;
@@ -177,21 +200,21 @@ async function litEtat(
   // intégrité compte, et la comparaison porte sur une valeur que l'attaquant
   // ne peut pas produire.
   if ((await hmac(c.secret, charge)) !== sig) return null;
-  const [fournisseur, emis] = charge.split(".") as [string?, string?];
-  if (!fournisseur || !FOURNISSEURS[fournisseur]) return null;
+  const [fournisseur, emis, temoin] = charge.split(".") as [string?, string?, string?];
+  if (!fournisseur || !Object.hasOwn(FOURNISSEURS, fournisseur) || !temoin) return null;
   const t = Number(emis);
   if (!Number.isFinite(t) || maintenant - t > DUREE_ETAT_MS || t - maintenant > 60_000) return null;
-  return { fournisseur };
+  return { fournisseur, temoin };
 }
 
 /* ------------------------------------------------------------------ *
  * Réponses
  * ------------------------------------------------------------------ */
 
-const json = (data: unknown, status = 200): Response =>
+const json = (data: unknown, status = 200, entetes: Record<string, string> = {}): Response =>
   new Response(JSON.stringify(data), {
     status,
-    headers: { "Content-Type": "application/json", "Cache-Control": "no-store" },
+    headers: { "Content-Type": "application/json", "Cache-Control": "no-store", ...entetes },
   });
 
 const versApp = (c: Config, fragment: string): Response =>
@@ -262,19 +285,46 @@ export async function traite(
   /* --- départ : on envoie chez le fournisseur --- */
   if (action === "start") {
     const nom = url.searchParams.get("f") ?? "";
-    const f = FOURNISSEURS[nom];
-    const ident = c.identifiants[nom];
+    const f = Object.hasOwn(FOURNISSEURS, nom) ? FOURNISSEURS[nom] : undefined;
+    const ident = Object.hasOwn(c.identifiants, nom) ? c.identifiants[nom] : undefined;
     if (!f || !ident) return json({ error: "fournisseur inconnu" }, 404);
 
+    /*
+     * Le témoin doit être posé sur l'hôte où le fournisseur RENVERRA.
+     *
+     * Le retour se fait toujours sur `TOR_APP_URL` ; or le jeu répond aussi
+     * sur `the-one-rule-rho.vercel.app`. Un cookie posé là-bas n'existerait
+     * pas au retour, et la connexion y échouerait à chaque fois. On passe donc
+     * d'abord sur le bon hôte — UNE seule fois (`h=1`) : un proxy qui
+     * réécrirait l'hôte ne doit pas pouvoir faire tourner la page en rond.
+     */
+    if (url.host !== new URL(c.appUrl).host && url.searchParams.get("h") !== "1") {
+      return new Response(null, {
+        status: 302,
+        headers: {
+          Location: `${c.appUrl}/api/auth?a=start&f=${encodeURIComponent(nom)}&h=1`,
+          "Cache-Control": "no-store",
+        },
+      });
+    }
+
+    const temoin = nouveauTemoin();
     const cible = new URL(f.autorisation);
     cible.searchParams.set("client_id", ident.id);
     cible.searchParams.set("redirect_uri", redirection(c));
     cible.searchParams.set("response_type", "code");
     cible.searchParams.set("scope", f.portee);
-    cible.searchParams.set("state", await faisEtat(c, nom, maintenant));
+    cible.searchParams.set("state", await faisEtat(c, nom, maintenant, temoin));
     return new Response(null, {
       status: 302,
-      headers: { Location: cible.toString(), "Cache-Control": "no-store" },
+      headers: {
+        Location: cible.toString(),
+        "Cache-Control": "no-store",
+        // Lisible par la page, exprès : c'est elle qui fait la seconde
+        // vérification. `Lax` et non `Strict` : le retour EST une navigation
+        // venue d'un autre site, `Strict` ne l'enverrait jamais.
+        "Set-Cookie": `${TEMOIN_CONNEXION}=${temoin}; Path=/; Max-Age=${DUREE_ETAT_MS / 1000}; Secure; SameSite=Lax`,
+      },
     });
   }
 
@@ -287,6 +337,9 @@ export async function traite(
     // ramène au jeu sans rien dire de plus.
     if (url.searchParams.get("error")) return versApp(c, "#compte=annule");
     if (!etat || !code) return versApp(c, "#compte=etat_invalide");
+    // AVANT d'échanger le code : un retour qui n'est pas parti d'ici ne doit
+    // ni créer de compte, ni frapper de jeton.
+    if (temoinDuNavigateur(req) !== etat.temoin) return versApp(c, "#compte=etat_invalide");
 
     const f = FOURNISSEURS[etat.fournisseur]!;
     const ident = c.identifiants[etat.fournisseur]!;
@@ -326,7 +379,10 @@ export async function traite(
 
     if (u.banniLe) return versApp(c, "#compte=banni");
 
-    return versApp(c, `#compte=${encodeURIComponent(await jetonPour(c, u, maintenant))}`);
+    return versApp(
+      c,
+      `#compte=${encodeURIComponent(await jetonPour(c, u, maintenant))}&cn=${encodeURIComponent(etat.temoin)}`,
+    );
   }
 
   /* --- rafraîchissement : c'est ce qui garde la révocation à 24 h --- */
@@ -336,6 +392,9 @@ export async function traite(
     // révocation, elle, reste vérifiée en base juste en dessous.
     const r = await verifieJetonRenouvelable(jetonDeLaRequete(req), c.secret, maintenant);
     if (!r) return json({ error: "jeton" }, 401);
+    // Le quota AVANT la base, comme les autres routes connectées.
+    const debit = await consomme(env, "lecture", r.sub);
+    if (!debit.ok) return json({ error: "trop de requetes" }, 429, { "Retry-After": "60" });
 
     const u = await c.depot.parId(r.sub);
     if (!u || u.supprimeLe) return json({ error: "inconnu" }, 401);
@@ -353,6 +412,9 @@ export async function traite(
   if (action === "revoke" && req.method === "POST") {
     const r = await verifieJeton(jetonDeLaRequete(req), c.secret, maintenant);
     if (!r) return json({ error: "jeton" }, 401);
+    // La seule route connectée qui touchait la base sans quota.
+    const debit = await consomme(env, "lecture", r.sub);
+    if (!debit.ok) return json({ error: "trop de requetes" }, 429, { "Retry-After": "60" });
     const u = await c.depot.parId(r.sub);
     if (!u || u.versionJeton !== r.vj) return json({ error: "jeton" }, 401);
     await c.depot.revoque(r.sub);
@@ -362,8 +424,8 @@ export async function traite(
   return json({ error: "action inconnue" }, 404);
 }
 
-const entree = (req: Request): Promise<Response> =>
-  traite(req, process.env as Record<string, string | undefined>);
+/* Saturation → 503 + `Retry-After`, le reste → 500, en JSON (`api/_panne.ts`). */
+const entree = protege("auth", (req) => traite(req, process.env as Record<string, string | undefined>));
 
 /**
  * Le format `fetch` : en runtime Node, Vercel lirait une fonction exportée
