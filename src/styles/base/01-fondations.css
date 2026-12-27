@@ -1,0 +1,341 @@
+
+:root {
+  --ink: #0e1520;
+  --ink-2: #151e2c;
+  --line: #26344a;
+  --paper: #efeae0;
+  --paper-dim: #8494a8;
+
+  /* Signal d'interdit. Volontairement hors de la palette jouable :
+     une cinquième couleur confondable avec une pièce serait une
+     information de plus à trier en pleine manche. */
+  --signal: #9184d9;
+  --signal-pale: #cfc9f2;
+
+  /*
+   * L'ambre JOUABLE, promue en jeton.
+   *
+   * Elle vivait dans le renderer du canvas et nulle part dans la feuille. La
+   * collection en a besoin : c'est la couleur de l'etat PARFAITE et de la
+   * pastille du run du jour. Meme valeur que la piece — un joueur qui a vu
+   * l'ambre sur le terrain la reconnait sur une carte.
+   */
+  --ambre: #f5b214;
+
+  /* Rouge d'urgence du HUD. Aligné sur les hachures du cadre de temps, et
+     volontairement distinct de la garance jouable #F74058. */
+  --rouge: #b01732;
+
+  /*
+   * ⚠️ **INTER + UNE MONO D'IDE, C'ETAIT LA SIGNATURE D'UN OUTIL D'IA.**
+   *
+   * Rapporte par un mentor : « la police fait trop Claude-like ». Le reproche
+   * est juste et il est precis — Inter sur un fond presque noir avec un accent
+   * violet est l'habillage par defaut de tous les outils de ce genre. Le
+   * probleme n'est pas qu'Inter soit mauvaise : c'est qu'elle n'a pas de point
+   * de vue, donc le jeu se lisait comme un tableau de bord.
+   *
+   * CHAKRA PETCH est carree et technique : elle a les memes angles droits que
+   * le reste de l'identite (§7), et elle tient les capitales, qui sont partout
+   * ici. DM MONO remplace JetBrains Mono, qui est une police d'editeur de code
+   * et le disait.
+   *
+   * ⚠️ Ces deux noms sont ecrits AUSSI dans `src/render/polices.ts`, parce que
+   * le canvas ne peut pas lire une variable CSS. `tests/polices.test.ts` refuse
+   * que les deux declarations divergent.
+   */
+  --display: "Fredoka", system-ui, -apple-system, sans-serif;
+  --mono: "Nunito", system-ui, -apple-system, sans-serif;
+
+  --gap: 18px;
+
+  /*
+   * Cible tactile minimale. 44 px est le plancher au-dessous duquel un pouce
+   * rate régulièrement — et le multijoueur est un mode conçu POUR le pouce :
+   * les emotes sont la seule expression disponible pendant un match sur
+   * téléphone. Elles faisaient 28 px.
+   *
+   * N'est appliqué qu'aux éléments réellement actionnables. Les puces d'état
+   * de l'accueil, qui ne se cliquent pas, restent compactes : agrandir ce qui
+   * ne se touche pas ne fait que diluer ce qui se touche.
+   */
+  --tap: 44px;
+
+  /* ----------------------------------------------------------------
+     Échelle typographique — hors écran de jeu
+
+     Relevé avant refonte : 47 déclarations de taille, dont 40 sous 14 px,
+     et un interlettrage allant de 0 à 0,28em SANS aucune corrélation avec
+     la taille. Le motif dominant était même l'inverse du bon sens — du
+     10 px à 0,26em (`.eyebrow`, `.teaser`) contre du 13 px à 0,2em
+     (`.btn`). À cette taille, l'espacement ne fait plus « signalétique » :
+     il fait lire lettre par lettre. Rapporté en playtest — « les petits
+     textes sont trop petits et étirés, l'écart avec le code est violent ».
+
+     Quatre tailles, et l'interlettrage DÉCROÎT avec elles. Les capitales
+     gardent leur écartement là où il porte quelque chose — les intitulés —
+     mais calibré pour rester un mot, pas une suite de lettres.
+
+     Le plancher passe de 9-10 px à 11 px : en dessous, rien n'est à lire.
+
+     L'écran de JEU garde ses valeurs propres (bandeau, consigne, pied,
+     plaques, panneaux) : sa densité est calée sur une lecture en 200 ms,
+     pas sur du confort de lecture, et elle a déjà été réglée à part.
+     ---------------------------------------------------------------- */
+
+  /** Mentions, méta, unités. Le plancher du lisible. */
+  --t-micro: 13px;
+  --ls-micro: 0.08em;
+
+  /** Texte secondaire : états de carte, valeurs, aides. */
+  --t-petit: 13px;
+  --ls-petit: 0.1em;
+
+  /** Texte courant, phrases. Peu d'écartement : ce sont des mots. */
+  --t-base: 14px;
+  --ls-base: 0.04em;
+
+  /** Lecture posée : briefs, descriptions longues. */
+  --t-lire: 16px;
+  --ls-lire: 0.02em;
+
+  /** Intitulés en capitales — le seul endroit où l'écartement informe. */
+  --t-intitule: 12px;
+  --ls-intitule: 0.18em;
+
+  /* ----------------------------------------------------------------
+     ⚠️ **L'ECHELLE DE LA MAQUETTE A ETE REPRISE, ET VOICI POURQUOI.**
+
+     Ce bloc disait : « les tailles les plus employees de la maquette sont
+     10 px, 9,5 et 9 — bien sous le plancher de 11 que ce depot s'etait
+     donne », et il abaissait le plancher pour s'y conformer. Il posait une
+     garde : « QU'AUX INTITULES EN CAPITALES, jamais aux phrases ».
+
+     Rapporte par Pierre : « il y a des infos importantes dans des tailles
+     derisoires, des mots difficiles a lire ». Releve a l'ecran, sur le
+     build, 120 elements de texte des ecrans de menu :
+
+         8,5 px  x1      9,5 px  x30     11 px  x4     13 px  x30
+         9,5 px le plus employe          10 px  x19    15 px  x11
+
+     Soit **50 elements sur 120 sous 11 px**, et 88 sur 120 sous 14. La
+     garde n'avait pas tenu : `.rgl__note` est une PHRASE a 9,5 px, `#btnLangFr`
+     est un BOUTON a 9,5, `#tallyLabel` nomme le score d'un run a 9,5, et
+     `.mur__kicker` dit « TON MIEUX » a 8,5. Et sous les jetons vivaient
+     **62 litteraux en dur**, dont trois a 7,5 px — plus petit que ce
+     qu'aucune plateforme n'autorise.
+
+     ⚠️ **L'ERREUR DE METHODE, POUR NE PAS LA REFAIRE** : une maquette est
+     un dessin, ses pixels ne sont pas des pixels CSS. Relever 9,5 dans un
+     fichier de design et l'ecrire tel quel dans une feuille de style, c'est
+     confondre deux unites. Le plancher revient donc a une regle qui se
+     verifie sur un appareil, pas dans un dessin : **12 px**, soit le
+     plancher d'iOS et de Material, et un cran au-dessus parce que tout ici
+     est en CAPITALES ESPACEES — ce qui se lit plus lentement qu'un bas de
+     casse, la forme du mot ayant disparu.
+
+     L'echelle compte desormais QUATRE crans — 12 / 13 / 14 / 16 — au lieu
+     de sept separes par un demi-pixel. Deux tailles a 0,5 px d'ecart ne
+     hierarchisent rien, elles donnent seulement deux facons d'etre petit.
+
+     L'ecran de JEU garde ses valeurs propres : sa densite est du gameplay
+     (decision n°10), et toute croissance y rogne le champ. Il est traite a
+     part, mesure a l'appui.
+     ---------------------------------------------------------------- */
+
+  /** Etiquette d'un bloc : « TA COLLECTION », « RUN DU JOUR ». */
+  --t-etiquette: 12px;
+  --ls-etiquette: 0.18em;
+
+  /** Libelle court : « UNE SEULE REGLE », « A MATER ». */
+  --t-lab: 12px;
+  --ls-lab: 0.16em;
+
+  /** Destination, bouton de barre, valeur d'option. */
+  --t-nav: 12px;
+  --ls-nav: 0.14em;
+
+  /* ----------------------------------------------------------------
+     Rythme et matière
+
+     La feuille n'avait ni échelle d'espacement ni vocabulaire de trait :
+     chaque marge était un nombre écrit à la main, et tout filet faisait
+     1 px. Résultat, une grammaire parfaitement uniforme — le reproche
+     de playtest « ça manque de finesse, c'est rigide » vient de là, pas
+     des angles droits, qui eux sont l'identité.
+
+     Quatre épaisseurs disent la hiérarchie : une séparation, un
+     contour, un cadre, une alerte.
+     ---------------------------------------------------------------- */
+  --sp-1: 6px;
+  --sp-2: 10px;
+  --sp-3: 16px;
+  --sp-4: 24px;
+  --sp-5: 36px;
+  --sp-6: 56px;
+
+  --bd-hair: 1px;
+  --bd-thin: 2px;
+  --bd-frame: 4px;
+  --bd-alert: 6px;
+
+  /* Un seul vocabulaire de temps, pour que tout le jeu bouge en mesure. */
+  --d-snap: 90ms;
+  --d-fast: 150ms;
+  --d-base: 260ms;
+  --d-slow: 420ms;
+  --e-out: cubic-bezier(0.2, 0.8, 0.3, 1);
+  --e-in: cubic-bezier(0.7, 0, 0.9, 0.3);
+  --e-punch: cubic-bezier(0.16, 1.2, 0.3, 1);
+
+  /* États du verdict, nommés une bonne fois : ils traînaient en dur. */
+  --ok: #40f7c0;
+  --dead: #f74058;
+
+  /*
+   * Hauteur du pied de jeu, écrite une fois. Le toast s'arrête au-dessus :
+   * le pied porte le score et le record, consultés en pleine manche.
+   */
+  --foot-h: 54px;
+
+  /* ----------------------------------------------------------------
+     LA CHALEUR — la tension, rendue mesurable
+
+     `--heat` va de 0 à 1 et n'est écrite qu'à un seul endroit : la
+     boucle de jeu, sur `#app`, par crans de 5 % pour ne pas relancer
+     un calcul de style à chaque image. Elle agrège deux grandeurs qui
+     existaient DÉJÀ — le temps consommé de la manche en cours, et
+     l'avancement de la partie — sans rien changer au jeu lui-même.
+
+     Tout ce qui monte avec elle est décoratif et hors du flux : un
+     voile, un cadre, une pulsation. Rien de lisible n'en dépend, et
+     `prefers-reduced-motion` la neutralise.
+     ---------------------------------------------------------------- */
+  --heat: 0;
+}
+
+/*
+ * Focus visible, partout et sans exception.
+ *
+ * Il n'existait que trois règles `:focus` dans toute la feuille, et aucune sur
+ * `.chip` — donc naviguer au clavier dans les emotes, les réglages du salon ou
+ * la barre spectateur se faisait à l'aveugle.
+ *
+ * L'anneau est en `--paper` et non en `--signal` : l'accent est réservé à la
+ * règle unique, et lui faire désigner autre chose l'affaiblirait. `:where`
+ * garde une spécificité nulle, donc un composant peut toujours renforcer ce
+ * traitement sans avoir à le combattre.
+ */
+:where(button, a[href], input, select, textarea, [tabindex]):focus-visible {
+  outline: 2px solid var(--paper);
+  outline-offset: 2px;
+}
+
+* {
+  margin: 0;
+  padding: 0;
+  box-sizing: border-box;
+}
+
+/*
+ * Pas de barre de défilement visible.
+ *
+ * Le contenu défile toujours — c'est le pouce, la molette, le clavier.
+ * La gouttière d'une barre, elle, volait de la place et disait « page web ».
+ * `scrollbar-gutter: stable` n'a plus de raison d'être : une barre de
+ * largeur nulle ne passe plus par-dessus la dernière lettre.
+ */
+* {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+
+*::-webkit-scrollbar,
+.screen::-webkit-scrollbar,
+.screen__pane::-webkit-scrollbar,
+.room__list::-webkit-scrollbar,
+.chat--docked .chat__log::-webkit-scrollbar,
+.plates::-webkit-scrollbar {
+  width: 0;
+  height: 0;
+  display: none;
+}
+
+html,
+body {
+  height: 100%;
+}
+
+body {
+  background: var(--ink);
+  color: var(--paper);
+  font-family: var(--mono);
+  font-size: 14px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  overscroll-behavior: none;
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-tap-highlight-color: transparent;
+  -webkit-font-smoothing: antialiased;
+}
+
+#app {
+  position: relative;
+  width: min(100vw, 1680px);
+  height: 100vh;
+  height: 100dvh;
+  padding: env(safe-area-inset-top) env(safe-area-inset-right)
+           env(safe-area-inset-bottom) env(safe-area-inset-left);
+  display: flex;
+  flex-direction: column;
+  border-left: var(--bd-hair) solid var(--line);
+  border-right: var(--bd-hair) solid var(--line);
+  overflow: hidden;
+  /* Contient le calque de fond en `z-index: -1` — sans quoi il passerait
+     derrière le fond de la page et deviendrait invisible. */
+  isolation: isolate;
+}
+
+/*
+ * La matière du fond.
+ *
+ * Tout le jeu se jouait sur un aplat de #0E1520 : un noir bleuté parfaitement
+ * uni, sur lequel chaque cadre semblait posé sur rien. C'est le premier
+ * responsable de l'impression « page web sombre » — un jeu a une surface, pas
+ * un fond de document.
+ *
+ * Une trame de points, à peine visible, et deux nappes de lumière très douces
+ * dans les angles hauts. Rien qui bouge, rien qui se calcule : le navigateur
+ * peint ce calque une fois et le garde. Il est sous absolument tout, et ne
+ * reçoit aucun clic.
+ */
+/*
+ * `z-index: -1`, et surtout PAS de règle sur les enfants.
+ *
+ * Première version : `#app > * { position: relative; z-index: 1 }` pour passer
+ * le contenu au-dessus. Ce sélecteur porte un identifiant, donc une
+ * spécificité de (1,0,0) — il écrasait TOUS les z-index du jeu d'un coup.
+ * Mesuré aussitôt : `.drama` retombait de 8 à 1, `.screen` de 10 à 1, et les
+ * écrans quittaient le positionnement absolu pour s'empiler dans le flux.
+ *
+ * Un calque négatif ne demande rien à personne : il se peint après le fond du
+ * parent et avant tout le reste. `isolation` sur `#app` crée le contexte
+ * d'empilement qui l'empêche de filer derrière le fond de la page.
+ */
+#app::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background-image:
+    radial-gradient(ellipse 70% 46% at 12% -8%, rgba(145, 132, 217, 0.09), transparent),
+    radial-gradient(ellipse 60% 40% at 92% 4%, rgba(35, 126, 246, 0.06), transparent),
+    radial-gradient(circle at center, var(--line) 1px, transparent 1.4px);
+  background-size: auto, auto, 26px 26px;
+  opacity: 0.85;
+}
+

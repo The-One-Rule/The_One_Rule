@@ -15,7 +15,7 @@
  *    vides. Le test lit la feuille.
  */
 import { describe, expect, it } from "vitest";
-import { readFileSync } from "node:fs";
+import { feuille } from "./helpers/styles";
 import {
   FIELD_GUTTER,
   PAYSAGE_SERRE_H,
@@ -32,7 +32,7 @@ import { stableGutter } from "../src/render/layout";
 import { FIELD_H, FIELD_W } from "../src/engine/types";
 import { sourceClient } from "./helpers/client";
 
-const css = readFileSync("src/style.css", "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
+const css = feuille("style").replace(/\/\*[\s\S]*?\*\//g, "");
 const main = sourceClient();
 
 describe("qui est en paysage serré", () => {

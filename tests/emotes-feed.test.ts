@@ -5,10 +5,11 @@ import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
 import { EMOTE_COUNT } from "../shared/protocol";
 import { EMOTE_GLYPHE, emoteGlyphe, emotes } from "../src/i18n";
+import { feuille } from "./helpers/styles";
 
 const proto = readFileSync("shared/protocol.ts", "utf8");
 const multi = readFileSync("src/multi.ts", "utf8");
-const css = readFileSync("src/style.css", "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
+const css = feuille("style").replace(/\/\*[\s\S]*?\*\//g, "");
 
 describe("émotes — index, pas le glyphe", () => {
   it("le protocole n'envoie qu'un index", () => {

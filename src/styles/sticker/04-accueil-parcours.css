@@ -1,0 +1,508 @@
+/* ==================================================================
+   L'ACCUEIL — deux visages
+   ================================================================== */
+
+/* Le visage PARCOURS : la démo n'y tourne plus, le parcours prend tout. */
+#home:not(.is-neuf) .attract,
+#home:not(.is-neuf) .home__regle,
+#home:not(.is-neuf) .home__consigne,
+#home:not(.is-neuf) .home__demo {
+  display: none;
+}
+
+#home:not(.is-neuf) .screen__scroll.home {
+  display: block;
+  max-width: 760px;
+  margin: 0 auto;
+  padding: 12px 16px 110px;
+}
+
+/*
+ * ⚠️ LA HAUTEUR SUIT LE PARCOURS. Mesuré à 375 × 812, seize chapitres : `.home`
+ * restait figée à 722 px (grille de l'accueil neuf) et le parcours débordait
+ * jusqu'à 2416. La marge réservée à la barre du bas se posait donc AU MILIEU de
+ * la page, et le dernier chapitre finissait sous la barre, défilé au maximum.
+ * Il faut battre `#app.has-topbar #home .home` (2,2,0).
+ */
+#app.has-topbar #home:not(.is-neuf) .screen__scroll.home {
+  /* `#home` est une colonne flex : `flex: 1 1 0` la calait sur l'écran. */
+  flex: 0 0 auto;
+  height: auto;
+  min-height: 0;
+  padding-bottom: 110px;
+}
+
+.bienvenue.hidden,
+.parcours.hidden {
+  display: none;
+}
+
+/* Le visage NEUF — un titre, un bouton, la démo derrière. */
+.bienvenue {
+  text-align: center;
+}
+
+.bienvenue__titre {
+  margin: 0;
+  font-family: var(--display);
+  font-weight: 700;
+  font-size: clamp(30px, 6.4vw, 60px);
+  line-height: 1.02;
+  color: var(--encre);
+  text-shadow: 0 3px 0 var(--surface);
+}
+
+.bienvenue__titre em {
+  font-style: normal;
+  color: var(--signal);
+  display: inline-block;
+  margin-top: 6px;
+  font-size: 0.62em;
+}
+
+#home .home__centre.bienvenue {
+  grid-template-rows: minmax(0, 1fr) auto auto auto minmax(0, 1fr);
+  gap: 18px;
+}
+
+/* ------------------------------------------------------------------
+   Les chiffres qu'on accumule
+   ------------------------------------------------------------------ */
+.pstats {
+  display: flex;
+  gap: 10px;
+  justify-content: flex-end;
+  margin-bottom: 14px;
+}
+
+.pstat {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 6px 13px 6px 9px;
+  background: var(--surface);
+  border: 2px solid var(--encre);
+  border-radius: 999px;
+  box-shadow: 0 3px 0 var(--ombre-c);
+  font-family: var(--display);
+  font-weight: 700;
+  font-size: 16px;
+  color: var(--encre);
+  font-variant-numeric: tabular-nums;
+}
+
+.pstat i {
+  font-style: normal;
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  font-size: 13px;
+  border: 2px solid var(--encre);
+}
+
+.pstat--etoiles i {
+  background: var(--ambre);
+  color: var(--encre);
+}
+
+.pstat--pieces i {
+  background: #ffd23f;
+  color: var(--or);
+}
+
+.pstat--serie i {
+  background: #ff7a45;
+  color: #fff;
+}
+
+/* ------------------------------------------------------------------
+   Le héros : ce qui vient ensuite
+   ------------------------------------------------------------------ */
+.hero {
+  display: grid;
+  grid-template-columns: 124px minmax(0, 1fr);
+  gap: 18px;
+  padding: 18px;
+  background: var(--surface);
+  border: var(--trait) solid var(--encre);
+  border-radius: var(--r-l);
+  box-shadow: 0 6px 0 var(--ombre-c);
+  scroll-margin-top: 70px;
+}
+
+.hero__carte {
+  align-self: start;
+  aspect-ratio: 3 / 4;
+  border: var(--trait) solid var(--encre);
+  border-radius: var(--r-m);
+  overflow: hidden;
+  background: var(--lilas);
+  transform: rotate(-3deg);
+  box-shadow: 0 4px 0 var(--ombre-c);
+}
+
+.hero__carte img,
+.chap__img img,
+.revele__carte img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.hero__corps {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+
+.hero__eyebrow {
+  margin: 0;
+  font-family: var(--mono);
+  font-weight: 800;
+  font-size: var(--t-micro);
+  letter-spacing: 0.1em;
+  color: var(--signal);
+}
+
+.hero__nom {
+  margin: 0;
+  font-family: var(--display);
+  font-weight: 700;
+  font-size: clamp(26px, 5vw, 38px);
+  line-height: 1;
+  color: var(--encre);
+}
+
+.hero__brief {
+  margin: 0;
+  font-family: var(--mono);
+  font-weight: 600;
+  font-size: var(--t-lire);
+  line-height: 1.35;
+  color: var(--paper-dim);
+}
+
+.hero .btn--gros {
+  margin-top: 6px;
+  align-self: stretch;
+}
+
+/* La piste des cinq niveaux */
+.piste {
+  list-style: none;
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 8px;
+  margin: 6px 0 0;
+  padding: 0;
+  position: relative;
+}
+
+.piste::before {
+  content: "";
+  position: absolute;
+  left: 10%;
+  right: 10%;
+  top: 23px;
+  height: 4px;
+  background: repeating-linear-gradient(90deg, var(--line) 0 8px, transparent 8px 14px);
+  z-index: 0;
+}
+
+.piste li {
+  display: flex;
+  justify-content: center;
+  position: relative;
+  z-index: 1;
+}
+
+.piste__pas {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  background: none;
+  border: none;
+  padding: 0;
+  cursor: pointer;
+  font: inherit;
+  color: var(--encre);
+}
+
+.piste__n {
+  display: grid;
+  place-items: center;
+  width: 48px;
+  height: 48px;
+  border-radius: 50%;
+  background: var(--surface);
+  border: var(--trait) solid var(--encre);
+  box-shadow: 0 3px 0 var(--ombre-c);
+  font-family: var(--display);
+  font-weight: 700;
+  font-size: 19px;
+  transition: transform var(--d-snap) var(--e-out);
+}
+
+.piste__pas:hover .piste__n {
+  transform: translateY(-2px);
+}
+
+.piste__pas.is-fait .piste__n {
+  background: var(--ambre);
+}
+
+.piste__pas.is-courant .piste__n {
+  background: var(--signal);
+  color: #fff;
+  animation: tor-pulse 1.6s ease-in-out infinite;
+}
+
+.piste__pas.is-boss .piste__n {
+  border-radius: 14px;
+}
+
+.piste__pas.is-verrou {
+  cursor: default;
+  opacity: 0.45;
+}
+
+.piste__pas.is-verrou .piste__n {
+  background: var(--ink);
+  border-style: dashed;
+  box-shadow: none;
+}
+
+.piste__etoiles {
+  font-size: 12px;
+  letter-spacing: 1px;
+  color: var(--ambre);
+  -webkit-text-stroke: 0.6px var(--encre);
+}
+
+@keyframes tor-pulse {
+  0%, 100% { box-shadow: 0 3px 0 var(--ombre-c), 0 0 0 0 rgba(107, 60, 255, 0.45); }
+  50% { box-shadow: 0 3px 0 var(--ombre-c), 0 0 0 9px rgba(107, 60, 255, 0); }
+}
+
+/* ------------------------------------------------------------------
+   Les modes, sous le héros
+   ------------------------------------------------------------------ */
+#home .profondeur.modes {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  margin: 22px 0 8px;
+  align-self: auto;
+}
+
+@media (min-width: 640px) {
+  #home .profondeur.modes {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+.modes .prof {
+  min-width: 0;
+  border: var(--trait) solid var(--encre);
+  border-radius: var(--r-m);
+  box-shadow: var(--ombre);
+  background: var(--surface);
+  padding: 12px 14px;
+  transition: transform var(--d-snap) var(--e-out), box-shadow var(--d-snap) var(--e-out);
+}
+
+.modes .prof:hover {
+  transform: translateY(-2px);
+  box-shadow: var(--ombre-haute);
+  border-color: var(--encre);
+}
+
+.modes .prof:active {
+  transform: translateY(3px);
+  box-shadow: var(--ombre-basse);
+}
+
+#profJour { background: var(--miel); }
+#btnMulti { background: var(--ciel); }
+#profLibre { background: var(--menthe); }
+#profEscalade { background: var(--rose); }
+#profClassement,
+#profCartes { background: var(--surface); }
+
+.modes .prof__quoi {
+  color: var(--encre);
+  font-weight: 800;
+  letter-spacing: 0.1em;
+}
+
+.modes .prof__nom {
+  color: var(--encre);
+  font-size: 16px;
+  white-space: normal;
+}
+
+.modes .prof__note {
+  color: var(--paper-dim);
+  font-weight: 700;
+  white-space: normal;
+  line-height: 1.3;
+}
+
+.modes .prof.is-verrou {
+  background: repeating-linear-gradient(-45deg, var(--ink) 0 10px, var(--ink-2) 10px 20px);
+  box-shadow: none;
+  border-style: dashed;
+}
+
+.modes .prof.is-verrou .prof__quoi::before {
+  content: "🔒 ";
+}
+
+.modes .prof.is-verrou .prof__note {
+  color: var(--signal);
+}
+
+.modes .prof:disabled {
+  opacity: 0.5;
+}
+
+/* ------------------------------------------------------------------
+   Le chemin — un chapitre par ligne
+   ------------------------------------------------------------------ */
+.parcours__titre {
+  margin: 26px 0 12px;
+  font-family: var(--display);
+  font-weight: 700;
+  font-size: 22px;
+  letter-spacing: 0.04em;
+  color: var(--encre);
+}
+
+.chemin {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  position: relative;
+}
+
+.chemin::before {
+  content: "";
+  position: absolute;
+  left: 38px;
+  top: 20px;
+  bottom: 20px;
+  width: 4px;
+  background: repeating-linear-gradient(180deg, var(--line) 0 10px, transparent 10px 18px);
+}
+
+.chap:nth-child(even) {
+  padding-left: 26px;
+}
+
+.chap__btn {
+  position: relative;
+  width: 100%;
+  display: grid;
+  grid-template-columns: 58px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 14px;
+  padding: 10px 14px 10px 10px;
+  background: var(--surface);
+  border: var(--trait) solid var(--encre);
+  border-radius: var(--r-m);
+  box-shadow: var(--ombre);
+  cursor: pointer;
+  font: inherit;
+  color: var(--encre);
+  text-align: left;
+  transition: transform var(--d-snap) var(--e-out), box-shadow var(--d-snap) var(--e-out);
+}
+
+.chap__btn:hover:not(:disabled) {
+  transform: translateY(-2px);
+  box-shadow: var(--ombre-haute);
+}
+
+.chap__img {
+  width: 58px;
+  height: 58px;
+  border-radius: 12px;
+  overflow: hidden;
+  border: 2px solid var(--encre);
+  background: var(--lilas);
+  display: block;
+}
+
+.chap__txt {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+
+.chap__num {
+  font-family: var(--mono);
+  font-weight: 800;
+  font-size: var(--t-micro);
+  letter-spacing: 0.1em;
+  color: var(--paper-dim);
+}
+
+.chap__nom {
+  font-family: var(--display);
+  font-weight: 700;
+  font-size: 19px;
+  line-height: 1.05;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.chap__etoiles {
+  font-family: var(--display);
+  font-weight: 700;
+  font-size: 15px;
+  color: var(--encre);
+  white-space: nowrap;
+}
+
+.chap.is-vu .chap__btn {
+  background: var(--lilas);
+  border-color: var(--signal);
+  box-shadow: 0 4px 0 var(--signal);
+}
+
+.chap.is-fini .chap__btn {
+  background: var(--miel);
+}
+
+.chap.is-fini .chap__num::after {
+  content: " · ★ MAÎTRISÉE";
+  color: var(--or);
+}
+
+:root[lang="en"] .chap.is-fini .chap__num::after {
+  content: " · ★ MASTERED";
+}
+
+.chap.is-verrou .chap__btn {
+  background: var(--ink);
+  border-style: dashed;
+  box-shadow: none;
+  cursor: default;
+  color: var(--paper-dim);
+}
+
+.chap.is-verrou .chap__img {
+  background: repeating-linear-gradient(-45deg, var(--line) 0 6px, transparent 6px 12px);
+  border-style: dashed;
+}
+

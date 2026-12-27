@@ -1,0 +1,288 @@
+/* ==================================================================
+ * BARRE HAUTE
+ *
+ * Hors flux, collée au haut de `#app`. L'écran défile dessous ; elle
+ * ne bouge pas. Pendant la partie elle n'existe pas — la taille du
+ * champ est du gameplay (CLAUDE.md §6 n°10).
+ * ================================================================== */
+/*
+ * DANS LE FLUX de l'ecran, et non plus en absolu.
+ *
+ * Elle etait absolue avec un `padding-top` sur `.screen` pour lui reserver sa
+ * place. Deux hauteurs a tenir d'accord, donc : en passant la langue SOUS les
+ * boutons, la barre est passee de 58 a 126 px et la reserve est restee a 68 —
+ * elle recouvrait alors le logo de 58 px, et un doigt sur le titre touchait la
+ * barre. Mesure.
+ *
+ * Dans le flux, elle prend exactement la place qu'elle occupe, quelle que
+ * soit sa hauteur. Il n'y a plus deux grandeurs a synchroniser, donc plus de
+ * recouvrement possible — et elle continue de defiler avec le contenu.
+ *
+ * ⚠️ Ca ne rogne toujours PAS le champ de jeu : la barre vit a l'interieur
+ * d'un `.screen`, qui est une surcouche. Le terrain, lui, est dans le flux de
+ * `#app` et n'a jamais la barre pour voisine — `show(null)` la masque.
+ */
+/*
+ * LA BARRE HAUTE.
+ *
+ * Elle vit DANS le flux de l'ecran (voir `show()` dans app/navigation.ts) et non en
+ * absolu : elle prend exactement la place qu'elle occupe, quelle que soit sa
+ * hauteur. Deux hauteurs a tenir d'accord avaient deja produit un
+ * recouvrement de 58 px sur le logo.
+ *
+ * ⚠️ Elle ne rogne PAS le champ de jeu : elle vit a l'interieur d'un
+ * `.screen`, qui est une surcouche. Le terrain est dans le flux de `#app` et
+ * `show(null)` masque la barre.
+ */
+/* ==================================================================
+ * LE HUD DE JEU NE SE PEINT PAS SUR LES ÉCRANS DE MENU
+ *
+ * Le bandeau, le compte à rebours et le pied vivent dans `#app`, à côté des
+ * écrans qui les recouvrent. La plupart sont transparents et ne se voyaient
+ * pas — mais trois d'entre eux PEIGNENT : `#band` a un fond et une bordure
+ * basse, `#timer` est une barre encadrée, `#foot` a un filet haut.
+ *
+ * Résultat, rapporté par Pierre : une barre horizontale pleine largeur sous la
+ * barre du haut, au niveau de FR/EN — c'était la bordure basse de `#band`, à
+ * y=56, juste sous le bandeau de commandes. Et une seconde, plus bas, à
+ * y=148 : le compte à rebours d'une partie qui n'a pas commencé.
+ *
+ * ⚠️ `visibility`, PAS `display`. Les retirer du flux ferait remonter
+ * `#stage`, donc redimensionner le canvas, donc changer `fieldRect()` — et la
+ * taille du champ EST du gameplay (§6 n°10). Ici la boîte reste, seul le
+ * dessin s'arrête, et la géométrie du terrain ne bouge pas d'un pixel.
+ *
+ * `has-topbar` est posée par `show()` exactement sur les écrans de menu :
+ * l'écran de jeu est le seul à ne pas l'avoir, donc c'est le bon marqueur, et
+ * il n'y en a pas un second à tenir d'accord avec celui-ci.
+ * ================================================================== */
+#app.has-topbar #band,
+#app.has-topbar #head,
+#app.has-topbar #foot {
+  visibility: hidden;
+}
+
+.topbar {
+  position: relative;
+  top: 0;
+  left: 0;
+  right: 0;
+  z-index: 11;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: var(--sp-1);
+}
+
+/*
+ * Rapporte : certains elements descendent avec le header au moment du
+ * scroll. `sticky` tient les deux bouts : il appartient au flux de l'ecran,
+ * et il s'arrete en haut du cadre de defilement au lieu de s'en aller.
+ */
+#app.barre-haute #topbar {
+  position: sticky;
+  top: 0;
+  background: var(--ink);
+}
+
+/*
+ * LE BANDEAU proprement dit : une seule rangee, deux groupes.
+ *
+ * C'est lui qui porte le fond. La langue, posee EN DESSOUS, reste donc hors
+ * du bandeau : empilee dedans, elle le portait a 126 px dont l'essentiel
+ * etait du vide, et l'accueil defilait de 124 px sur mobile.
+ */
+.topbar__row {
+  /*
+   * UNE GRILLE, pas un `space-between`.
+   *
+   * L'enseigne est au CENTRE, et un centre qui depend de ce qu'il y a autour
+   * n'en est pas un : COMPTE est masque tant que le deploiement n'est pas
+   * configure, MENU l'est sur l'accueil, et en flex chaque disparition
+   * deplacait le signe. `1fr auto 1fr` lui donne une colonne a lui : les deux
+   * bords peuvent se vider, il ne bouge pas d'un pixel.
+   */
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
+  gap: var(--sp-2);
+  min-height: 52px;
+  padding: var(--sp-1) var(--sp-4);
+  background:
+    repeating-linear-gradient(-45deg, var(--signal) 0 5px, transparent 5px 10px)
+      0 50% / 6px 28px no-repeat,
+    repeating-linear-gradient(
+      45deg,
+      var(--grain) 0,
+      var(--grain) 1px,
+      transparent 1px,
+      transparent var(--px)
+    ),
+    color-mix(in srgb, var(--ink) 96%, var(--ink-2));
+}
+
+.topbar.hidden {
+  display: none;
+}
+
+/* REGLAGES puis MENU, cales sur le bord gauche. */
+.topbar__left {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: var(--sp-2);
+  min-width: 0;
+}
+
+/* LE COMPTE A DROITE, cale sur le bord. La langue, elle, vit sous le bandeau. */
+.topbar__right {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--sp-2);
+  min-width: 0;
+}
+
+.topbar__brand {
+  /* Il est l'enfant du MILIEU de la grille : c'est la grille qui le centre. */
+  justify-self: center;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  border: 0;
+  /* Mesuré à 42 × 44 : deux pixels sous la cible tactile, pour un bouton qui
+     ramène à l'accueil depuis tous les écrans de menu. */
+  min-width: var(--tap);
+  min-height: var(--tap);
+  padding: 4px 6px;
+  background: none;
+  color: var(--paper);
+  font: inherit;
+  cursor: pointer;
+  min-height: var(--tap);
+}
+
+.topbar__mark {
+  /* Le signe porte seul l'enseigne depuis que le nom est parti : il peut
+     grandir sans ecraser les trois commandes, qui font 44 px de haut. */
+  width: 30px;
+  height: 30px;
+  flex: 0 0 auto;
+  image-rendering: pixelated;
+}
+
+.topbar__name {
+  font-family: var(--display);
+  font-weight: 600;
+  font-size: 14px;
+  letter-spacing: 0.1em;
+  line-height: 1;
+  white-space: nowrap;
+}
+
+.topbar__name em {
+  font-style: normal;
+  color: var(--signal);
+}
+
+.btn--top {
+  padding: 9px 14px;
+  min-height: var(--tap);
+  font-size: var(--t-micro);
+  letter-spacing: var(--ls-micro);
+  background: color-mix(in srgb, var(--ink-2) 70%, transparent);
+  border-color: var(--line);
+}
+
+.btn--top:hover,
+.btn--top:focus-visible {
+  background: var(--ink-2);
+  border-color: var(--paper-dim);
+}
+
+/*
+ * La barre est le premier enfant de l'écran : plus de réserve en padding.
+ * `.screen > * { margin: auto }` la centrerait et la rétrécirait — on
+ * l'annule, et on tire les bords pour qu'elle touche les flancs.
+ */
+/*
+ * L'ecran qui porte la barre devient une COLONNE.
+ *
+ * `.screen` est un conteneur flex en ligne par defaut, et ses enfants portent
+ * `margin: auto` pour se centrer. Passee dans le flux, la barre devenait donc
+ * un second element flex : posee A COTE du contenu et centree verticalement —
+ * mesuree a y=331 au lieu de 0.
+ *
+ * En colonne, elle reprend sa place en haut, sans marge et sans grandir.
+ */
+#app.has-topbar .screen {
+  flex-direction: column;
+  padding-top: 0;
+}
+
+#app.has-topbar .screen > .topbar {
+  margin: 0;
+  flex: 0 0 auto;
+  /*
+   * `align-self: stretch` : en COLONNE, l'axe transversal est horizontal, et
+   * `.screen` porte `align-items: flex-start`. La barre se retractait donc sur
+   * son contenu — mesuree a 285 px de large dans une fenetre de 800, calee a
+   * gauche. Elle doit tenir toute la largeur, sinon son fond forme un bandeau
+   * partiel et son contenu n'est centre que sur lui-meme.
+   */
+  align-self: stretch;
+  width: 100%;
+}
+
+/* Le contenu reprend le centrage horizontal que la barre ne doit pas avoir. */
+#app.has-topbar .screen > .screen__scroll {
+  margin: auto;
+}
+
+/*
+ * LE PADDING HORIZONTAL PASSE DE L'ECRAN AU CONTENU.
+ *
+ * `.screen` porte 24 px de chaque cote ; la barre etant desormais son enfant,
+ * elle en heritait et ne faisait que 750 px dans un cadre de 800 — un bandeau
+ * flottant au lieu d'une barre. Mesure sur les six ecrans concernes.
+ *
+ * `#home` est exclu : il a deja un padding nul pour que la faille aille d'un
+ * bord a l'autre, et lui rendre une marge interieure rognerait la vitrine.
+ */
+#app.has-topbar .screen:not(#home) {
+  padding-left: 0;
+  padding-right: 0;
+}
+
+#app.has-topbar .screen:not(#home) > .screen__scroll {
+  padding-left: 24px;
+  padding-right: 24px;
+}
+
+@media (max-width: 420px) {
+  .topbar__name {
+    display: none;
+  }
+
+  /*
+   * Le resserrement mobile vise le BANDEAU, pas le conteneur : depuis que la
+   * langue est sortie du bandeau, un padding sur `.topbar` rentrait le fond
+   * de 12 px de chaque cote — mesure a 349 px de large dans un cadre de 373,
+   * soit une bande flottante au lieu d'une barre.
+   */
+  .topbar__row {
+    padding-left: 12px;
+    padding-right: 12px;
+  }
+
+  .lang {
+    margin-right: 12px;
+  }
+
+  .btn--top {
+    padding: 9px 10px;
+  }
+}
+

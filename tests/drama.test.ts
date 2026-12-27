@@ -11,11 +11,11 @@
  * fait tomber le test.
  */
 import { describe, expect, it } from "vitest";
-import { readFileSync } from "node:fs";
+import { feuille } from "./helpers/styles";
 
 const sansCommentaires = (s: string) => s.replace(/\/\*[\s\S]*?\*\//g, "");
-const style = sansCommentaires(readFileSync("src/style.css", "utf8"));
-const theme = sansCommentaires(readFileSync("src/theme.css", "utf8"));
+const style = sansCommentaires(feuille("style"));
+const theme = sansCommentaires(feuille("theme"));
 
 describe("le panneau des temps forts", () => {
   it("chaque variante qui peint un fond est neutralisée par le thème", () => {

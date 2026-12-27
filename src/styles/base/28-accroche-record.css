@@ -1,0 +1,192 @@
+/* ------------------------------------------------------------------
+ * L'ACCROCHE DE L'ACCUEIL — la démo qui montre le piège
+ *
+ * ⚠️ ELLE S'APPELAIT `.demo`, ET C'ÉTAIT UNE COLLISION DE CLASSE.
+ *
+ * `.demo` existait déjà : c'est l'explicatif à deux cas du repli « COMMENT ÇA
+ * MARCHE », dans le brief. Ma déclaration lui posait une bordure, un fond et un
+ * grain qu'il n'a jamais demandés, et son `display: grid` enfermait en retour
+ * mon canvas dans une piste de 350 px au lieu des 718 disponibles — mesuré.
+ *
+ * La moitié VISIBLE du bug (un canvas à moitié vide) m'a mis sur la piste ; la
+ * moitié invisible — un composant que je n'ai jamais regardé, repeint — est
+ * celle qui aurait duré. C'est exactement la collision `.piege` que ce dépôt a
+ * déjà payée, à 1400 lignes d'écart et invisible pendant des semaines.
+ *
+ * ⚠️ **ELLE SE PAIE, ET LE PRIX EST ÉCRIT.** L'accueil tient au pixel près sur
+ * un téléphone — c'est mesuré, et deux blocs y ont déjà été refusés pour ça.
+ * Les 96 px de la bande sont donc PRIS à la faille, dont la hauteur minimale
+ * passe de `clamp(300px, 44vh, 440px)` à `clamp(240px, 34vh, 400px)`.
+ *
+ * C'est le bon échange : la faille mesurait 382 px pour porter deux libellés et
+ * deux lignes de description, soit 47 % de la page pour un menu à deux entrées
+ * — alors que la barre du bas porte déjà les mêmes deux portes. La démo, elle,
+ * est la seule chose de l'écran qui montre le JEU.
+ * ------------------------------------------------------------------ */
+
+.accroche {
+  width: 100%;
+  /*
+   * ⚠️ LA HAUTEUR EST PORTÉE PAR LE CANVAS, PAS PAR SON CADRE.
+   *
+   * Premier essai : `height: 96px` ici et `height: 100%` sur le canvas.
+   * Mesuré — le cadre faisait bien 96 px, le canvas 170. Un pourcentage de
+   * hauteur ne se résout pas toujours sur un enfant remplacé, et le canvas
+   * retombe alors sur son RATIO INTRINSÈQUE (300 × 150) : à 339 px de large,
+   * ça donne exactement 169,5. Il débordait donc de son propre cadre, sans
+   * erreur et sans rien de rouge.
+   *
+   * Une seule déclaration de hauteur, sur l'élément qui la porte vraiment.
+   */
+  border: var(--bd-hair) solid var(--line);
+  background: var(--ink-2);
+  /* Le grain de la couche pixel, pour que la bande appartienne à l'écran. */
+  background-image: repeating-linear-gradient(
+    45deg,
+    color-mix(in srgb, var(--signal) 6%, transparent) 0 2px,
+    transparent 2px 4px
+  );
+}
+
+/*
+ * ⚠️ L'AIDE CLAVIER NE S'AFFICHE PAS LÀ OÙ IL N'Y A PAS DE CLAVIER.
+ *
+ * Relevé sur un 375 × 812 : « SOURIS ET CLAVIER · R POUR RELANCER · ÉCHAP POUR
+ * LE MENU », en toutes lettres, sur un écran qui n'a ni souris, ni R, ni Échap.
+ * Ce n'est pas seulement du bruit — ça dit au visiteur mobile que le jeu n'est
+ * pas fait pour lui, sur la seule page qu'il lira jamais.
+ *
+ * Le test porte sur la CAPACITÉ, pas sur la largeur : une tablette avec un
+ * clavier garde la ligne, un grand téléphone la perd. `pointer: coarse` +
+ * `hover: none` est exactement « doigt, pas souris ».
+ *
+ * ⚠️ En CSS et non en JS : `.fineprint` porte deux `<b>`, et l'écrire en
+ * `textContent` les détruirait — le piège des cartes de l'accueil, payé trois
+ * fois dans ce dépôt.
+ */
+@media (hover: none) and (pointer: coarse) {
+  #homeFineprint,
+  #reglagesFineprint {
+    display: none;
+  }
+}
+
+/* ------------------------------------------------------------------
+ * LE RECORD BATTU, sur l'écran de fin
+ *
+ * Le seul accent chaud de cet écran. L'ambre est déjà la couleur de l'état
+ * PARFAITE et de la pastille du run du jour : un joueur qui l'a vue là la
+ * reconnaît ici.
+ * ------------------------------------------------------------------ */
+
+/*
+ * ⚠️ **UN RECORD BATTU DOIT SE VOIR COMME UNE RÉCOMPENSE.**
+ *
+ * Première version : un rectangle rayé de 320 px, plus discret que la ligne de
+ * repères juste au-dessous. Rapporté : « le halo de tu as battu ton record doit
+ * être une vraie récompense, pas juste un petit carré comme ça ».
+ *
+ * Mesuré à 1280 × 860, animations coupées : `.over__result` 490 px, le chiffre
+ * du score 86 px, `.exploit` 490 px — la barre REMPLIT la colonne résultat,
+ * elle n'est pas trop étroite. Ce qui ne prenait pas :
+ *
+ *   · le fond `ambre 12 %` + hachures `20 %` se calculait en olive boueux
+ *     (`0.19 0.19 0.16`), un voile, pas un aplat ;
+ *   · `0 0 46px` de bloom : même famille que le halo sous `.over__head`
+ *     (une ombre part de la BOÎTE). La boîte fait toute la colonne, le glow
+ *     partait de 46 px dans la gouttière de 52 px et paraissait décalé ;
+ *   · les stops 8 / 16 px sur une diagonale, `background-size: auto`.
+ *
+ * Donc : `width: 100%` de la colonne (même largeur utile que le tally et
+ * son label, qui sont des blocs), hachures OPAQUES ambre sur `--ink-2`,
+ * module `--px` (4 px : entier à 125 % et 200 % de DPR), ombre DÉCALÉE
+ * seulement. Pas d'arrondi, pas de dégradé lisse.
+ *
+ * L'écart (« +8 ») reste le second plus gros chiffre. L'arrivée est en
+ * `transform` et `opacity` seulement ; `prefers-reduced-motion` pose l'état
+ * final plutôt que de la couper.
+ */
+.exploit {
+  margin: 14px auto 2px;
+  width: 100%;
+  padding: 16px 18px;
+  border: var(--bd-thin) solid var(--ambre);
+  background-color: var(--ink-2);
+  background-image: repeating-linear-gradient(
+    -45deg,
+    var(--ambre) 0 var(--px),
+    transparent var(--px) calc(var(--px) * 4)
+  );
+  box-shadow: calc(var(--px) * 2) calc(var(--px) * 2) 0 0
+    color-mix(in srgb, var(--ambre) 55%, var(--ink));
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  animation: exploitArrive 420ms cubic-bezier(0.16, 1.2, 0.3, 1) both;
+}
+
+@keyframes exploitArrive {
+  from {
+    opacity: 0;
+    transform: translateY(10px) scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+.exploit.hidden {
+  display: none;
+}
+
+.exploit__titre {
+  margin: 0;
+  font-family: var(--mono);
+  font-weight: 600;
+  font-size: var(--t-base);
+  letter-spacing: var(--ls-intitule);
+  color: var(--ambre);
+  text-shadow: 2px 2px 0 var(--ink);
+}
+
+.exploit__chiffres {
+  margin: 0;
+  display: flex;
+  align-items: baseline;
+  justify-content: center;
+  gap: 14px;
+  font-family: var(--mono);
+  font-size: var(--t-petit);
+  letter-spacing: var(--ls-petit);
+  color: var(--paper-dim);
+  font-variant-numeric: tabular-nums;
+}
+
+/*
+ * L'ÉCART EST LA NOUVELLE. « ANCIEN · 23 » est le contexte ; « +8 » est ce
+ * qu'on vient de gagner, et c'est lui qu'on doit lire d'abord.
+ */
+.exploit__chiffres b {
+  font-family: var(--display);
+  font-size: 40px;
+  font-weight: 600;
+  line-height: 1;
+  color: var(--ambre);
+  text-shadow: 2px 2px 0 var(--ink);
+}
+
+/* Rien à montrer : l'écart est nul (record égalé), la case reste vide. */
+.exploit__chiffres b:empty {
+  display: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .exploit {
+    animation: none;
+    opacity: 1;
+    transform: none;
+  }
+}
+

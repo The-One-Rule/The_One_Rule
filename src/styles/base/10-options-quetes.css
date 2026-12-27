@@ -1,0 +1,565 @@
+/* ==================================================================
+ * CHOISIR SA RÈGLE D'ENTRAÎNEMENT
+ *
+ * Une grille de puces, et rien d'autre : le choix est unique, donc le
+ * mécanisme doit l'être. Les règles jamais rencontrées y restent, muettes —
+ * c'est le verrou qu'on montre, pas qu'on cache, et c'est lui qui donne un
+ * sens au compteur.
+ *
+ * Elle vit SOUS le brief et AU-DESSUS de l'allure, donc jamais entre le
+ * joueur et COMMENCER : le public qui arrive part en quatre secondes, et un
+ * choix imposé avant de pouvoir jouer ferait l'inverse de ce qu'on cherche.
+ * Qui veut travailler une règle la choisit ; les autres lancent.
+ * ================================================================== */
+/*
+ * Elle emprunte `.aide` en entier — cadre, sommaire, chevron, corps — et ne
+ * declare que ce qui DIFFERE. Deux replis qui se ressemblent au trait pres,
+ * c'est un geste a apprendre au lieu de deux.
+ */
+.pick__count {
+  /* Pousse a droite du sommaire : le chevron et le libelle sont les deux
+     premiers elements du flex, le compteur ferme la ligne. */
+  margin-left: auto;
+  font-size: var(--t-micro);
+  letter-spacing: var(--ls-micro);
+  color: var(--paper-dim);
+}
+
+.pick.hidden {
+  /*
+   * Sa propre règle de masquage, comme chaque composant : il n'y a pas de
+   * `.hidden` générique dans cette feuille, et une règle unique perdrait la
+   * cascade contre les `display` des composants. `tests/hidden.test.ts`
+   * refuse tout élément masqué qui n'aurait pas la sienne.
+   */
+  display: none;
+}
+
+.pick__grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.pick__chip {
+  /*
+   * `min-height` et non une hauteur fixe : les noms de règles ne tiennent pas
+   * tous sur une ligne à 375 px, et un chip qui passe à deux lignes doit
+   * grandir plutôt que rogner son texte.
+   */
+  min-height: var(--tap);
+  padding: 8px 12px;
+  border: var(--bd-hair) solid var(--line);
+  background: var(--ink-2);
+  color: var(--paper-dim);
+  font-family: var(--mono);
+  font-size: var(--t-petit);
+  letter-spacing: var(--ls-petit);
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.pick__chip:hover:not(:disabled),
+.pick__chip:focus-visible:not(:disabled) {
+  color: var(--paper);
+  border-color: var(--paper-dim);
+}
+
+.pick__chip.is-on {
+  color: var(--ink);
+  background: var(--paper);
+  border-color: var(--paper);
+}
+
+/*
+ * MAÎTRISÉE : un liseré d'accent, pas un fond.
+ *
+ * Le fond plein est déjà pris par la sélection, et deux surfaces pleines de
+ * sens différents sur la même rangée se confondent. L'accent `--signal` est
+ * par ailleurs réservé à la règle unique et à l'action évidente (identité
+ * Nocturne) — il désigne donc ici exactement ce qu'il désigne ailleurs :
+ * ce qui compte.
+ */
+.pick__chip.is-mastered {
+  border-color: var(--signal);
+  color: var(--paper);
+}
+
+.pick__chip.is-mastered.is-on {
+  color: var(--ink);
+  background: var(--paper);
+}
+
+/*
+ * VERROUILLÉE : une barre de censure, pas du texte pale.
+ *
+ * Premier essai, mesuré : « — — — » en `--line` sur `--ink-2` donnait
+ * 1,33:1. Cacher une information en la rendant illisible FONCTIONNE, mais
+ * c'est du texte invisible : n'importe quel audit le signale à juste titre, et
+ * rien ne dit que c'est délibéré. Le carnet avait déjà payé exactement ce
+ * piege (1,46:1) et y avait répondu par une hachure — on reprend la sienne,
+ * au trait près, pour que les deux écrans disent « verrouillé » pareil.
+ *
+ * Les tirets restent dans le document pour les lecteurs d'écran, et la puce
+ * est `disabled` : elle s'annonce donc comme telle sans qu'on ait à mesurer
+ * un contraste sur du texte qui n'est plus affiché.
+ */
+.pick__chip.is-locked {
+  color: transparent;
+  border-style: dashed;
+  cursor: default;
+  background: repeating-linear-gradient(-45deg, var(--line) 0 5px, transparent 5px 10px);
+}
+
+.pick__hint {
+  margin: var(--sp-2) 0 0;
+  font-size: var(--t-micro);
+  letter-spacing: var(--ls-micro);
+  color: var(--paper-dim);
+}
+
+.settings--foot {
+  margin-top: 30px;
+}
+
+.settings--foot .settings__row {
+  border-bottom: none;
+}
+
+.settings__label {
+  flex: 0 0 9ch;
+  font-size: var(--t-petit);
+  letter-spacing: var(--ls-petit);
+  color: var(--paper);
+}
+
+.settings__opts {
+  flex: 1 1 auto;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+/*
+ * Les réglages du salon en barre segmentée.
+ *
+ * Une variante, et seulement là : l'allure du brief garde ses boutons séparés
+ * et ses jauges, parce qu'elle est seule sur sa ligne et qu'elle a de la place.
+ * Ici il y a trois réglages dans une colonne de 380 px, et cinq vitesses à
+ * loger. Les options se touchent, partagent leurs bords, et l'intitulé passe
+ * AU-DESSUS plutôt qu'à côté — c'est ce qui rend la barre pleine largeur.
+ *
+ * Le choix courant reste inversé, fond plein : c'est le correctif mesuré de la
+ * soirée où trois joueurs sur quatre ne savaient pas laquelle était
+ * sélectionnée, et il ne bouge pas.
+ */
+.settings--seg .settings__row {
+  flex-direction: column;
+  align-items: stretch;
+  gap: var(--sp-2);
+  padding: 0;
+  border-bottom: none;
+  margin-bottom: var(--sp-3);
+}
+
+.settings--seg .settings__label {
+  flex: 0 0 auto;
+  font-size: var(--t-intitule);
+  letter-spacing: var(--ls-intitule);
+  color: var(--paper-dim);
+}
+
+/*
+ * Les séparateurs sont des GOUTTIÈRES, pas des bordures.
+ *
+ * Premier essai : bordure sur chaque segment, `border-left: none` sur les
+ * suivants, `nowrap`. Deux défauts mesurés en colonne étroite — les cinq
+ * libellés se chevauchaient parce que rien ne les laissait passer à la ligne,
+ * et le partage de bordure n'aurait de toute façon plus rien voulu dire une
+ * fois la barre repliée.
+ *
+ * Ici, le conteneur porte le cadre et une couleur de fond ; les segments n'ont
+ * aucune bordure et laissent voir un filet d'un pixel entre eux. Le résultat
+ * est identique tant que la barre tient sur une ligne, et reste juste quand
+ * elle se replie.
+ */
+.settings--seg .settings__opts {
+  gap: 1px;
+  flex-wrap: wrap;
+  background: var(--line);
+  border: var(--bd-hair) solid var(--line);
+}
+
+/*
+ * `1 0 auto` : la base est la largeur du LIBELLÉ, et le segment ne rétrécit
+ * jamais en dessous.
+ *
+ * Une base fixe ne marche pas — les trois groupes n'ont pas les mêmes mots.
+ * Mesuré avec `1 1 56px` : « DÉCOUV. » avait sa place, mais VIES et ROTATION,
+ * dans leurs demi-colonnes de 147 px, repliaient leur dernier chiffre sur une
+ * deuxième ligne alors que trois nombres à un chiffre y tiennent largement.
+ *
+ * En partant du contenu, chaque barre se replie exactement quand ses propres
+ * mots ne tiennent plus, et jamais avant. La croissance (`1`) les ramène
+ * ensuite à largeur égale.
+ */
+/*
+ * Base nulle pour l'égalité, plancher `max-content` pour la lisibilité.
+ *
+ * Trois tentatives, trois mesures :
+ *   · `1 1 0` seul — les segments deviennent égaux, mais rien ne les empêche
+ *     de passer sous la largeur de leur mot : les cinq vitesses se
+ *     chevauchaient en colonne étroite ;
+ *   · `1 1 56px` — base uniforme, mais les trois groupes n'ont pas les mêmes
+ *     mots : VIES repliait son dernier chiffre dans 147 px ;
+ *   · `1 0 auto` — plus de chevauchement, mais des segments inégaux (35 px
+ *     pour « 4 » contre 77 pour « JAMAIS »), dont trois sous le minimum
+ *     tactile.
+ *
+ * La base nulle rend la part égale ; le plancher `max-content` interdit
+ * d'écraser un mot et sert aussi de largeur de repli — le navigateur range les
+ * segments en fonction de cette taille, donc la barre passe à la ligne
+ * exactement quand ses propres mots ne tiennent plus.
+ */
+.settings--seg .opt {
+  flex: 1 1 0;
+  /* Défait aussi le plancher de 84 px du bouton d'option plein, qui mettait
+     les trois chiffres de VIES sur trois lignes. */
+  min-width: max-content;
+  padding: 10px 8px;
+  border: none;
+  box-shadow: none;
+}
+
+/*
+ * Deux réglages courts sur une ligne — mais pas à parts égales.
+ *
+ * VIES en a trois, ROTATION en a quatre — et « JAMAIS » réclame à lui seul
+ * 66 px quand un chiffre en demande 42. À moitié-moitié, les segments de
+ * rotation tombaient à 43 px, sous le minimum tactile de 44 ; au prorata du
+ * nombre d'options (3fr/4fr), à 42, pour la même raison — c'est le MOT long
+ * qui commande, pas le compte.
+ *
+ * `2fr 3fr` donne 137 et 206 px dans une colonne de 360 : 45 px de segment des
+ * deux côtés, et les deux barres se lisent comme une seule graduation.
+ */
+.settings__pair {
+  display: grid;
+  grid-template-columns: 2fr 3fr;
+  gap: var(--sp-3);
+}
+
+@media (max-width: 420px) {
+  .settings__pair {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* Qui décide, dit en tête plutôt qu'en note de bas de bloc. */
+.settings__who {
+  font-size: var(--t-intitule);
+  letter-spacing: var(--ls-intitule);
+  color: var(--paper-dim);
+  margin-bottom: var(--sp-3);
+}
+
+/*
+ * Réglages du salon : lisibles, et le choix courant sans ambiguïté.
+ *
+ * Retour le plus récurrent de la soirée : « trois joueurs sur quatre qui
+ * voulaient créer un salon ne savaient pas comment modifier la vitesse, ni
+ * même quelle vitesse était sélectionnée ». Ce n'était pas un problème de
+ * goût — l'interface empêchait réellement de comprendre les paramètres.
+ *
+ * Deux causes : l'état sélectionné ne changeait qu'une couleur de bordure et de
+ * texte, et les options d'un invité tombaient à 45 % d'opacité, donc sous le
+ * seuil de lecture. On inverse le choix courant — fond plein, comme un bouton
+ * pressé — et on cesse d'effacer ce qu'on veut faire lire.
+ */
+/* ------------------------------------------------------------------
+   Boutons d'option — voir src/render/option.ts
+   ------------------------------------------------------------------ */
+.opt {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  min-width: 84px;
+  min-height: var(--tap);
+  padding: 8px 12px 9px;
+  /* Un fond, explicitement : c'est ce qui manquait à `.chip`. */
+  background: var(--ink-2);
+  border: var(--bd-hair) solid var(--line);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05);
+  color: var(--paper);
+  font-family: var(--mono);
+  cursor: pointer;
+  touch-action: manipulation;
+  transition:
+    background var(--d-fast) linear,
+    border-color var(--d-fast) linear,
+    color var(--d-fast) linear,
+    transform var(--d-fast) var(--e-out);
+}
+
+.opt__label {
+  font-size: var(--t-petit);
+  letter-spacing: var(--ls-petit);
+  line-height: 1;
+}
+
+/*
+ * La précision se distingue par la TAILLE, jamais par une opacité.
+ *
+ * Écrite en `opacity: .72`, elle tombait à 3,46:1 sur le fond sombre — sous le
+ * seuil lisible, pour le chiffre qui est justement la raison d'être du bouton
+ * (« 1620 MS »). `--paper-dim` plein tient 5,41:1 et se distingue tout autant.
+ */
+.opt__hint {
+  font-size: var(--t-micro);
+  letter-spacing: var(--ls-micro);
+  line-height: 1;
+  color: var(--paper-dim);
+  font-variant-numeric: tabular-nums;
+}
+
+/*
+ * La jauge suit `currentColor`, donc elle s'inverse avec le bouton sans une
+ * règle de plus — même grammaire que les points de vie : un rectangle vide
+ * pour un cran éteint, plein pour un cran allumé.
+ */
+.opt__marks {
+  display: flex;
+  align-items: flex-end;
+  gap: 3px;
+  height: 14px;
+}
+
+.opt__marks i {
+  width: 4px;
+  border: 1px solid currentColor;
+  transform-origin: bottom center;
+  transition:
+    background 130ms linear,
+    transform 180ms cubic-bezier(0.2, 0.8, 0.3, 1);
+}
+
+.opt__marks i.is-on {
+  background: currentColor;
+}
+
+/* Vitesse : des barres qui montent. Plus haut, plus vite. */
+.opt__marks--bars i:nth-child(1) {
+  height: 5px;
+}
+.opt__marks--bars i:nth-child(2) {
+  height: 8px;
+}
+.opt__marks--bars i:nth-child(3) {
+  height: 11px;
+}
+.opt__marks--bars i:nth-child(4) {
+  height: 14px;
+}
+.opt__marks--bars i:nth-child(5) {
+  height: 17px;
+}
+
+/* Compte : des carrés égaux, comme les vies partout ailleurs dans le jeu. */
+.opt__marks--dots i {
+  width: 8px;
+  height: 8px;
+}
+
+.opt:hover:not(:disabled),
+.opt:focus-visible {
+  border-color: var(--paper);
+}
+
+/* Le mouvement dit qu'on peut agir ; il n'existe que là où on le peut. */
+.opt:hover:not(:disabled) {
+  transform: translateY(-1px);
+}
+
+.opt:hover:not(:disabled) .opt__marks i.is-on {
+  transform: scaleY(1.14);
+}
+
+.opt:active:not(:disabled) {
+  transform: translateY(1px);
+}
+
+.opt.is-on {
+  background: var(--paper);
+  border-color: var(--paper);
+  color: var(--ink);
+}
+
+.opt.is-on .opt__hint {
+  color: var(--ink);
+}
+
+/*
+ * L'option qui vient de prendre la sélection, et elle seule (voir
+ * `fillOptions`). Un seul passage : c'est un accusé de réception, pas une
+ * animation d'ambiance.
+ */
+.opt.is-fresh .opt__marks i.is-on {
+  animation: optRise 320ms cubic-bezier(0.2, 0.8, 0.3, 1) both;
+}
+
+.opt.is-fresh .opt__marks i.is-on:nth-child(2) {
+  animation-delay: 45ms;
+}
+.opt.is-fresh .opt__marks i.is-on:nth-child(3) {
+  animation-delay: 90ms;
+}
+.opt.is-fresh .opt__marks i.is-on:nth-child(4) {
+  animation-delay: 135ms;
+}
+.opt.is-fresh .opt__marks i.is-on:nth-child(5) {
+  animation-delay: 180ms;
+}
+
+@keyframes optRise {
+  from {
+    transform: scaleY(0.2);
+  }
+  to {
+    transform: scaleY(1);
+  }
+}
+
+/*
+ * Verrouillé ou invité : on ne peut pas agir, mais on doit toujours LIRE.
+ * L'option retenue garde son plein contraste — c'est justement celle qu'un
+ * invité est venu chercher.
+ */
+.opt:disabled {
+  cursor: default;
+}
+
+.settings.is-locked .opt:not(.is-on),
+.settings.is-guest .opt:not(.is-on) {
+  opacity: 0.6;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .opt,
+  .opt__marks i {
+    transition: background 130ms linear, border-color 130ms linear, color 130ms linear;
+  }
+
+  .opt:hover:not(:disabled),
+  .opt:active:not(:disabled) {
+    transform: none;
+  }
+
+  .opt:hover:not(:disabled) .opt__marks i.is-on {
+    transform: none;
+  }
+
+  .opt.is-fresh .opt__marks i.is-on {
+    animation: none;
+  }
+}
+
+/* Dit qui décide, plutôt que de laisser deviner pourquoi rien ne réagit. */
+/*
+ * Cette ligne dit qui décide, et le playtest l'a trouvée « trop petite et
+ * étirée » : c'est une phrase, pas une enseigne. Elle prend donc la taille et
+ * l'écartement du texte secondaire.
+ */
+.settings__hint {
+  margin-top: 10px;
+  font-size: var(--t-petit);
+  letter-spacing: var(--ls-petit);
+  line-height: 1.5;
+  color: var(--paper-dim);
+}
+
+.lobbyrow__name {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 9ch;
+  color: var(--paper);
+  font-family: var(--display);
+  font-weight: 600;
+  letter-spacing: 0.06em;
+}
+
+.lobbyrow__name-text {
+  min-width: 6ch;
+}
+
+/* Quêtes */
+.quests {
+  margin-top: 26px;
+  text-align: left;
+  border-top: 1px solid var(--line);
+}
+
+.quest {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 11px 2px;
+  border-bottom: 1px solid var(--line);
+  font-size: var(--t-petit);
+  letter-spacing: var(--ls-petit);
+}
+
+/*
+ * Les quêtes.
+ *
+ * La refonte leur avait donné une case plus grosse, une lueur, un liseré et un
+ * fond teinté sur la ligne validée. Rapporté tel quel : « ça fait très site IA
+ * générique avec les cases cochées en surbrillance ». C'est juste — quatre
+ * signaux pour dire une seule chose, cochée ou pas. Retour au modèle d'avant :
+ * une case, pleine ou vide, et le libellé barré. Rien d'autre.
+ */
+.quest__box {
+  flex: 0 0 auto;
+  width: 12px;
+  height: 12px;
+  border: 1px solid var(--paper-dim);
+}
+
+.quest.is-done .quest__box {
+  background: var(--signal);
+  border-color: var(--signal);
+}
+
+.quest__label {
+  flex: 1 1 auto;
+  color: var(--paper);
+}
+
+.quest.is-done .quest__label {
+  color: var(--paper-dim);
+  text-decoration: line-through;
+}
+
+.quest__val {
+  flex: 0 0 auto;
+  color: var(--paper-dim);
+  font-variant-numeric: tabular-nums;
+}
+
+/*
+ * Validée par le run qu'on vient de terminer.
+ *
+ * Elle est `is-done`, donc barrée et grise comme les quêtes déjà encaissées
+ * hier — exactement le traitement qu'il ne faut pas lui donner sur l'écran où
+ * l'on annonce les pièces qu'elle vient de rapporter.
+ */
+.quest.is-fresh .quest__label,
+.quest.is-fresh .quest__val {
+  color: var(--signal-pale);
+  text-decoration: none;
+}
+
+/* Verdict */

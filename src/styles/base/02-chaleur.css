@@ -1,0 +1,106 @@
+/* ------------------------------------------------------------------
+   LA CHALEUR — couche d'ambiance
+
+   Un jeu de réflexes se joue au corps : la pression doit se voir monter
+   avant d'être lue sur une barre. Cette couche est le seul endroit du jeu
+   qui parle de tension, et elle ne dit RIEN d'autre — aucune information
+   n'y transite, donc elle ne peut jamais masquer ce qu'il faut lire.
+
+   Trois garde-fous, dans l'ordre où ils comptent :
+     · `pointer-events: none` — elle ne vole jamais un clic destiné au jeu ;
+     · seuls `opacity` et `transform` sont animés — pas de recalcul de mise
+       en page, donc pas de saccade sur une machine modeste ;
+     · elle disparaît entièrement sous `prefers-reduced-motion`.
+   ------------------------------------------------------------------ */
+#heat {
+  position: absolute;
+  inset: 0;
+  z-index: 6;
+  pointer-events: none;
+  overflow: hidden;
+}
+
+/*
+ * Le voile se resserre.
+ *
+ * À froid il n'existe pas. À chaud il mange les bords de l'écran, ce qui
+ * concentre le regard sur la scène sans rien recouvrir d'utile : le champ de
+ * jeu vit au centre, les bords ne portent que du décor.
+ */
+/*
+ * Un halo de BORD, et non un vignettage radial.
+ *
+ * Premier essai : une ellipse claire au centre, sombre aux angles. Mesuré sur
+ * un 1440×860, le terrain occupe 4 % à 96 % de la largeur et 27 % à 91 % de la
+ * hauteur — ses quatre coins tombaient à 85 et 102 % du rayon, donc en pleine
+ * zone assombrie. Un vignettage utile sur cet écran mord forcément sur le jeu,
+ * parce que le jeu occupe presque toute la surface. Repoussé assez loin pour
+ * l'épargner, il ne se voyait plus.
+ *
+ * Quatre dégradés partant des bords font le même travail sans jamais toucher
+ * le champ : ils vivent dans les marges — la gouttière latérale, la barre de
+ * règle, le pied. 60 px, soit moins que la gouttière mesurée (63 px), et une
+ * opacité qui plafonne à 0,45.
+ */
+.heat__vignette {
+  position: absolute;
+  inset: 0;
+  background:
+    linear-gradient(to right, var(--ink), transparent min(6%, 60px)),
+    linear-gradient(to left, var(--ink), transparent min(6%, 60px)),
+    linear-gradient(to bottom, var(--ink), transparent min(9%, 70px)),
+    linear-gradient(to top, var(--ink), transparent min(9%, 70px));
+  opacity: calc(var(--heat) * 0.45);
+  transition: opacity var(--d-slow) linear;
+}
+
+/*
+ * Le cadre bat.
+ *
+ * Un liseré intérieur, invisible à froid, qui prend la couleur de l'alerte
+ * quand le temps se referme. C'est le seul élément qui touche les quatre bords
+ * à la fois : le joueur le voit sans le regarder, exactement comme on sent une
+ * pièce s'assombrir.
+ */
+.heat__frame {
+  position: absolute;
+  inset: 0;
+  border: var(--bd-frame) solid var(--signal);
+  opacity: calc(var(--heat) * var(--heat) * 0.55);
+  transition: opacity var(--d-base) linear;
+}
+
+/*
+ * Zone critique : le dernier quart du temps.
+ *
+ * La classe est posée par la boucle, sur un seuil qui existait déjà pour le
+ * son (`sfx.urgent`). L'œil et l'oreille disent donc la même chose au même
+ * instant, ce qui n'était pas le cas.
+ */
+#app.is-critical .heat__frame {
+  border-color: var(--dead);
+  opacity: 0.85;
+  animation: heatPulse 620ms var(--e-out) infinite;
+}
+
+/* En zone critique, le halo prend la couleur de l'alerte : c'est le même
+   dessin, il ne fait que changer de sens. */
+#app.is-critical .heat__vignette {
+  background:
+    linear-gradient(to right, var(--dead), transparent min(6%, 60px)),
+    linear-gradient(to left, var(--dead), transparent min(6%, 60px)),
+    linear-gradient(to bottom, var(--dead), transparent min(9%, 70px)),
+    linear-gradient(to top, var(--dead), transparent min(9%, 70px));
+  opacity: 0.3;
+}
+
+@keyframes heatPulse {
+  0%,
+  100% {
+    opacity: 0.42;
+  }
+  50% {
+    opacity: 0.9;
+  }
+}
+

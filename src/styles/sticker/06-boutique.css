@@ -1,0 +1,151 @@
+/* ==================================================================
+   BOUTIQUE
+   ================================================================== */
+.boutique {
+  max-width: 760px;
+  margin: 0 auto;
+  padding: 18px 16px 110px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.boutique__tete {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.boutique__titre {
+  margin: 0;
+  font-family: var(--display);
+  font-weight: 700;
+  /* L'échelle des titres d'écran (`.rulename`) : 30 px au téléphone, 46 au
+     bureau. Elle était figée à 32 — un titre de plus à sa propre taille,
+     relevé par l'audit de cohérence (docs/audits/AUDIT-UI-COHERENCE.md). */
+  font-size: clamp(30px, 5.5vw, 46px);
+  color: var(--encre);
+}
+
+.boutique__chapo {
+  margin: 0;
+  font-family: var(--mono);
+  font-weight: 700;
+  color: var(--paper-dim);
+}
+
+.skins {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: 14px;
+}
+
+.skin {
+  display: flex;
+  flex-direction: column;
+  background: var(--surface);
+  border: var(--trait) solid var(--encre);
+  border-radius: var(--r-l);
+  box-shadow: var(--ombre);
+  overflow: hidden;
+}
+
+.skin.is-porte {
+  border-color: var(--signal);
+  box-shadow: 0 4px 0 var(--signal);
+}
+
+.skin__apercu {
+  width: 100%;
+  aspect-ratio: 2 / 1;
+  height: auto;
+  display: block;
+  border-bottom: var(--trait) solid var(--encre);
+}
+
+.skin__corps {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 12px 14px 4px;
+}
+
+.skin__nom {
+  font-family: var(--display);
+  font-weight: 700;
+  font-size: 20px;
+  color: var(--encre);
+}
+
+.skin__desc {
+  font-family: var(--mono);
+  font-weight: 600;
+  font-size: var(--t-base);
+  color: var(--paper-dim);
+  line-height: 1.3;
+}
+
+.skin__btn {
+  margin: 10px 14px 14px;
+}
+
+/* Le héros sur téléphone : la carte à côté du titre, le reste en pleine largeur. */
+@media (max-width: 559px) {
+  .hero {
+    grid-template-columns: 76px minmax(0, 1fr);
+    grid-template-areas:
+      "carte tete"
+      "corps corps";
+    gap: 12px 14px;
+    padding: 14px;
+  }
+
+  .hero__carte {
+    grid-area: carte;
+  }
+
+  .hero__corps {
+    display: contents;
+  }
+
+  .hero__eyebrow,
+  .hero__nom {
+    grid-area: tete;
+  }
+
+  .hero__eyebrow {
+    align-self: start;
+  }
+
+  .hero__nom {
+    align-self: end;
+    padding-bottom: 6px;
+  }
+
+  .hero__brief,
+  .piste,
+  .hero .btn--gros {
+    grid-column: 1 / -1;
+  }
+
+  .modes .prof__nom {
+    display: none;
+  }
+}
+
+/* La fin de niveau n'a pas de barre : elle a sa propre suite, et une seule.
+   ⚠️ L'accueil NEUF la garde désormais — directive de Pierre : la navigation
+   reste à sa place habituelle, rien n'est verrouillé derrière le tutoriel. */
+#app:has(#niveau:not(.hidden)) .nav {
+  display: none;
+}
+
+/* « TA RÈGLE T'ATTEND » sous JOUER : dans la barre basse, il n'a pas la place. */
+.nav .nav__attend {
+  display: none;
+}
+
+.skins {
+  grid-template-columns: repeat(auto-fill, minmax(158px, 1fr));
+}
+

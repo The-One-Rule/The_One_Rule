@@ -20,6 +20,7 @@ import { PROTOCOL_VERSION } from "../shared/protocol";
 import { verifieJeton } from "../server/jeton";
 import { pageHtml } from "./helpers/page";
 import { FICHIERS_CLIENT, sourceClient } from "./helpers/client";
+import { feuille } from "./helpers/styles";
 
 const lit = (f: string): string => readFileSync(f, "utf8");
 
@@ -306,7 +307,7 @@ describe("l'écran de compte", () => {
      * en partie — ce que les deux assertions ci-dessus exigent — pas la façon
      * dont elle est positionnee.
      */
-    const css = lit("src/style.css").replace(/\/\*[\s\S]*?\*\//g, "");
+    const css = feuille("style").replace(/\/\*[\s\S]*?\*\//g, "");
     expect(/\.topbar\s*\{/.test(css), "la feuille doit déclarer .topbar").toBe(true);
   });
 });

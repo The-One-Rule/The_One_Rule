@@ -1,0 +1,481 @@
+/* ==================================================================
+   L'ACCUEIL EN LARGE — deux colonnes, et la barre qui remonte
+
+   Vue 22/27. Le bureau ne manque pas de LARGEUR, il manque de HAUTEUR :
+   mesure a 1280 x 860, la faille finissait a 906 pour 860. Tout ce qui
+   remonte dans la barre du haut est de la hauteur rendue au jeu.
+   ================================================================== */
+
+/*
+ * LA COLONNE D'ETAT n'existe QUE sur large, et ce n'est pas un choix de gout.
+ * Mesure a 375 x 812 : la faille finit a 666 et le pied a 752 — il reste
+ * 60 px. Quatre blocs de plus y pousseraient la moitie basse de MULTI sous la
+ * ligne de flottaison, la faute qui a deja coute 76 % d'entrees.
+ */
+.etat {
+  display: none;
+}
+
+@media (min-width: 900px) {
+  /*
+   * ⚠️ DEUX COLONNES, ET DES RANGEES EXPLICITES.
+   *
+   * En placement automatique, le trait `.coupe` — qui est entre les deux dans
+   * le document et prend toute la largeur — s'intercale et renvoie la faille
+   * sur une troisieme rangee. Le depot a deja paye ca une fois.
+   */
+  #home .home {
+    /*
+     * La colonne d'etat RESPIRE plutot que d'etre fixe : a 900 px de large,
+     * 400 en dur ne laissaient que 450 a l'enseigne et a la carte, et la
+     * colonne touchait le bord de la fenetre (mesure : bord droit a 899 pour
+     * 900). Elle se serre a 320 avant de rendre la place.
+     */
+    grid-template-columns: minmax(0, 1fr) minmax(320px, 400px);
+    align-content: start;
+    /* Les deux colonnes s'alignent sur l'enseigne de la barre du haut, a 25. */
+    padding-left: 25px;
+    padding-right: 25px;
+    /* 18 et non 26 : le budget vertical se joue a la trentaine de pixels
+       pres, et huit d'entre eux se prennent ici sans que rien ne se serre. */
+    gap: 18px 52px;
+  }
+
+  #home .home__brand {
+    grid-column: 1;
+    grid-row: 1;
+    text-align: left;
+    align-self: start;
+  }
+
+  #home .etat {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    grid-column: 2;
+    grid-row: 1;
+    text-align: left;
+  }
+
+  /* Le trait n'a plus de role : la colonne de droite separe deja les deux
+     mondes, et un trait pleine largeur casserait la grille. */
+  #home .coupe {
+    display: none;
+  }
+
+  
+  /* La colonne s'aligne a gauche. (L'enseigne a quitte l'accueil : elle
+     tient la barre du haut, et l'ecrire deux fois sur le meme ecran prenait
+     la place du champ qui tourne derriere.) */
+  #home .but {
+    align-items: flex-start;
+    text-align: left;
+  }
+
+  }
+
+/* --- LA BARRE HAUTE SUR LARGE ------------------------------------------ */
+
+@media (min-width: 900px) {
+  /*
+   * La rangee devient une ligne : enseigne, destinations, compte, JOUER.
+   * C'est l'ORDRE DU DOCUMENT qui place — aucun `order`, le depot en a deja
+   * paye deux (un `order` sur une partie des enfants renvoie les autres
+   * devant).
+   */
+  #app.barre-haute .topbar__row {
+    grid-template-columns: auto minmax(0, 1fr) auto;
+  }
+
+  /* L'enseigne passe a GAUCHE : c'est la place d'une marque sur un ecran
+     large, et le centre revient aux destinations. */
+  #app.barre-haute .topbar__brand {
+    justify-self: start;
+  }
+
+  #app.barre-haute .topbar__left {
+    display: flex;
+    align-items: center;
+    gap: var(--sp-2);
+  }
+
+  /*
+   * ⚠️ ELLE DEFAIT LA BARRE BASSE, PIECE PAR PIECE.
+   *
+   * La barre basse etait centree sur 560 px par `left: 50%` + une translation,
+   * pour ne pas etaler cinq destinations sur 1280. Remontee dans la grille du
+   * haut, cette translation la posait a x = -203 — mesure. Une position
+   * statique ne suffit pas : `transform` s'applique quand meme.
+   */
+  #app.barre-haute .nav {
+    position: static;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 2px;
+    padding: 0;
+    width: auto;
+    transform: none;
+    background: none;
+    border: 0;
+  }
+
+  /*
+   * Le JOUER surelevé est un geste de barre BASSE : il deborde vers le haut
+   * pour se donner sa place sous le pouce (`margin-top: -26px`). Dans une
+   * rangee de 56 px, il sortait du cadre — mesure a y = -16.
+   */
+  #app.barre-haute .nav__centre {
+    margin-top: 0;
+  }
+
+  #app.barre-haute .nav__jouer {
+    height: 40px;
+    border-width: 2px;
+    box-shadow: 3px 3px 0 color-mix(in srgb, var(--signal) 50%, transparent);
+    font-size: 15px;
+  }
+
+  #app.barre-haute .nav__item {
+    flex-direction: row;
+    gap: 7px;
+    min-height: var(--tap);
+    padding: 0 11px;
+  }
+
+  /* L'icone a fait son travail sur telephone, ou il n'y a pas la place
+     d'ecrire. Sur large, le mot suffit et se lit plus vite. */
+  #app.barre-haute .nav__ico {
+    display: none;
+  }
+
+  #app.barre-haute .topbar__right {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: var(--sp-2);
+  }
+
+  #app.barre-haute .nav__centre {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  /* « TA REGLE T'ATTEND » ne tient pas sur une ligne de barre : elle vit sur
+     telephone, sous le bouton, ou la colonne lui donne deux lignes. */
+  #app.barre-haute .nav__attend {
+    display: none;
+  }
+}
+
+/* `nav__item--large` n'a plus d'usage : CLASSEMENT a pris la case
+   d'ENTRAINEMENT, qui menait au meme ecran que JOUER. La barre garde ses cinq
+   cases et ses cibles au-dessus de 44 px — c'est un echange, pas un ajout. */
+
+/*
+ * ⚠️ SUR LARGE, JOUER QUITTE LA BARRE — il est passe sous la plaque du record.
+ *
+ * Deux boutons du meme nom aux deux bouts de l'ecran, ce n'est pas une
+ * insistance, c'est une hesitation — la feuille le dit deja ailleurs. La barre
+ * du haut garde ses quatre destinations ; l'ACTION, elle, se lit desormais la
+ * ou l'ecran vient de donner une raison de jouer.
+ *
+ * ⚠️ Le telephone n'est PAS concerne : sa barre est en bas, JOUER y est la
+ * cible centrale et surelevee, et c'est son ergonomie. Cette regle ne vaut que
+ * sous `barre-haute`.
+ */
+#app.barre-haute .nav__centre {
+  display: none;
+}
+
+/* ==================================================================
+   L'ACCUEIL EN LARGE — VALEURS RELEVEES SUR LA SOURCE DE LA MAQUETTE
+
+   Ce bloc ne contient aucun chiffre choisi : tout vient des styles en ligne
+   de `TOR Redesign.dc.html`, vue `dhome`, a 1280 de large. Il vient APRES le
+   bloc precedent pour gagner la cascade a specificite egale.
+   ================================================================== */
+
+@media (min-width: 900px) {
+  /* --- La grille : 1,55 / 1, gouttiere 40, retrait 28 ------------------ */
+  #home .home {
+    grid-template-columns: minmax(0, 1.55fr) minmax(0, 1fr);
+    gap: 0 40px;
+    padding: 34px 28px 0;
+  }
+
+  /*
+   * ⚠️ LE RETRAIT DE 24 PX VIENT DE `.col`, ET IL DECALE TOUT.
+   *
+   * Mesure : la colonne de grille commence a x=29 et fait 718 — exactement la
+   * valeur de la source (719,7) — mais le contenu commencait a 53. Les 24 px
+   * sont le padding lateral de `.col`, utile sur telephone ou il ecarte du
+   * bord de l'ecran, inutile ici ou la grille porte deja son retrait de 28.
+   * Resultat : le logo et la bande de record etaient decales de 24 px vers la
+   * droite et amputes d'autant, contre un bord droit que rien ne tenait.
+   */
+  #home .home__brand {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    padding: 0;
+  }
+
+  #home .etat {
+    gap: 11px;
+    min-width: 0;
+  }
+
+  /* --- La bande de record : HORIZONTALE -------------------------------- */
+  #home .but {
+    display: block;
+    margin-top: 22px;
+    padding: 0;
+    background: none;
+    border: 0;
+    max-width: none;
+    width: auto;
+  }
+
+  }
+
+/* ==================================================================
+   LA BARRE DU HAUT — VALEURS RELEVEES SUR LA SOURCE
+
+   `padding:14px 28px`, `gap:22px`, chaque destination `padding:12px 13px`
+   avec `min-height:44px`, `font-size:11px`, `letter-spacing:.14em`.
+
+   ⚠️ ELLE N'EST PAS CENTREE. La source pose un `flex:1 1 auto` VIDE juste
+   apres l'enseigne : tout le reste — destinations, filet, compte, JOUER —
+   est pousse a DROITE. Centrer la navigation, comme je l'avais fait, donne
+   une composition differente : l'enseigne se retrouve seule a gauche d'un
+   grand vide symetrique, la ou la maquette fait un seul bloc a droite.
+   ================================================================== */
+
+@media (min-width: 900px) {
+  #app.barre-haute .topbar {
+    padding: 0;
+  }
+
+  #app.barre-haute .topbar__row {
+    display: flex;
+    align-items: center;
+    gap: 22px;
+    padding: 14px 28px;
+    min-height: 0;
+    border-bottom: var(--bd-hair) solid var(--line-faible, var(--line));
+  }
+
+  /* L'enseigne : le glyphe a 30, puis le nom en 14. Deux roles, pas un. */
+  #app.barre-haute .topbar__brand {
+    flex: none;
+    display: flex;
+    align-items: center;
+    gap: 22px;
+  }
+
+  #app.barre-haute .topbar__mark {
+    width: 30px;
+    height: 30px;
+  }
+
+  /* Le NOM du jeu, a cote du glyphe — il n'existait pas dans la barre. */
+  #app.barre-haute .topbar__nom {
+    display: block;
+    font-family: var(--display);
+    font-weight: 600;
+    font-size: 14px;
+    letter-spacing: -0.01em;
+    color: var(--paper);
+    white-space: nowrap;
+  }
+
+  /* Le VIDE qui pousse tout le reste a droite. */
+  #app.barre-haute .nav {
+    margin-left: auto;
+    gap: 4px;
+  }
+
+  #app.barre-haute .nav__item {
+    padding: 12px 13px;
+    min-height: 44px;
+    font-family: var(--mono);
+    font-size: var(--t-micro);
+    letter-spacing: 0.14em;
+    color: var(--paper-dim);
+  }
+
+  #app.barre-haute .nav__item.is-on,
+  #app.barre-haute .nav__item:hover {
+    color: var(--paper);
+  }
+
+  /* Le compteur de cartes et la pastille du jour, dans la destination
+     elle-meme : c'est ce que fait la source (`CARTES 7/16`, `DAILY •`). */
+  #app.barre-haute .nav__compte {
+    display: inline;
+    margin-left: 6px;
+    color: var(--signal-pale);
+    font-weight: 600;
+  }
+
+  #app.barre-haute .topbar__right {
+    flex: none;
+    gap: 22px;
+  }
+
+  /* LE FILET VERTICAL, 1 x 26, entre les destinations et l'identite. */
+  #app.barre-haute .topbar__filet {
+    display: block;
+    width: 1px;
+    height: 26px;
+    background: var(--line);
+  }
+
+  #app.barre-haute .topbar__right .btn--top {
+    padding: 12px 13px;
+    min-height: 44px;
+    font-size: var(--t-micro);
+    letter-spacing: 0.14em;
+  }
+
+  /* JOUER : aplat creme, ombre decalee de 4, 15 px. */
+  #app.barre-haute .nav__jouer {
+    width: auto;
+    height: auto;
+    padding: 12px 26px;
+    min-height: 44px;
+    border-width: 1px;
+    box-shadow: 4px 4px 0 color-mix(in srgb, var(--signal) 45%, transparent);
+    font-size: 15px;
+    letter-spacing: -0.01em;
+  }
+}
+
+/* Le nom et le filet n'existent que dans la barre large. */
+.topbar__nom,
+.topbar__filet {
+  display: none;
+}
+
+/* Le compteur et la pastille n'existent que dans la barre large : dans une
+   case de barre basse, un second mot ne tient pas. */
+.nav__compte {
+  display: none;
+}
+
+@media (min-width: 900px) {
+  #app.barre-haute .nav__compte--point {
+    color: var(--ambre);
+  }
+}
+
+/* ==================================================================
+   LA COLONNE D'ETAT — VALEURS RELEVEES SUR LA SOURCE
+   ================================================================== */
+
+@media (min-width: 900px) {
+  #home .etat .eyebrow {
+    font-size: var(--t-etiquette);
+    letter-spacing: 0.18em;
+    color: var(--signal-pale);
+  }
+
+  /*
+   * ⚠️ LA JAUGE FAIT 26 PX DE HAUT, pas un filet. C'est l'ecart le plus
+   * visible de la colonne : la barre du carnet est fine parce qu'elle y
+   * accompagne un compteur, ici elle EST le sujet du bloc.
+   */
+  #home #etatCollJauge {
+    display: flex;
+    gap: 4px;
+    margin-top: 11px;
+    height: auto;
+  }
+
+  #home #etatCollJauge i {
+    flex: 1;
+    height: 26px;
+    border-radius: 0;
+  }
+
+  /*
+   * LES QUETES DE LA COLONNE : trois LIGNES, pas trois rangees.
+   *
+   * Mesure : le bloc faisait 176 px contre 103 dans la source, et l'ecart
+   * venait des rangees de quete — 39 px chacune, avec leur case, leur libelle
+   * et leur compteur « 20/40 · +10 ». La source n'affiche qu'une coche et le
+   * libelle, sur une ligne de 11,5 px.
+   *
+   * ⚠️ PORTEE A CET ECRAN SEUL. `renderQuests` sert aussi SOLO et la fin de
+   * run, ou le compteur est l'information qu'on vient chercher. Ici c'est un
+   * coup d'oeil, et le detail est a un clic.
+   */
+  #home #etatQuetes {
+    margin-top: 9px;
+    display: block;
+  }
+
+  #home #etatQuetes .quest {
+    display: flex;
+    align-items: baseline;
+    gap: 7px;
+    padding: 0;
+    margin-top: 6px;
+    border: 0;
+    background: none;
+    font-family: var(--mono);
+    font-size: var(--t-micro);
+    letter-spacing: 0.06em;
+    color: var(--paper-dim);
+    min-height: 0;
+  }
+
+  #home #etatQuetes .quest:first-child {
+    margin-top: 0;
+  }
+
+  #home #etatQuetes .quest.is-done {
+    color: var(--signal-pale);
+  }
+
+  /* La case devient la coche de la source : ✓ quand c'est fait, ○ sinon. */
+  #home #etatQuetes .quest__box {
+    width: auto;
+    height: auto;
+    min-width: 0;
+    border: 0;
+    background: none;
+  }
+
+  #home #etatQuetes .quest__box::before {
+    content: "○";
+    color: inherit;
+  }
+
+  #home #etatQuetes .quest.is-done .quest__box::before {
+    content: "✓";
+  }
+
+  /* Le compteur reste sur SOLO, ou on vient le chercher. */
+  #home #etatQuetes .quest__val {
+    display: none;
+  }
+}
+
+@media (min-width: 900px) {
+  /*
+   * ⚠️ LES 92 PX DU BAS RESERVAIENT LA BARRE BASSE, qui a demenage en haut.
+   * Mesure : `padding-bottom: 92px` sur le defilement de l'accueil, soit
+   * 92 px de vide sous la vitrine pour une barre qui n'y est plus.
+   */
+  #app.barre-haute #home .screen__scroll {
+    padding-bottom: 0;
+  }
+
+  #app.barre-haute #home {
+    padding-bottom: 0;
+  }
+}
+

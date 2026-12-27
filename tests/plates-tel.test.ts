@@ -6,11 +6,11 @@
  * `syncField` additionne une gouttière fantôme.
  */
 import { describe, expect, it } from "vitest";
-import { readFileSync } from "node:fs";
+import { feuille } from "./helpers/styles";
 import { pageHtml } from "./helpers/page";
 import { sourceClient } from "./helpers/client";
 
-const css = readFileSync("src/style.css", "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
+const css = feuille("style").replace(/\/\*[\s\S]*?\*\//g, "");
 const html = pageHtml();
 const main = sourceClient();
 

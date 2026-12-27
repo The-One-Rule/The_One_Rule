@@ -1,0 +1,334 @@
+/* ==================================================================
+ * LE TERRAIN DEBOUT, CÔTÉ FEUILLE
+ *
+ * ⚠️ MÊME MEDIA QUERY que le repli de la consigne et que `orientationPour` :
+ * c'est ce qui fait que le rendu, la consigne et les plaques décident la même
+ * chose au même pixel.
+ *
+ * Les plaques restent sur UNE rangée qui défile : le terrain debout leur
+ * réserve une bande de hauteur FIXE (`RESERVE_HUD_MULTI`). Si elles passaient
+ * à la ligne, un salon de dix recouvrirait le bas du champ.
+ * ================================================================== */
+/*
+ * ⚠️ UNE SEULE RANGÉE, QUELLE QUE SOIT LA LARGEUR, dès que les plaques sont un
+ * calque au bas de l'écran. La bande que le terrain leur réserve est une
+ * CONSTANTE : si elles passaient à la ligne, un salon de dix la déborderait et
+ * recouvrirait le champ — exactement le bug qu'on vient de fermer.
+ */
+#app:not(.has-gutters):not(.has-topbar) #liveHud .plates {
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  overflow-y: hidden;
+  /* PAS de `pointer-events: auto` : la boîte de la rangée déborde sur le bas du
+     terrain (mesuré), elle y volerait des touchers. */
+  scrollbar-width: none;
+}
+
+#app:not(.has-gutters):not(.has-topbar) #liveHud .plates > * {
+  flex: 0 0 auto;
+}
+
+/* PASSER : le seul élément cliquable du calque du tutoriel.
+   ⚠️ Dans l'ANGLE bas-droit de la scène, pas au centre du calque : mesuré à
+   1280 × 800, centré il couvrait les 31 derniers pixels du terrain, donc des
+   clics volés. Les scènes du tutoriel sont fixes et n'ont rien dans cet angle. */
+.tuto__passer {
+  position: absolute;
+  right: 8px;
+  bottom: 8px;
+  pointer-events: auto;
+  min-height: var(--tap);
+  padding: 0 16px;
+  border: 0;
+  background: transparent;
+  color: var(--paper-dim);
+  font-family: var(--mono);
+  font-size: var(--t-petit);
+  letter-spacing: var(--ls-petit);
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.tuto__passer:hover,
+.tuto__passer:focus-visible {
+  color: var(--paper);
+}
+
+/* ==================================================================
+ * L'AVIS — une fois, après la deuxième partie (`game/avis.ts`)
+ *
+ * Même famille que l'invitation au compte (arête à gauche, fond léger) : c'est
+ * un ÉTAT de l'écran de fin, pas une modale. Trois notes égales, pas une
+ * échelle de cinq étoiles : sur un écran qu'on quitte en deux secondes, trois
+ * mots se choisissent sans réfléchir.
+ * ================================================================== */
+.avis {
+  margin-top: var(--sp-3);
+  padding: var(--sp-3);
+  border-left: var(--bd-frame) solid var(--signal);
+  background: color-mix(in srgb, var(--signal) 8%, var(--ink-2));
+  text-align: left;
+}
+
+.avis.hidden,
+.avis__plus.hidden,
+.avis__merci.hidden,
+.avis__notes.hidden {
+  display: none;
+}
+
+.avis__q {
+  margin: 0 0 var(--sp-2);
+  font-family: var(--display);
+  font-weight: 600;
+  font-size: var(--t-lire);
+  letter-spacing: 0.04em;
+  color: var(--paper);
+}
+
+.avis__notes {
+  display: flex;
+  gap: 8px;
+}
+
+.avis__note {
+  flex: 1 1 0;
+  min-width: max-content;
+  min-height: var(--tap);
+  padding: 0 10px;
+  border: var(--bd-hair) solid var(--line);
+  background: var(--ink);
+  color: var(--paper-dim);
+  font-family: var(--display);
+  font-weight: 600;
+  font-size: var(--t-base);
+  letter-spacing: 0.08em;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.avis__note:hover,
+.avis__note:focus-visible {
+  border-color: var(--signal);
+  color: var(--paper);
+}
+
+.avis__note.is-on {
+  border-color: var(--signal);
+  background: var(--signal);
+  color: var(--ink);
+}
+
+.avis__plus {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: var(--sp-3);
+}
+
+.avis__label,
+.avis__prive {
+  margin: 0;
+  font-size: var(--t-micro);
+  letter-spacing: var(--ls-micro);
+  color: var(--paper-dim);
+}
+
+.avis__texte {
+  width: 100%;
+  min-height: 72px;
+  padding: 8px 10px;
+  border: var(--bd-hair) solid var(--line);
+  background: var(--ink);
+  color: var(--paper);
+  font-family: var(--mono);
+  font-size: 16px; /* 16 px : en dessous, iOS zoome sur le champ. */
+  resize: vertical;
+}
+
+.avis__texte:focus {
+  border-color: var(--signal);
+  outline: none;
+}
+
+.avis__actions {
+  display: flex;
+  gap: 8px;
+}
+
+.avis__merci {
+  margin: 0;
+  font-family: var(--mono);
+  font-size: var(--t-petit);
+  letter-spacing: var(--ls-petit);
+  color: var(--signal-pale);
+}
+
+/* ==================================================================
+ * L'ACCUEIL SUR TÉLÉPHONE TENU DROIT — la démo devient une VITRINE
+ *
+ * Directive de Pierre : « sur téléphone l'UI rend très mal ». Mesuré à
+ * 375 × 812 : le canvas de démo couvrait tout l'écran, et son cadrage téléphone
+ * (zoom × 2) posait la bande de terrain — ~273 px — pile derrière l'accroche et
+ * JOUER. Les pièces animées passaient sous le texte et sous le bouton, et la
+ * consigne de démo (y 60-113) se posait sur « TA RÈGLE ».
+ *
+ * Sur un bureau le champ plein écran est un fond ; sur un téléphone il n'a pas
+ * la place d'en être un. Il devient donc un objet : une vitrine encadrée entre
+ * la règle et le bouton, où la consigne se lit EN HAUT DU TERRAIN, comme en
+ * partie. Le bouton ne recouvre plus rien.
+ *
+ * ⚠️ Même critère que le terrain debout (`render/orientation.ts`).
+ * ================================================================== */
+@media (max-width: 680px) and (orientation: portrait) {
+  #home {
+    --vitrine-haut: 140px;
+    --vitrine-h: clamp(220px, 32vh, 290px);
+  }
+
+  #home .attract {
+    inset: auto 0 auto 0;
+    top: var(--vitrine-haut);
+    height: var(--vitrine-h);
+    border-top: var(--bd-hair) solid var(--line);
+    border-bottom: var(--bd-hair) solid var(--line);
+  }
+
+  /* Le vignettage plein écran assombrissait les BORDS DE L'ÉCRAN ; dans une
+     vitrine il mangerait le terrain. Un fondu haut et bas suffit à lire la
+     consigne posée dessus. */
+  #home .attract::after {
+    background: linear-gradient(
+      to bottom,
+      color-mix(in srgb, var(--ink) 78%, transparent) 0,
+      transparent 34%,
+      transparent 80%,
+      color-mix(in srgb, var(--ink) 70%, transparent) 100%
+    );
+  }
+
+  /* `.screen__scroll` commence sous la barre haute (56 px) : les positions
+     absolues s'y rapportent. */
+  #home .home__consigne {
+    top: calc(var(--vitrine-haut) - 56px + 10px);
+  }
+
+  #home .home__demo {
+    top: calc(var(--vitrine-haut) - 56px + var(--vitrine-h) - 50px);
+    right: 10px;
+  }
+
+  #home .home__centre {
+    margin-top: calc(var(--vitrine-haut) - 132px + var(--vitrine-h) + 12px);
+    grid-template-rows: auto auto auto;
+    align-content: start;
+  }
+
+  #home .play {
+    min-height: 76px;
+  }
+}
+
+/* ==================================================================
+ * LE BRIEF SUR TÉLÉPHONE TENU DROIT
+ *
+ * Mesuré à 375 × 812 : COMMENCER faisait 131 × 56 px à côté de RETOUR, dans une
+ * colonne de 325 — l'action de l'écran avait la taille d'un lien. Et le libellé
+ * ALLURE flottait à gauche d'une grille 2 × 2 au lieu de la titrer.
+ * ================================================================== */
+@media (max-width: 680px) and (orientation: portrait) {
+  #brief .btnrow {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 6px;
+  }
+
+  #brief #btnGo {
+    width: 100%;
+    min-height: 60px;
+    font-size: var(--t-lire);
+  }
+
+  #brief .settings__row {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 8px;
+  }
+
+  /* ⚠️ Sa base flexible de 65 px devient une HAUTEUR en colonne : mesuré, un
+     vide de 50 px entre le libellé et ses boutons. */
+  #brief .settings__label {
+    flex: none;
+  }
+
+  /* ⚠️ Voir la règle générale plus bas : toute barre à QUATRE choix se compose
+     en 2 × 2 sur téléphone. Elle valait d'abord pour le brief seul, et l'écran
+     des réglages gardait sa rangée orpheline — deux endroits pour une même
+     question, c'est la famille de défauts que ce dépôt paie le plus souvent. */
+}
+
+/* ==================================================================
+ * L'ÉCRAN DE FIN SUR TÉLÉPHONE TENU DROIT
+ *
+ * Mesuré à 375 × 812 : ENCORE faisait 132 × 44 px, au milieu de trois boutons
+ * secondaires de même taille. REJOUER est la fin de partie la plus fréquente du
+ * jeu ; au pouce, il prend la largeur, et le reste passe en deux colonnes.
+ * ================================================================== */
+@media (max-width: 680px) and (orientation: portrait) {
+  #over .over__foot .btnrow {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+  }
+
+  #over .over__foot .btnrow > .btn.hidden {
+    display: none;
+  }
+
+  #over #btnAgain {
+    grid-column: 1 / -1;
+    min-height: 60px;
+    font-size: var(--t-lire);
+  }
+}
+
+/*
+ * Les filtres du carnet en large sont une LISTE, pas des boutons : 34 px y
+ * suffisent à la souris. Au doigt — une tablette large, un portable tactile —
+ * ils redeviennent des cibles.
+ */
+@media (min-width: 900px) and (pointer: coarse) {
+  #codex .filtre {
+    min-height: var(--tap);
+  }
+}
+
+/*
+ * UNE BARRE À QUATRE CHOIX SE COMPOSE EN 2 × 2 SUR TÉLÉPHONE.
+ *
+ * À 375 px, quatre allures tiennent en 3 + 1 : la quatrième reste seule sur sa
+ * ligne, et une rangée orpheline se lit comme un oubli. `:has` compte pour
+ * nous — la règle ne touche donc PAS les barres à trois ou cinq crans (les
+ * vies, la vitesse du salon), où le repli naturel est le bon.
+ */
+@media (max-width: 680px) and (orientation: portrait) {
+  .settings__opts:has(> :nth-child(4):last-child) > * {
+    flex: 1 1 calc(50% - 8px);
+  }
+
+  /* ⚠️ `.opts` n'est PAS un conteneur flex — il est en `display: block` avec des
+     enfants `inline-flex`, donc une base flexible n'y fait rien (mesuré : les
+     allures restaient en 88 / 117 / 88 px). Il devient une grille à deux
+     colonnes, et les largeurs s'égalisent vraiment. */
+  .opts:has(> :nth-child(4):last-child) {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+  }
+
+  .opts:has(> :nth-child(4):last-child) > * {
+    min-width: 0;
+    margin: 0;
+  }
+}
+

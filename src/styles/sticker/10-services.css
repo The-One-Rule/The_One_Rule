@@ -1,0 +1,144 @@
+/* ==================================================================
+   LES ÉCRANS DE SERVICE — réglages, classement, compte, identité
+
+   Même constat que le salon : aucun sélecteur de la refonte ne les
+   atteignait, et ils gardaient les filets de 1 px et les champs creusés
+   d'une ombre intérieure noire — pensés pour un fond sombre, lus comme des
+   trous sur le sable. Rien n'est déplacé ; seule la matière change.
+   ================================================================== */
+
+/* ---- Réglages ---- */
+.rgl__bloc {
+  background: var(--surface);
+  border: var(--trait) solid var(--encre);
+  border-radius: var(--r-m);
+  box-shadow: var(--ombre);
+  overflow: hidden;
+}
+
+.rgl__ligne {
+  background: transparent;
+}
+
+.rgl__ligne + .rgl__ligne {
+  border-top: 2px solid var(--line);
+}
+
+.rgl__bloc--vedette {
+  background: var(--lilas);
+  border-color: var(--encre);
+}
+
+.rgl__nom {
+  color: var(--encre);
+  font-weight: 700;
+}
+
+.rgl__inter {
+  border: 2px solid var(--encre);
+  border-radius: 999px;
+  overflow: hidden;
+  background: var(--surface);
+}
+
+.rgl__inter i {
+  font-family: var(--display);
+  font-weight: 700;
+  color: var(--paper-dim);
+}
+
+.rgl__inter.is-on i:first-child {
+  background: var(--signal);
+  color: #fff;
+}
+
+.rgl__inter:not(.is-on) i:last-child {
+  background: var(--encre);
+  color: var(--surface);
+}
+
+.rgl__inter:hover,
+.rgl__inter:focus-visible {
+  border-color: var(--signal);
+}
+
+/* ---- Identité : le nom et le signe ---- */
+.field {
+  color: var(--encre);
+  background: var(--surface);
+  border: var(--trait) solid var(--encre);
+  border-radius: var(--r-m);
+  box-shadow: var(--ombre);
+  font-family: var(--display);
+  font-weight: 700;
+}
+
+.field:focus {
+  border-color: var(--signal);
+  box-shadow: 0 4px 0 var(--signal);
+}
+
+/* ⚠️ Le champ du code de salon est TRANSPARENT par conception : il couvre
+   les quatre cases, qui sont le reflet de ce qu'on tape (§12, « le code de
+   salon en quatre cases »). `.field` (même spécificité, chargé après
+   `style.css`) lui peignait un fond crème et un cadre : l'écran REJOINDRE
+   montrait une boîte vide, sans ses cases (vu à 390 et 1440). */
+.field.codein__champ,
+.field.codein__champ:focus {
+  color: transparent;
+  background: transparent;
+  border: 0;
+  box-shadow: none;
+}
+
+.glyphpick__opt {
+  background: var(--surface);
+  border: 2px solid var(--encre);
+  border-radius: var(--r-s);
+  box-shadow: 0 3px 0 var(--ombre-c);
+}
+
+.glyphpick__opt:hover {
+  border-color: var(--encre);
+  background: var(--lilas);
+}
+
+.glyphpick__opt[aria-checked="true"] {
+  border-color: var(--encre);
+  background: var(--miel);
+  box-shadow: 0 3px 0 var(--signal);
+}
+
+
+/* ---- Le compte ---- */
+.cpt__cel,
+.cpt__jour {
+  background: var(--surface);
+  border: 2px solid var(--encre);
+  border-radius: var(--r-s);
+  box-shadow: 0 3px 0 var(--ombre-c);
+}
+
+.cpt__val {
+  color: var(--encre);
+  font-weight: 700;
+}
+
+/* ---- Les quêtes du jour ---- */
+.quest {
+  border-bottom: 2px dashed var(--line);
+}
+
+.quest__box {
+  width: 16px;
+  height: 16px;
+  border: 2px solid var(--encre);
+  border-radius: 5px;
+  background: var(--surface);
+}
+
+.quest.is-done .quest__box {
+  background: var(--ok);
+  border-color: var(--encre);
+}
+

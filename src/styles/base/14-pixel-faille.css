@@ -1,0 +1,510 @@
+/* ==================================================================
+ * PIXEL ART — une couche de MATIÈRE, pas un changement d'identité
+ *
+ * L'identité Nocturne tient : pas de dégradé, pas d'arrondi, capitales,
+ * angles droits. Le pixel art ne la remplace pas, il lui donne le grain
+ * qui lui manquait — CLAUDE.md notait déjà que ce qui manquait était « une
+ * hiérarchie de MATIÈRE (épaisseurs, espacements), pas des arrondis ».
+ *
+ * ⚠️ RIEN ICI NE TOUCHE AU CANVAS. Les pièces gardent leur couleur, leur
+ * forme et leur trame : ce sont le second canal du mode daltonien et la
+ * géométrie de test de collision (`fieldRect()`). Tout ce bloc vit sur
+ * l'habillage — portes, cartes, panneaux, barre haute — où il ne peut
+ * rien casser.
+ *
+ * Trois primitives seulement, et elles se composent :
+ *   · `--px` : le module. Tout s'aligne dessus, sinon ce n'est pas du
+ *     pixel art, c'est du bruit ;
+ *   · une trame de fond en `repeating-linear-gradient` — un damier de 2 px
+ *     qui ne coûte ni image ni requête ;
+ *   · un cadre en marches d'escalier, dessiné en `box-shadow` étagées :
+ *     c'est ce qui fait « pixel » plutôt que « bordure fine ».
+ * ================================================================== */
+:root {
+  /** Le module du pixel art. Tout ce qui s'en réclame est un multiple. */
+  --px: 4px;
+  /** Le grain : presque invisible seul, structurant sur une grande surface. */
+  --grain: color-mix(in srgb, var(--paper) 4%, transparent);
+}
+
+/*
+ * La trame. Deux dégradés répétés à 45° et -45° font un damier régulier
+ * dont la période est le module. On la pose en `background-image` pour
+ * qu'elle se compose avec la couleur de fond de l'élément.
+ */
+.pixelise {
+  background-image:
+    repeating-linear-gradient(
+      45deg,
+      var(--grain) 0,
+      var(--grain) 1px,
+      transparent 1px,
+      transparent var(--px)
+    ),
+    repeating-linear-gradient(
+      -45deg,
+      var(--grain) 0,
+      var(--grain) 1px,
+      transparent 1px,
+      transparent var(--px)
+    );
+}
+
+
+/*
+ * Le rendu net des images et des SVG d'interface.
+ *
+ * Les glyphes de joueur sont des SVG de 24 unités affichés à 18 ou 22 px :
+ * le lissage du navigateur les rend mous. `crisp-edges` leur rend l'arête
+ * franche, ce qui est exactement le vocabulaire recherché — et ça ne coûte
+ * rien, puisque la forme ne change pas.
+ */
+.glyph svg,
+.plate__glyph svg,
+.account__valeur svg,
+.lobbyrow__glyph svg {
+  image-rendering: pixelated;
+  shape-rendering: crispEdges;
+}
+
+/*
+ * Le logo prend le grain et une ombre d'un module — l'ombre « 8 bits »,
+ * celle d'un titre d'écran-titre, sans flou et alignée sur la grille.
+ */
+@media (prefers-reduced-motion: reduce) {
+  /* Rien à neutraliser ici : la couche est entièrement statique. C'est
+     délibéré — un grain qui bouge devient du bruit, et le jeu se joue en
+     200 ms de lecture. */
+}
+
+/* ==================================================================
+ * LA FAILLE — le composant SOLO / MULTI, et la vitrine du site
+ *
+ * Un seul objet fendu HORIZONTALEMENT : SOLO au-dessus, MULTI en dessous,
+ * et entre les deux une fissure qui est le vrai sujet. Elle occupe toute
+ * la largeur du conteneur — deux petites zones posées au milieu ne
+ * donneraient jamais l'impression d'un même grand composant.
+ *
+ * MÉCANIQUE. Deux `<button>` superposés, chacun découpé par un
+ * `clip-path: polygon()`. Les deux polygones suivent la MÊME suite de
+ * crans, décalée : l'écart laisse voir le fond, et c'est lui qu'on lit
+ * comme la déchirure. `clip-path` découpe AUSSI le test de survol, donc
+ * chaque zone ne reçoit que les clics qui tombent dedans — pas une ligne
+ * de géométrie en JS, et le clavier marche parce que ce sont de vrais
+ * boutons.
+ *
+ * ⚠️ TOUT CE QUI BOUGE EST DÉCORATIF ET `aria-hidden`. Aucune information
+ * n'est portée par le mouvement, donc rien ne se perd quand il est coupé.
+ * C'est la condition pour qu'un `prefers-reduced-motion` généreux reste
+ * honnête.
+ *
+ * ⚠️ Seuls `transform` et `opacity` sont animés — la même règle que la
+ * couche `--heat`. Tout le reste ferait recalculer la mise en page à
+ * soixante images par seconde, sur l'écran qui précède immédiatement une
+ * partie jugée à 200 ms.
+ * ================================================================== */
+
+/*
+ * L'ACCUEIL, ET LUI SEUL, prend toute la largeur.
+ *
+ * `.screen__scroll` vaut 560 px partout, 1080 en deux colonnes. Mesuré sur
+ * 1440 × 900 : la faille tenait 880 px, soit 61 % de la largeur, avec 280 px
+ * de vide de chaque côté — exactement le « bloc posé au milieu » qu'il
+ * fallait éviter. Elle va maintenant d'un bord à l'autre.
+ *
+ * Le ciblage passe par `#home` et non par `.home` : l'écran SOLO porte AUSSI
+ * la classe `home`, et l'élargir lui ferait perdre ses deux colonnes.
+ */
+#home.screen {
+  padding-left: 0;
+  padding-right: 0;
+}
+
+#home .screen__scroll {
+  max-width: none;
+  width: 100%;
+  min-height: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  /*
+   * Espacement RESSERRE, et mesure a l'appui : entre l'enseigne, la coupe,
+   * JOUER et la faille, 196 px partaient en interstices sur un ecran de 860,
+   * ce qui repoussait le bas de la faille hors du cadre. Or c'est la vitrine.
+   *
+   * ⚠️ PAS de `justify-content: center`, essaye et rejete : il affichait
+   * `scrollHeight === clientHeight` — donc AUCUN defilement possible — alors
+   * que la faille depassait de 31 px. C'est le piege que la decision n°6
+   * documente depuis longtemps : centrer dans un conteneur qui defile rend le
+   * debordement DEFINITIVEMENT inatteignable. Un `gap` resserre fait le meme
+   * travail sans rien rendre inaccessible.
+   */
+  /*
+   * AERATION. `--sp-3` (16 px) collait le logo, l'accroche et JOUER les uns
+   * aux autres : quatre blocs de nature differente sans respiration entre
+   * eux. `--sp-5` (36 px) les separe assez pour qu'on les lise comme quatre
+   * temps, et la place vient de la barre, resserree juste au-dessus.
+   */
+  gap: var(--sp-5);
+}
+
+#home .screen__scroll > * {
+  margin-top: 0;
+  margin-bottom: 0;
+}
+
+/* Le texte, lui, garde sa mesure : élargir un bloc n'est pas élargir une
+   ligne de lecture. Seule la faille profite de la largeur. */
+#home .home__brand,
+#home .home__foot {
+  max-width: 880px;
+  width: 100%;
+  margin-left: auto;
+  margin-right: auto;
+  padding-left: 24px;
+  padding-right: 24px;
+}
+
+#home .coupe {
+  width: min(880px, calc(100% - 48px));
+  margin-left: auto;
+  margin-right: auto;
+  flex-shrink: 0;
+}
+
+#home .home__brand,
+#home .home__foot {
+  flex-shrink: 0;
+}
+
+/*
+ * LE BLOC DE MARQUE.
+ *
+ * L'accroche portait un aplat de 440 px posé sous un logo centré : deux
+ * boîtes dont aucun bord ne coïncidait, ce qui se lit comme un élément mal
+ * aligné plutôt que comme une signature. Elle garde ses hachures — le même
+ * filet que le logo, c'est ce qui fait la pièce signée — et perd l'aplat, qui
+ * n'était là que pour la détacher d'un fond qu'elle ne touche plus.
+ *
+ * `fit-content` : la plaque tient au texte au lieu de tenir à la colonne.
+ */
+#home .home__brand .lede {
+  width: fit-content;
+  max-width: min(100%, 56ch);
+  background:
+    repeating-linear-gradient(-45deg, var(--signal) 0 5px, transparent 5px 10px)
+    0 0 / 6px 100% no-repeat;
+}
+
+/*
+ * FR / EN. Deux vrais boutons, capitales, angles droits : le même
+ * vocabulaire que le chrome. La langue choisie est pleine, l'autre
+ * est un liseré — comme une plaque vivante contre une plaque morte.
+ */
+/*
+ * La langue vit SOUS le bandeau, alignee a droite.
+ *
+ * `align-self: flex-end` est indispensable : `.topbar` etire ses enfants
+ * (`align-items: stretch`), et sans lui le groupe FR|EN prenait toute la
+ * largeur — mesure a 349 px au lieu de 96. Un selecteur de deux boutons large
+ * comme la page se lit comme une barre de navigation, pas comme un reglage.
+ */
+.lang {
+  display: inline-flex;
+  align-self: flex-end;
+  margin-top: 0;
+  margin-right: var(--sp-4);
+  border: var(--bd-hair) solid var(--line);
+  background: var(--ink);
+}
+
+.lang__btn {
+  min-width: var(--tap);
+  min-height: var(--tap);
+  padding: 0 14px;
+  border: 0;
+  background: transparent;
+  color: var(--paper-dim);
+  font-family: var(--display);
+  font-size: var(--t-intitule);
+  font-weight: 600;
+  letter-spacing: var(--ls-intitule);
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.lang__btn + .lang__btn {
+  border-left: var(--bd-hair) solid var(--line);
+}
+
+.lang__btn:hover,
+.lang__btn:focus-visible {
+  color: var(--paper);
+  background: var(--ink-2);
+}
+
+.lang__btn.is-on {
+  color: var(--ink);
+  background: var(--paper);
+}
+
+
+/*
+ * LA MATIÈRE DES FACES.
+ *
+ * Des lignes de balayage très pâles, larges d'un module, qui descendent
+ * lentement dans SOLO et remontent dans MULTI. C'est peu de chose, mais c'est
+ * ce qui empêche les deux faces de ressembler à deux aplats : on doit sentir
+ * que ce sont deux MONDES, pas deux rectangles de couleurs voisines.
+ */
+@keyframes faille-scan-bas {
+  from {
+    transform: translateY(0);
+  }
+  to {
+    transform: translateY(calc(var(--px) * 3));
+  }
+}
+
+@keyframes faille-scan-haut {
+  from {
+    transform: translateY(0);
+  }
+  to {
+    transform: translateY(calc(var(--px) * -3));
+  }
+}
+
+/* ---- survol : le monde touché POUSSE l'autre ---- */
+
+
+
+/* ---- l'abime : le vide, et ce qu'on voit au fond ---- */
+
+/* ---- le balayage : une lumiere qui parcourt la fente ---- */
+
+/*
+ * `clip-path` sur la FENETRE, et non `overflow: hidden`.
+ *
+ * La version precedente laissait le balayage deborder : mesure a 1440 × 900,
+ * une bande grise laiteuse de 90 px apparaissait A COTE du composant, au
+ * milieu du fond. Clippe au ruban, il ne peut plus exister que dans la
+ * fente — ce qui est aussi la seule place qui ait un sens.
+ */
+@keyframes fissure-balaye {
+  0% {
+    transform: translateX(-75%);
+  }
+  100% {
+    transform: translateX(75%);
+  }
+}
+
+/*
+ * La fenêtre de flash occupe 28 % du cycle, et pas 20.
+ *
+ * Mesuré à 20 % : sur les cinq arcs pris à un instant quelconque, ZÉRO
+ * n'était visible — une décharge assez rare pour ne jamais se produire n'est
+ * pas une décharge, c'est un élément mort dans le document. À 28 %, avec
+ * cinq arcs désynchronisés, il y en a en moyenne un et demi à l'écran.
+ */
+@keyframes arc {
+  0%,
+  100% {
+    opacity: 0;
+    transform: scaleX(0.2) rotate(-4deg);
+  }
+  4% {
+    opacity: 1;
+    transform: scaleX(1) rotate(2deg);
+  }
+  11% {
+    opacity: 0.25;
+    transform: scaleX(1.1) rotate(-2deg);
+  }
+  17% {
+    opacity: 0.9;
+    transform: scaleX(0.9) rotate(3deg);
+  }
+  28% {
+    opacity: 0;
+    transform: scaleX(1) rotate(0deg);
+  }
+}
+
+/* Une sur quatre est plus grosse et plus lente : c'est ce qui donne de la
+   profondeur a un nuage de points tous identiques. */
+@keyframes braise-haut {
+  0% {
+    transform: translate(0, 0) scale(1);
+    opacity: 0;
+  }
+  12% {
+    opacity: 1;
+  }
+  100% {
+    transform: translate(9px, -78px) scale(0.25);
+    opacity: 0;
+  }
+}
+
+@keyframes braise-bas {
+  0% {
+    transform: translate(0, 0) scale(1);
+    opacity: 0;
+  }
+  12% {
+    opacity: 1;
+  }
+  100% {
+    transform: translate(-11px, 66px) scale(0.25);
+    opacity: 0;
+  }
+}
+
+/*
+ * Les debris : des fragments de matiere, pas des etincelles. Creux et
+ * cernes plutot que pleins, ils tournent en tombant — c'est ce qui donne
+ * l'idee que la cassure DETACHE des morceaux de l'objet.
+ */
+@keyframes debris {
+  0% {
+    transform: translate(0, 0) rotate(0deg);
+    opacity: 0;
+  }
+  10% {
+    opacity: 0.9;
+  }
+  70% {
+    opacity: 0.55;
+  }
+  100% {
+    transform: translate(-22px, 104px) rotate(190deg);
+    opacity: 0;
+  }
+}
+
+@keyframes debris-haut {
+  0% {
+    transform: translate(0, 0) rotate(0deg);
+    opacity: 0;
+  }
+  10% {
+    opacity: 0.9;
+  }
+  70% {
+    opacity: 0.5;
+  }
+  100% {
+    transform: translate(18px, -118px) rotate(-215deg);
+    opacity: 0;
+  }
+}
+
+/* Les eclats : une etincelle qui claque, en croix. `steps()` pour le
+   flash franc — un fondu ferait une lampe, pas une etincelle. */
+@keyframes eclat {
+  0%,
+  100% {
+    opacity: 0;
+    transform: scale(0.3) rotate(0deg);
+  }
+  8% {
+    opacity: 1;
+    transform: scale(1.35) rotate(12deg);
+  }
+  22% {
+    opacity: 0;
+    transform: scale(0.6) rotate(-8deg);
+  }
+}
+
+/* Un eclat qui parcourt la fente : quelque chose court DERRIERE. */
+@keyframes traverse {
+  0% {
+    opacity: 0;
+    transform: translateX(0) scaleX(0.4);
+  }
+  8% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    transform: translateX(42vw) scaleX(1);
+  }
+}
+
+@keyframes traverse-retour {
+  0% {
+    opacity: 0;
+    transform: translateX(0) scaleX(0.4);
+  }
+  8% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    transform: translateX(-38vw) scaleX(1);
+  }
+}
+
+/* Elles ne s'allument qu'au survol de LEUR moitie. */
+@keyframes sortie-haut {
+  0% {
+    transform: translateY(8px) rotate(0deg) scale(0.4);
+    opacity: 0;
+  }
+  14% {
+    opacity: 1;
+  }
+  100% {
+    transform: translateY(-140px) rotate(-14deg) scale(1.15);
+    opacity: 0;
+  }
+}
+
+@keyframes sortie-bas {
+  0% {
+    transform: translateY(-8px) rotate(0deg) scale(0.45);
+    opacity: 0;
+  }
+  14% {
+    opacity: 1;
+  }
+  100% {
+    transform: translateY(148px) rotate(32deg) scale(1.15);
+    opacity: 0;
+  }
+}
+
+
+/*
+ * L'habillage pixel pose sur les surfaces existantes.
+ *
+ * En CSS et non par des classes dans le HTML : ces surfaces existent deja,
+ * elles n'ont pas a savoir qu'on les habille, et un jour ou l'on retire la
+ * couche il n'y a qu'un bloc a supprimer. C'est aussi ce qui garantit que
+ * le canvas n'est pas concerne — il n'apparait dans aucun de ces selecteurs.
+ */
+.card,
+.panel,
+.account__ligne,
+.invite,
+.roomcode__char {
+  background-image:
+    repeating-linear-gradient(
+      45deg,
+      var(--grain) 0,
+      var(--grain) 1px,
+      transparent 1px,
+      transparent var(--px)
+    ),
+    repeating-linear-gradient(
+      -45deg,
+      var(--grain) 0,
+      var(--grain) 1px,
+      transparent 1px,
+      transparent var(--px)
+    );
+}
+

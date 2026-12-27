@@ -1,0 +1,189 @@
+/* ==================================================================
+   Reprises de l'ancienne feuille — ce qui était pensé pour le noir
+   ================================================================== */
+
+/* Le filet en pointillés pixel sous la barre haute. */
+.topbar::after {
+  background: var(--line);
+  height: 2px;
+}
+
+/* Le nom de la règle en grand : une ÉTIQUETTE, plus deux bandes hachurées. */
+.rulename--hero {
+  display: block;
+  width: fit-content;
+  margin-left: auto;
+  margin-right: auto;
+  padding: 10px 22px 12px;
+  color: var(--encre);
+  background: var(--surface);
+  border: var(--trait) solid var(--encre);
+  border-radius: var(--r-l);
+  box-shadow: 0 6px 0 var(--ombre-c);
+  text-shadow: none;
+  transform: rotate(-1.5deg);
+  letter-spacing: -0.01em;
+}
+
+.band__rule {
+  color: var(--signal);
+  font-weight: 700;
+  /* Même défaut que les titres d'écran : l'espace de Fredoka disparaissait
+     (« THEVOWEL », vu en partie à 375 px). */
+  word-spacing: 0.14em;
+}
+
+#briefWarn,
+.warn {
+  color: var(--encre);
+  font-weight: 700;
+}
+
+.tuto__aide {
+  color: var(--encre);
+  font-weight: 800;
+  background: var(--surface);
+  border: var(--trait) solid var(--encre);
+  border-radius: var(--r-m);
+  box-shadow: var(--ombre);
+  padding: 8px 14px;
+}
+
+.tuto__note {
+  background: none;
+  font-weight: 700;
+}
+
+/* Les vies : des CŒURS, qui se vident. */
+.plate__lives i,
+.lifedots i {
+  width: 16px;
+  height: 15px;
+  border: none;
+  background: var(--line);
+  /*
+   * ⚠️ UN MASQUE, PAS UN `clip-path: path()`. Le tracé d'un `path()` est en
+   * pixels absolus, calé pour une case de 16 × 15 : sur les plaques du
+   * téléphone, la case descend à 7 px et il ne restait qu'un DEMI-DISQUE du
+   * cœur (vu en match à 375 px). Un masque SVG suit la taille de sa case.
+   */
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 15'%3E%3Cpath d='M8 15 L1.4 8.3 A4 4 0 0 1 8 2.8 A4 4 0 0 1 14.6 8.3 Z'/%3E%3C/svg%3E") center / contain no-repeat;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 15'%3E%3Cpath d='M8 15 L1.4 8.3 A4 4 0 0 1 8 2.8 A4 4 0 0 1 14.6 8.3 Z'/%3E%3C/svg%3E") center / contain no-repeat;
+}
+
+.plate__lives i.is-on,
+.lifedots i.is-on {
+  background: var(--rouge);
+}
+
+/* Les titres d'écran : encre, ombre de lilas, et un trait plein en dessous. */
+.rulename {
+  color: var(--encre);
+  font-weight: 700;
+  text-shadow: 0 3px 0 var(--lilas);
+  /* L'espace de Fredoka est étroite, et l'interlettrage négatif d'origine
+     (−0,03em) finissait de la manger : « YOU VS YOU » se lisait « YOUVS YOU »
+     devant le V, dont l'approche gauche est large. */
+  word-spacing: 0.14em;
+}
+
+.rulename::after {
+  width: 56px;
+  height: 6px;
+  border-radius: 999px;
+  background: var(--signal);
+}
+
+.rulename--hero::after {
+  display: none;
+}
+
+.panel {
+  background: var(--surface);
+  border: var(--trait) solid var(--encre);
+  border-radius: var(--r-l);
+  box-shadow: var(--ombre);
+}
+
+/* Collection : filtres en pastilles, cartes en autocollants. */
+.filtre {
+  border-radius: 999px;
+  border: 2px solid var(--encre);
+  background: var(--surface);
+  color: var(--encre);
+  font-weight: 800;
+}
+
+.filtre.is-on {
+  background: var(--encre);
+  color: var(--surface);
+}
+
+.carte {
+  border: var(--trait) solid var(--encre);
+  border-radius: var(--r-m);
+  box-shadow: var(--ombre);
+  overflow: hidden;
+  background: var(--surface);
+}
+
+.carte.is-verrou {
+  border-style: dashed;
+  box-shadow: none;
+}
+
+/* Fiche d'une carte : chiffres et niveaux du chapitre. */
+.fiche__cel {
+  background: var(--surface);
+  border: var(--trait) solid var(--encre);
+  border-radius: var(--r-m);
+  box-shadow: var(--ombre);
+}
+
+.fiche__cases .cas {
+  border-color: var(--line);
+  font-family: var(--display);
+  font-weight: 600;
+}
+
+.fiche__cases .cas.is-faite {
+  background: var(--miel);
+}
+
+/* Les étoiles qui RESTENT à gagner. Mesuré : l'ambre sur le crème de la case
+   donnait 1,55:1 — trois étoiles vides qu'on ne voyait pas. Le contour vide
+   se dit en encre discrète, l'étoile gagnée garde l'or. */
+.fiche__cases .cas__reste {
+  color: var(--paper-dim);
+  letter-spacing: 2px;
+}
+
+.fiche__img {
+  border: var(--trait) solid var(--encre);
+  border-radius: var(--r-m);
+}
+
+/* Réglages : interrupteurs et allures arrondis. */
+.rgl,
+.rgl__ligne,
+.option {
+  border-radius: var(--r-m);
+}
+
+/* La démo derrière l'accueil neuf : sur le sable, plus sur la nuit. */
+.attract {
+  background: var(--ink);
+}
+
+/* En large, la démo passe DERRIÈRE le titre : on l'estompe pour que le texte
+   se lise, sans la couper — c'est elle qui montre le jeu. */
+@media (min-width: 900px) {
+  #home.is-neuf .attract__cvs {
+    opacity: 0.38;
+  }
+
+  #home.is-neuf .bienvenue__titre {
+    text-shadow: 0 3px 0 var(--surface), 0 0 24px var(--ink);
+  }
+}
+

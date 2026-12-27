@@ -23,7 +23,7 @@
  * jsdom ne calcule pas de cascade : on lit la feuille et on croise les fichiers.
  */
 import { beforeAll, describe, expect, it } from "vitest";
-import { readFileSync } from "node:fs";
+import { feuille } from "./helpers/styles";
 import { pageHtml } from "./helpers/page";
 
 let css = "";
@@ -31,7 +31,7 @@ let css = "";
 beforeAll(() => {
   const html = pageHtml();
   document.documentElement.innerHTML = html.replace(/<script[\s\S]*?<\/script>/g, "");
-  css = readFileSync("src/style.css", "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
+  css = feuille("style").replace(/\/\*[\s\S]*?\*\//g, "");
 });
 
 /**

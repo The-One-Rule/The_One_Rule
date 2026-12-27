@@ -18,6 +18,7 @@ import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
 import { indicesDeMode, MODES, MODES_OFFERTS } from "../src/multi";
 import { pageHtml } from "./helpers/page";
+import { feuille } from "./helpers/styles";
 
 const src = readFileSync("src/multi.ts", "utf8");
 
@@ -187,7 +188,7 @@ describe("trois portes d'ouverture, separees et nommees", () => {
   });
 
   it("la grille reste 2×2, sans order", () => {
-    const css = readFileSync("src/style.css", "utf8");
+    const css = feuille("style");
     const debut = css.indexOf(".join__head,");
     const fin = css.indexOf(".room__title");
     expect(debut).toBeGreaterThan(0);

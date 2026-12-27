@@ -9,7 +9,7 @@
  * ici, pas au prochain relevé d'entonnoir.
  */
 import { describe, expect, it } from "vitest";
-import { readFileSync } from "node:fs";
+import { feuille } from "./helpers/styles";
 import { sourceClient } from "./helpers/client";
 
 const main = sourceClient();
@@ -38,7 +38,7 @@ describe("tout est ouvert dès l'arrivée", () => {
     const fn = corps("function renderHome");
     expect(fn).toMatch(/const neuf = estNouveau\(\);/);
     // aucune règle de feuille ne cache la barre du bas sur l'accueil neuf
-    const theme = readFileSync("src/theme.css", "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
+    const theme = feuille("theme").replace(/\/\*[\s\S]*?\*\//g, "");
     expect(theme).not.toMatch(/is-neuf[^{]*\.nav[^{]*\{[^}]*display:\s*none/);
   });
 });

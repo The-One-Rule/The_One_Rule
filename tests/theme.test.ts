@@ -11,12 +11,12 @@
  *    (calibrage daltonien), et seul le style maison change de terrain.
  */
 import { describe, expect, it } from "vitest";
-import { readFileSync } from "node:fs";
+import { feuille } from "./helpers/styles";
 import { TEINTES, TERRAINS, TERRAIN_NUIT, terrainDe } from "../src/render/skins";
 import { SKINS } from "../src/game/boutique";
 import { normaliseSave } from "../src/game/progress";
 
-const css = readFileSync("src/theme.css", "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
+const css = feuille("theme").replace(/\/\*[\s\S]*?\*\//g, "");
 
 /** Les déclarations `--x: v` d'un bloc, triées. */
 function jetons(corps: string): string[] {

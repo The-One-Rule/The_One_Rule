@@ -1,0 +1,491 @@
+/* ==================================================================
+ * LE MOTIF DE FISSURE, PARTOUT AILLEURS
+ *
+ * La faille de l'accueil est la vitrine ; ce bloc en tire le vocabulaire
+ * et le pose sur le reste du site, pour que ce soit une direction et pas
+ * un effet isolé.
+ *
+ * Une seule primitive, réutilisée : un liseré dentelé produit par un
+ * `repeating-linear-gradient` en escalier. Aucune image, aucune requête,
+ * et il s'aligne sur `--px` comme tout le reste.
+ *
+ * ⚠️ Tout est posé en `::before` / `::after` ABSOLUS, donc hors flux.
+ * C'est la contrainte n°10 de CLAUDE.md — la place est du gameplay — et
+ * elle vaut aussi pour ce qui n'est que décor.
+ * ================================================================== */
+
+/*
+ * LE TRAIT ENTRE LA BARRE HAUTE ET LE CORPS.
+ *
+ * Demandé « discret mais clairement perceptible ». Deux plans, et c'est ce
+ * qui fait la différence avec une bordure de tableau :
+ *
+ *   · une ligne continue d'un cheveu, en `--line`, qui pose la séparation
+ *     et court d'un bord à l'autre — c'est elle qu'on perçoit ;
+ *   · par-dessus, des créneaux en `--signal` de largeurs INÉGALES, qui
+ *     reprennent le vocabulaire de la faille. Un créneau régulier ferait
+ *     une frise ; des créneaux inégaux font une cassure.
+ *
+ * En `::after` absolu : la barre est déjà hors flux, et ce trait ne doit
+ * rien ajouter à la hauteur qu'elle occupe.
+ */
+/*
+ * LA COUPE — le trait dentelé entre une tête et un corps.
+ *
+ * Une seule primitive, réutilisée : ligne continue en `--line`, créneaux
+ * inégaux en `--signal` par-dessus. Un créneau régulier ferait une frise ;
+ * des largeurs inégales font une cassure. `hr` est reset : sans ça le
+ * navigateur pose sa propre bordure, et on lit deux traits.
+ */
+.coupe {
+  display: block;
+  width: 100%;
+  height: var(--bd-thin);
+  margin: var(--sp-3) 0 var(--sp-4);
+  border: 0;
+  background:
+    repeating-linear-gradient(
+        to right,
+        var(--signal) 0,
+        var(--signal) calc(var(--px) * 5),
+        transparent calc(var(--px) * 5),
+        transparent calc(var(--px) * 7),
+        var(--signal) calc(var(--px) * 7),
+        var(--signal) calc(var(--px) * 8),
+        transparent calc(var(--px) * 8),
+        transparent calc(var(--px) * 13),
+        var(--signal) calc(var(--px) * 13),
+        var(--signal) calc(var(--px) * 16),
+        transparent calc(var(--px) * 16),
+        transparent calc(var(--px) * 19)
+      )
+      0 0 / 100% 1px no-repeat,
+    linear-gradient(var(--line), var(--line)) 0 100% / 100% 1px no-repeat;
+  mask-image: linear-gradient(
+    to right,
+    transparent 0%,
+    #000 8%,
+    #000 92%,
+    transparent 100%
+  );
+}
+
+.topbar::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: var(--bd-thin);
+  pointer-events: none;
+  background:
+    repeating-linear-gradient(
+        to right,
+        var(--signal) 0,
+        var(--signal) calc(var(--px) * 5),
+        transparent calc(var(--px) * 5),
+        transparent calc(var(--px) * 7),
+        var(--signal) calc(var(--px) * 7),
+        var(--signal) calc(var(--px) * 8),
+        transparent calc(var(--px) * 8),
+        transparent calc(var(--px) * 13),
+        var(--signal) calc(var(--px) * 13),
+        var(--signal) calc(var(--px) * 16),
+        transparent calc(var(--px) * 16),
+        transparent calc(var(--px) * 19)
+      )
+      0 0 / 100% 1px no-repeat,
+    linear-gradient(var(--line), var(--line)) 0 100% / 100% 1px no-repeat;
+  /* Les extrémités s'éteignent : le trait appartient à l'écran, il n'est
+     pas encadré par lui. */
+  mask-image: linear-gradient(
+    to right,
+    transparent 0%,
+    #000 6%,
+    #000 94%,
+    transparent 100%
+  );
+}
+
+/*
+ * Les intitulés de section portent la cassure.
+ *
+ * `.eyebrow` est le seul élément présent sur TOUS les écrans : y accrocher
+ * le motif le fait apparaître partout sans toucher à chaque écran un par
+ * un, et sans ajouter un seul nœud au document.
+ *
+ * ⚠️ EN FLUX, pas en absolu. La version précédente posait la marque à
+ * `left: 0` du bloc alors que la plupart des intitulés sont CENTRÉS : sur
+ * `multi-join`, la marque de « ON T'ATTEND » se retrouvait à 180 px de son
+ * texte, seule au bord du panneau — un point bleu isolé dans le vide, sur
+ * chaque écran du site. Une puce en ligne suit son texte, centré ou non,
+ * sans rien savoir de la mise en page qui l'entoure.
+ */
+.eyebrow::before {
+  content: "";
+  display: inline-block;
+  width: var(--px);
+  height: 0.95em;
+  margin-right: calc(var(--px) * 2);
+  vertical-align: -0.12em;
+  background: var(--signal);
+  /* Le même créneau que le trait de la barre, en vertical. */
+  mask-image: repeating-linear-gradient(
+    to bottom,
+    #000 0,
+    #000 calc(var(--px) * 2),
+    transparent calc(var(--px) * 2),
+    transparent calc(var(--px) * 3)
+  );
+}
+
+/*
+ * Les surfaces qui portent une décision — cartes de mode, panneaux —
+ * gagnent une arête vive à gauche, qui s'allume au survol.
+ *
+ * `transform: scaleY()` et `opacity` uniquement : rien qui recalcule une
+ * mise en page.
+ */
+.card,
+.panel {
+  position: relative;
+}
+
+.card::after,
+.panel::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  width: var(--px);
+  background: var(--signal);
+  opacity: 0;
+  transform: scaleY(0.3);
+  transform-origin: center;
+  transition:
+    opacity 180ms ease-out,
+    transform 220ms cubic-bezier(0.2, 0.9, 0.3, 1);
+  pointer-events: none;
+}
+
+.card:hover::after,
+.card:focus-visible::after,
+.panel:hover::after {
+  opacity: 0.9;
+  transform: scaleY(1);
+}
+
+.card--primary::after {
+  opacity: 1;
+  transform: scaleY(1);
+}
+
+/*
+ * Les titres d'écran prennent l'ombre décalée du logo, sans flou. C'est ce
+ * qui relie visuellement un écran de réglages à la vitrine de l'accueil.
+ *
+ * UN DEMI-MODULE, et non un module entier. Le logo fait 92 px, un titre
+ * d'écran 30 à 46 : la même ombre de 4 px qui signe le premier fait baver le
+ * second, et « TU JOUES CONTRE TOI » se lisait dédoublé. L'ombre doit rester
+ * proportionnelle à ce qu'elle porte.
+ */
+.rulename {
+  text-shadow: calc(var(--px) / 2) calc(var(--px) / 2) 0
+    color-mix(in srgb, var(--signal) 32%, transparent);
+}
+
+/* Le filet dentelé sous chaque titre d'écran : même coupe que
+   l'accueil, plus courte — c'est une signature, pas une séparation
+   de page. */
+.rulename::after {
+  content: "";
+  display: block;
+  width: min(240px, 48%);
+  height: 2px;
+  margin: 14px auto 0;
+  background:
+    repeating-linear-gradient(
+        to right,
+        var(--signal) 0,
+        var(--signal) calc(var(--px) * 4),
+        transparent calc(var(--px) * 4),
+        transparent calc(var(--px) * 6),
+        var(--signal) calc(var(--px) * 6),
+        var(--signal) calc(var(--px) * 9),
+        transparent calc(var(--px) * 9),
+        transparent calc(var(--px) * 12)
+      )
+      0 0 / 100% 1px no-repeat,
+    linear-gradient(var(--line), var(--line)) 0 100% / 100% 1px no-repeat;
+}
+
+/* ==================================================================
+ * LA MATIÈRE DES ÉCRANS
+ *
+ * `.screen` pose un aplat opaque de `--ink` : il RECOUVRE la trame et les
+ * nappes de `#app::before`, si bien que tous les écrans hors jeu se jouaient
+ * sur un noir parfaitement uni. C'est la première cause de l'impression
+ * « page web sombre » — un jeu a une surface, pas un fond de document.
+ *
+ * On la rend, avec le vocabulaire de la faille : la trame, deux nappes, et
+ * des hachures d'angle qui signent l'écran comme le filet signe le logo.
+ *
+ * ⚠️ AUCUN COÛT EN PARTIE. Les écrans sont en `display: none` pendant le
+ * jeu, donc ce calque n'est ni peint ni composé — la même garantie que pour
+ * la vitrine de l'accueil. Et il est en `::before` absolu, donc hors flux :
+ * la place est du gameplay, y compris celle qu'on ne voit pas.
+ * ================================================================== */
+.screen::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  /*
+   * `z-index: -1`, et SURTOUT pas de règle sur les enfants.
+   *
+   * Le réflexe est de pousser le contenu au-dessus par `.screen > * {
+   * z-index: 1 }`. C'est le piège déjà payé sur `#app` : un tel sélecteur
+   * écrase les rangs de tout ce qu'il touche. Ici il n'est pas nécessaire —
+   * `.screen` porte `position: absolute` et `z-index: 10`, donc elle crée
+   * son propre contexte d'empilement : un calque négatif s'y peint APRÈS le
+   * fond de l'écran et AVANT tout son contenu, ce qui est exactement la
+   * place voulue.
+   */
+  z-index: -1;
+  pointer-events: none;
+  background-image:
+    /* la signature : les hachures du logo, sur les deux flancs */
+    repeating-linear-gradient(
+      -45deg,
+      color-mix(in srgb, var(--signal) 70%, transparent) 0 5px,
+      transparent 5px 10px
+    ),
+    repeating-linear-gradient(
+      -45deg,
+      color-mix(in srgb, var(--signal) 70%, transparent) 0 5px,
+      transparent 5px 10px
+    ),
+    /* les nappes hautes, très douces */
+      radial-gradient(ellipse 70% 46% at 10% -10%, rgba(145, 132, 217, 0.14), transparent),
+    radial-gradient(ellipse 60% 40% at 94% 2%, rgba(35, 126, 246, 0.09), transparent),
+    /* la trame de points. Diluée : à pleine force elle couvre les grandes
+       surfaces vides d'un quadrillage qui se lit comme du papier
+       millimétré — une texture doit se sentir, pas se compter. */
+      radial-gradient(
+        circle at center,
+        color-mix(in srgb, var(--line) 55%, transparent) 1px,
+        transparent 1.4px
+      );
+  background-repeat: no-repeat, no-repeat, no-repeat, no-repeat, repeat;
+  /*
+   * Les hachures sont CENTRÉES sur les flancs, et non calées en haut.
+   * Mesuré : à `top: 56px`, la marque de gauche passait derrière la barre
+   * haute — qui fait 76 px — et se chevauchait avec le bouton RÉGLAGES. Au
+   * milieu du flanc, elles ne rencontrent rien : le contenu le plus large
+   * commence à 128 px du bord.
+   */
+  background-position:
+    left var(--sp-4) center,
+    right var(--sp-4) center,
+    0 0,
+    0 0,
+    0 0;
+  background-size:
+    6px 170px,
+    6px 170px,
+    auto,
+    auto,
+    26px 26px;
+}
+
+/*
+ * Sous 900 px, les hachures de flanc disparaissent.
+ *
+ * Elles vivent dans la marge qu'un grand écran laisse libre. Sur téléphone
+ * cette marge n'existe pas : mesuré sur 390 × 844, elles arrivaient à 26 px
+ * du texte de l'accroche, et l'accueil affichait alors TROIS séries de
+ * hachures — les deux flancs plus celles des faces. Une signature qui se
+ * répète n'en est plus une.
+ */
+@media (max-width: 899px) {
+  .screen::before {
+    background-image:
+      radial-gradient(ellipse 70% 46% at 10% -10%, rgba(145, 132, 217, 0.14), transparent),
+      radial-gradient(ellipse 60% 40% at 94% 2%, rgba(35, 126, 246, 0.09), transparent),
+      radial-gradient(
+        circle at center,
+        color-mix(in srgb, var(--line) 55%, transparent) 1px,
+        transparent 1.4px
+      );
+    background-repeat: no-repeat, no-repeat, repeat;
+    background-position: 0 0, 0 0, 0 0;
+    background-size: auto, auto, 26px 26px;
+  }
+}
+
+/* ==================================================================
+ * LES SURFACES QUI PORTENT UNE DÉCISION
+ *
+ * Cartes et panneaux étaient des rectangles cerclés d'un cheveu, sans
+ * surface propre : mesuré sur l'écran SOLO, trois cartes transparentes sur
+ * un aplat noir, dont seule la bordure disait qu'elles existaient. Elles
+ * gagnent une face, un repère d'angle et un mouvement à l'ouverture.
+ * ================================================================== */
+
+.card {
+  background-color: color-mix(in srgb, var(--ink-2) 72%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--signal) 8%, transparent);
+}
+
+.card:hover:not(:disabled),
+.card:focus-visible {
+  background-color: var(--ink-2);
+}
+
+/*
+ * Le repère d'angle.
+ *
+ * Deux traits en L dans le coin opposé au liseré : le vocabulaire d'un
+ * gabarit de découpe, qui dit « ceci est une pièce » sans rien ajouter au
+ * flux. Ils s'allument avec le reste au survol.
+ */
+.card::before,
+.panel::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  right: 0;
+  width: calc(var(--px) * 4);
+  height: calc(var(--px) * 4);
+  pointer-events: none;
+  background-image:
+    linear-gradient(var(--paper-dim), var(--paper-dim)),
+    linear-gradient(var(--paper-dim), var(--paper-dim));
+  background-repeat: no-repeat;
+  background-size:
+    100% 1px,
+    1px 100%;
+  background-position:
+    right 0 top 0,
+    right 0 top 0;
+  opacity: 0.35;
+  transition: opacity var(--d-fast) linear;
+}
+
+.card:hover:not(:disabled)::before,
+.card:focus-visible::before,
+.panel:hover::before,
+.panel:focus-within::before {
+  opacity: 1;
+}
+
+/* ==================================================================
+ * LES BOUTONS PRENNENT DE L'ÉPAISSEUR
+ *
+ * Une ombre portée d'un module, sans flou et alignée sur la grille : celle
+ * d'un bouton d'écran-titre. Elle grandit au survol et disparaît à l'appui,
+ * pendant que le bouton s'enfonce — c'est le seul endroit du site où un
+ * objet a une hauteur, et c'est réservé à l'action qu'on vient chercher.
+ * ================================================================== */
+.btn--primary,
+.btn--launch {
+  box-shadow: var(--px) var(--px) 0 0 color-mix(in srgb, var(--signal) 45%, transparent);
+  transition:
+    background var(--d-fast) linear,
+    color var(--d-fast) linear,
+    border-color var(--d-fast) linear,
+    box-shadow var(--d-snap) var(--e-out),
+    transform var(--d-snap) var(--e-out);
+}
+
+.btn--primary:hover,
+.btn--primary:focus-visible,
+.btn--launch:hover,
+.btn--launch:focus-visible {
+  box-shadow: calc(var(--px) * 1.5) calc(var(--px) * 1.5) 0 0
+    color-mix(in srgb, var(--signal) 70%, transparent);
+  transform: translate(-1px, -1px);
+}
+
+.btn--primary:active,
+.btn--launch:active {
+  box-shadow: none;
+  transform: translate(var(--px), var(--px));
+}
+
+/*
+ * Le chiffre du run prend l'ombre décalée.
+ *
+ * C'est le seul nombre de l'écran de fin, celui qu'on vient chercher et
+ * celui qu'on partage. Il flottait sur le fond comme une valeur de tableau.
+ * Un module d'ombre suffit à en faire un score.
+ */
+.tally {
+  text-shadow: var(--px) var(--px) 0 color-mix(in srgb, var(--signal) 28%, transparent);
+}
+
+/*
+ * Les réglages retrouvent une surface.
+ *
+ * L'écran RÉGLAGES n'alignait que du texte nu sur du noir : quatre libellés
+ * sans boîte, qui se lisent comme une liste de liens plutôt que comme des
+ * interrupteurs. Ils gardent leur discrétion — c'est une affaire de
+ * contraste, jamais de cible — mais ils redeviennent des OBJETS.
+ */
+@media (prefers-reduced-motion: reduce) {
+  .btn--primary,
+  .btn--launch {
+    transition: none;
+  }
+
+  .btn--primary:hover,
+  .btn--primary:focus-visible,
+  .btn--launch:hover,
+  .btn--launch:focus-visible {
+    transform: none;
+  }
+}
+
+/*
+ * Le verdict de fin de run PULSE une fois à l'arrivée.
+ *
+ * Une seule fois, pas en boucle : c'est un événement, pas un état. Une
+ * pulsation infinie sur l'écran le plus vu du jeu deviendrait du bruit en
+ * trois parties.
+ */
+.verdict {
+  animation: verdict-frappe 420ms cubic-bezier(0.2, 0.9, 0.3, 1) 1;
+}
+
+@keyframes verdict-frappe {
+  0% {
+    transform: scale(1.06);
+    opacity: 0.4;
+  }
+  60% {
+    transform: scale(0.99);
+    opacity: 1;
+  }
+  100% {
+    transform: scale(1);
+    opacity: 1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  /*
+   * On coupe le mouvement en laissant les états VISIBLES : une arête à
+   * `scaleY(0.3)` et une opacité à 0 disparaîtraient, ce qui retirerait
+   * une information de survol au lieu de retirer une animation.
+   */
+  .card::after,
+  .panel::after {
+    transition: none;
+    transform: scaleY(1);
+  }
+
+  .verdict {
+    animation: none;
+  }
+}
+

@@ -1,0 +1,1107 @@
+/* ------------------------------------------------------------------
+   Écrans
+   ------------------------------------------------------------------ */
+.screen {
+  position: absolute;
+  inset: 0;
+  z-index: 10;
+  background: var(--ink);
+  display: flex;
+  /*
+   * PAS `align-items: center`.
+   *
+   * Sur un contenu plus haut que l'écran, le centrage flex pousse le DÉBUT de
+   * l'élément au-dessus de l'origine de défilement — et cette partie devient
+   * inatteignable. Mesuré sur 375x812 après l'ajout des cartes : le logo
+   * tombait à top = -196, avec 1203 px de contenu pour 812 de hauteur et
+   * seulement 220 px de défilement disponibles. Il avait purement disparu.
+   *
+   * `margin: auto` sur l'enfant centre quand il y a la place, et laisse le
+   * contenu commencer en haut quand il n'y en a pas — tout reste accessible.
+   */
+  align-items: flex-start;
+  justify-content: flex-start;
+  padding: 24px;
+  overflow-y: auto;
+}
+
+.screen > * {
+  margin: auto;
+}
+
+.screen.hidden {
+  display: none;
+}
+
+/*
+ * L'entrée d'un écran.
+ *
+ * Les écrans apparaissaient par un `display` qui bascule : d'une image à
+ * l'autre, tout est là. Rien ne dit qu'on a changé de lieu, et un menu qui
+ * surgit sans mouvement se lit comme une page web qui se charge, pas comme un
+ * jeu qui passe d'un plan au suivant.
+ *
+ * Un balayage court, une seule fois, sans sortie animée : différer la
+ * disparition demanderait de retarder l'écran suivant — le plus sûr moyen de
+ * rendre l'interface molle. Ici, ce qui arrive s'affirme ; ce qui part part.
+ */
+.screen:not(.hidden) {
+  animation: screenIn var(--d-base) var(--e-out);
+}
+
+.screen:not(.hidden) > * {
+  animation: screenLift var(--d-slow) var(--e-punch);
+}
+
+@keyframes screenIn {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes screenLift {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+/*
+ * Écrans à bande latérale — le salon et la fin de match.
+ *
+ * Le chat y tient toute la hauteur contre le bord droit, et il ne défile PAS
+ * avec le reste : c'est une bande, pas un bloc de la page. La zone de contenu
+ * devient donc son propre conteneur de défilement (`.screen__pane`), et garde
+ * le `margin: auto` qui centre sans rendre le haut inatteignable — même
+ * raison que sur `.screen`.
+ *
+ * La bande n'existe que lorsqu'elle contient le chat (voir `dockChat`) :
+ * vide, elle disparaît et le contenu reprend toute la largeur. Aucune requête
+ * média ici, c'est le JS qui décide de l'ancrage selon la place disponible.
+ */
+.screen--dock {
+  display: flex;
+  /* `stretch`, et non le `flex-start` hérité de `.screen` : sans lui, la bande
+     et la zone de contenu se dimensionnent sur leur contenu — la bande faisait
+     118 px de haut au lieu des 860 de l'écran. Aucun rapport avec le piège du
+     centrage : rien n'est poussé au-dessus de l'origine de défilement, chaque
+     zone gère le sien. */
+  align-items: stretch;
+  padding: 0;
+  overflow: hidden;
+}
+
+.screen__pane {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  padding: 24px;
+  overflow-y: auto;
+}
+
+.screen__pane > * {
+  margin: auto;
+  /*
+   * Sans ce zéro, la zone ne peut pas rétrécir sous la largeur de son contenu :
+   * le minimum automatique d'un élément flexible est son `min-content`, et la
+   * rangée du code — quatre cases et leurs gouttières — le fixait à 268 px.
+   * Mesuré en bande étroite : la quatrième case sortait de la zone, qui ne
+   * défile qu'en vertical, donc elle était perdue.
+   */
+  min-width: 0;
+}
+
+.screen > .screen__pane,
+.screen > .chatdock {
+  margin: 0;
+}
+
+.chatdock {
+  flex: 0 0 clamp(280px, 24vw, 380px);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: var(--sp-3) var(--sp-3) var(--sp-4);
+  /* La bande est un renfoncement, pas un panneau posé : plus sombre que la
+     page, et son bord gauche porte une ombre portée qui creuse la séparation.
+     C'est ce qui la fait lire comme une pièce à côté, pas comme une colonne. */
+  background: linear-gradient(90deg, rgba(0, 0, 0, 0.28), transparent 120px), var(--ink-2);
+  border-left: var(--bd-hair) solid var(--line);
+  box-shadow: inset 14px 0 26px -18px rgba(0, 0, 0, 0.9);
+  min-height: 0;
+}
+
+/* En pseudo-élément : un enfant réel rendrait `:empty` toujours faux, et la
+   bande resterait ouverte sur du vide quand le chat n'est pas ancré. */
+.chatdock::before {
+  content: "DISCUSSION";
+  flex: 0 0 auto;
+  padding-bottom: var(--sp-2);
+  border-bottom: var(--bd-thin) solid color-mix(in srgb, var(--signal) 45%, transparent);
+  font-size: var(--t-intitule);
+  letter-spacing: var(--ls-intitule);
+  color: var(--signal-pale);
+}
+
+.chatdock:empty {
+  display: none;
+}
+
+/* ------------------------------------------------------------------
+   Chat salon
+   ------------------------------------------------------------------ */
+.chat {
+  position: absolute;
+  left: var(--gap);
+  right: var(--gap);
+  bottom: 52px;
+  z-index: 12;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-width: 420px;
+  pointer-events: auto;
+}
+
+.chat.hidden {
+  display: none;
+}
+
+.chat.is-collapsed {
+  pointer-events: none;
+}
+
+.chat.is-collapsed .chat__form {
+  display: none;
+}
+
+.chat__log {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  max-height: 220px;
+  overflow: hidden;
+}
+
+.chat.is-collapsed .chat__log {
+  max-height: 96px;
+}
+
+/*
+ * Une ligne de chat.
+ *
+ * Chacune était un rectangle cerclé de gris : dix messages donnaient dix
+ * boîtes, et la colonne ressemblait à un formulaire. Un fil de discussion se
+ * lit en continu — le liseré gauche suffit à séparer les prises de parole, et
+ * l'œil descend sans buter sur des cadres.
+ */
+.chat__line {
+  display: flex;
+  align-items: baseline;
+  gap: var(--sp-2);
+  padding: var(--sp-1) var(--sp-2);
+  background: color-mix(in srgb, var(--ink) 72%, transparent);
+  border: none;
+  border-left: var(--bd-thin) solid var(--line);
+  font-size: var(--t-petit);
+  letter-spacing: var(--ls-base);
+  line-height: 1.45;
+}
+
+/* Le mien se distingue : c'est le repère qui permet de suivre l'échange. */
+.chat--docked .chat__line:has(.chat__name) {
+  transition: border-color var(--d-fast) linear;
+}
+
+.chat__line .lobbyrow__glyph {
+  flex: 0 0 auto;
+}
+
+.chat__name {
+  flex: 0 0 auto;
+  font-family: var(--display);
+  font-weight: 600;
+  color: var(--signal-pale);
+  letter-spacing: 0.08em;
+}
+
+.chat__text {
+  color: var(--paper);
+  min-width: 0;
+  word-break: break-word;
+}
+
+.chat__form {
+  display: flex;
+}
+
+.chat__input {
+  width: 100%;
+  border: 1px solid var(--line);
+  background: var(--ink-2);
+  color: var(--paper);
+  font-family: var(--mono);
+  /* 16 px : en dessous, iOS zoome de force à la mise au point, ce qui décale
+     toute la mise en page en plein match. Le rendu reste dense grâce au mono. */
+  font-size: 16px;
+  letter-spacing: 0.06em;
+  padding: 10px 12px;
+  min-height: var(--tap);
+}
+
+.chat__input:focus {
+  border-color: var(--paper);
+}
+
+/* Un champ vide et muet ne dit pas qu'on peut écrire dedans. */
+.chat__input::placeholder {
+  color: var(--paper-dim);
+  letter-spacing: var(--ls-petit);
+  font-size: var(--t-petit);
+}
+
+.screen__scroll {
+  width: 100%;
+  max-width: 560px;
+  text-align: center;
+}
+
+/*
+ * Écrans à deux colonnes.
+ *
+ * Retour le plus récurrent de la soirée : « pourquoi tout est si concentré au
+ * centre ? ». Les six écrans partageaient la même colonne de 560 px, soit 33 %
+ * d'un `#app` plafonné à 1680.
+ *
+ * Mais « utiliser l'espace » ne veut PAS dire élargir le texte : une ligne de
+ * 180 caractères est illisible. Ce qui gagne de la place, c'est de poser côte à
+ * côte des contenus de NATURES différentes — ici, où l'on en est à gauche, ce
+ * qu'on peut faire à droite. Le texte, lui, garde sa mesure.
+ *
+ * Sous 900 px, on retombe sur une colonne unique : c'est déjà la bonne réponse
+ * sur téléphone, et elle vient d'être réglée.
+ */
+.screen__scroll--wide {
+  max-width: 1080px;
+  display: grid;
+  /*
+   * `minmax(0, 1fr)` et non `1fr` : le minimum d'une piste `1fr` est `auto`,
+   * c'est-à-dire le `min-content` du plus large de ses éléments. Mesuré en
+   * bande étroite — la barre des vitesses, cinq segments, réclame 273 px de
+   * min-content — la piste passait à 273 dans un conteneur de 189, et tout ce
+   * qu'elle contenait sortait d'une zone qui ne défile qu'en vertical.
+   */
+  grid-template-columns: minmax(0, 1fr);
+  gap: 28px;
+  text-align: center;
+}
+
+.screen__scroll--wide .col {
+  min-width: 0;
+}
+
+@media (min-width: 900px) {
+  .screen__scroll--wide {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    align-items: start;
+    gap: 52px;
+  }
+}
+
+/*
+ * Accueil : le logo coiffe, les réglages referment.
+ *
+ * Sur téléphone, tout s'empile — et l'ordre change : les cartes passent AVANT
+ * l'état du jour. On ne fait pas défiler quelqu'un à travers ses quêtes pour
+ * atteindre le bouton qui lance une partie.
+ */
+.home__brand,
+.home__foot {
+  text-align: center;
+}
+
+.home__brand {
+  order: 1;
+}
+.home__cards {
+  order: 2;
+}
+.home__state {
+  order: 3;
+}
+.home__foot {
+  order: 4;
+}
+
+/*
+ * L'accueil n'a plus de cartes : `.home` y porte encore les `order` de
+ * l'écran SOLO. Mesuré sur 390 × 844 — la faille (order 0) passait AVANT
+ * le logo (order 1), le titre se retrouvait sous le composant.
+ */
+#home .home__brand,
+#home .home__foot,
+#home .coupe {
+  order: 0;
+}
+
+@media (min-width: 900px) {
+  .home {
+    gap: 26px 52px;
+  }
+
+  .home__brand,
+  .home__foot {
+    grid-column: 1 / -1;
+  }
+
+  /* En deux colonnes, c'est l'ordre du document qui place : état à gauche,
+     cartes à droite, le logo au-dessus et les réglages en dessous. */
+  .home__brand,
+  .home__state,
+  .home__cards,
+  .home__foot {
+    order: 0;
+  }
+
+  .home__brand .lede {
+    max-width: 68ch;
+    margin-left: auto;
+    margin-right: auto;
+  }
+
+  .home__foot {
+    border-top: 1px solid var(--line);
+    padding-top: 18px;
+  }
+
+  /* Le filet appartient au bandeau, pas aux réglages : sinon on en a deux. */
+  .home__foot .prefs {
+    margin-top: 0;
+    padding-top: 0;
+    border-top: none;
+  }
+}
+
+/*
+ * Fin de run : le résultat à gauche, ce qu'il a fait avancer à droite.
+ *
+ * Même raisonnement que l'accueil, et même découpe : deux contenus de natures
+ * différentes plutôt qu'un texte élargi. À gauche ce qui vient de se passer
+ * (le compte, la bande de manches) ; à droite ce que ça change (quêtes,
+ * récompense, classement, la suite). Le verdict coiffe les deux, les actions
+ * les referment — un joueur ne cherche pas REJOUER dans une colonne.
+ *
+ * Sur téléphone, tout s'empile — et les BOUTONS remontent avant les quêtes.
+ * Empilée telle quelle, la colonne de droite poussait REJOUER à 693 px du
+ * haut sur un écran de 812 : l'action évidente de l'écran passait sous la
+ * ligne de flottaison pour laisser la place à une liste qu'on peut lire
+ * après. Ce que le run a rapporté reste au-dessus, avec le score.
+ */
+.over__head,
+.over__foot {
+  text-align: center;
+}
+
+.over__head {
+  order: 1;
+}
+.over__result {
+  order: 2;
+}
+.over__foot {
+  order: 3;
+}
+.over__next {
+  order: 4;
+}
+
+@media (min-width: 900px) {
+  .over {
+    gap: 26px 52px;
+  }
+
+  .over__head,
+  .over__foot {
+    grid-column: 1 / -1;
+  }
+
+  /* En deux colonnes, c'est l'ordre du document qui place. */
+  .over__head,
+  .over__result,
+  .over__next,
+  .over__foot {
+    order: 0;
+  }
+
+  .over__foot {
+    border-top: 1px solid var(--line);
+    padding-top: 18px;
+  }
+
+  /* Le filet sépare déjà : la rangée n'a plus à s'écarter d'elle-même. */
+  .over__foot .btnrow {
+    margin-top: 0;
+  }
+}
+
+
+/* Le filet reprend les hachures du bandeau de règle : c'est la même
+   signalétique, et elle dit d'emblée de quel jeu il s'agit. */
+.eyebrow {
+  font-size: var(--t-intitule);
+  letter-spacing: var(--ls-intitule);
+  color: var(--paper-dim);
+}
+
+.rulename {
+  margin-top: 8px;
+  font-family: var(--display);
+  font-weight: 600;
+  font-size: clamp(30px, 5.5vw, 46px);
+  line-height: 1;
+  letter-spacing: -0.03em;
+  color: var(--signal-pale);
+}
+
+/*
+ * REJOINDRE : une intention pleine largeur, puis quatre portes d'ouverture.
+ *
+ * Ouvrir un salon et entrer dans celui d'un autre étaient quatre boutons dans
+ * la même rangée, sous un champ de code unique — donc personne ne savait s'il
+ * fallait remplir le code AVANT de cliquer CRÉER. Deux panneaux encadrés, un
+ * bouton chacun, rien entre les deux. IMPOSTEUR et COOP s'ajoutent sur le
+ * MÊME composant : une grille 2×2, pas une rangée de 4, pas un `order`.
+ */
+/* Pas d'`order` ici : l'ordre du document — titre, REJOINDRE, les quatre
+   portes, le pied — est déjà celui qu'il faut une fois empilé. En poser
+   sur une partie seulement des enfants d'une grille renvoie les autres
+   (`order: 0`) devant : le titre se retrouvait sous les panneaux. */
+.join__head,
+.join__foot {
+  text-align: center;
+}
+
+.panel {
+  border: var(--bd-hair) solid var(--line);
+  background: var(--ink-2);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.05),
+    inset 0 0 0 1px color-mix(in srgb, var(--signal) 8%, transparent);
+  padding: var(--sp-4) var(--sp-3) var(--sp-4);
+  text-align: center;
+  /* Les quatre portes gardent la même hauteur : côte à côte, deux cadres
+     inégaux se lisent comme une hiérarchie qui n'existe pas. */
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  transition: border-color var(--d-fast) linear;
+}
+
+/* Un panneau est une intention : il s'éclaire quand on s'y intéresse. */
+.panel:hover,
+.panel:focus-within {
+  border-color: var(--paper-dim);
+}
+
+.panel__title {
+  margin-top: 8px;
+  font-family: var(--display);
+  font-weight: 600;
+  font-size: clamp(22px, 3.2vw, 30px);
+  line-height: 1;
+  letter-spacing: -0.02em;
+  color: var(--paper);
+}
+
+.panel__text {
+  margin: 14px auto 0;
+  max-width: 38ch;
+  font-size: var(--t-lire);
+  letter-spacing: var(--ls-lire);
+  line-height: 1.6;
+  color: var(--paper-dim);
+}
+
+/* Le bouton du panneau reste en bas, quelle que soit la longueur du texte. */
+.panel .btnrow {
+  margin-top: auto;
+  padding-top: 20px;
+}
+
+/*
+ * En bande etroite, les QUATRE portes d'ouverture tiennent en 2×2.
+ *
+ * Mesure : a trois panneaux empiles, `multi-join` passait de 88 a 239 px de
+ * defilement sur 375x812 — l'ajout du mode DUO avait empire l'ecran qu'on
+ * venait corriger. Une rangée de 4 ferait déborder les libellés (leçon
+ * « TA RÈGLE T'ATTEND »). REJOINDRE, lui, garde toute la largeur puisqu'il
+ * porte un champ de saisie.
+ */
+@media (max-width: 899px) {
+/*
+ * ⚠️ LE TITRE D'UNE PORTE DE MODE DOIT TENIR DANS SA BOITE.
+ *
+ * Mesure a 375 px : « IMPOSTEUR » reclame 126 px de texte dans une boite de
+ * 121 — il debordait de 5 px sur son propre cadre. Les quatre portes sont une
+ * grille a deux colonnes sur telephone : la boite est fixee par la grille,
+ * c'est donc au mot de ceder. Les titres a plusieurs mots (« SEUL CONTRE
+ * TOUS ») passaient a la ligne et ne se voyaient pas ; un mot seul ne le
+ * peut pas.
+ *
+ * 19 px laissent 11 % de marge sur le plus long des quatre — assez pour un
+ * nom de mode a venir, et pour l'anglais, qui n'est pas toujours plus court.
+ * `overflow-wrap` est le dernier recours : un nom encore plus long se coupera
+ * au lieu de sortir du cadre. Un debordement silencieux est pire qu'une
+ * cesure laide.
+ *
+ * ⚠️ **UNIQUEMENT EN ETROIT, ET C'EST UNE ERREUR DEJA FAITE.** Posee en
+ * global au premier essai, la regle rabotait aussi le large : mesure a
+ * 1280 px, les quatre titres tombaient a 19 px dans des boites de 480, ou
+ * ils avaient toute la place. Verifie aux DEUX largeurs cette fois.
+ */
+  .panel:not(.panel--large) .panel__title {
+    font-size: 19px;
+    overflow-wrap: anywhere;
+  }
+
+  .join {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 16px;
+  }
+
+  .join__head,
+  .join__foot,
+  .panel--large {
+    grid-column: 1 / -1;
+  }
+
+  .join .panel {
+    padding: var(--sp-3);
+  }
+
+  .join .panel .btnrow {
+    padding-top: 12px;
+  }
+}
+
+@media (min-width: 900px) {
+  /*
+   * Deux colonnes pour les QUATRE portes (2×2), et toute la largeur pour
+   * REJOINDRE — qui vient en premier parce que c'est ce que font la plupart
+   * des gens : le code est déjà dans leur presse-papier ou dans leur oreille.
+   * Pas une rangée de 4 : les libellés débordent, leçon « TA RÈGLE T'ATTEND ».
+   */
+  .join {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 26px 52px;
+  }
+
+  .join__head,
+  .join__foot,
+  .panel--large {
+    grid-column: 1 / -1;
+  }
+
+  .join__foot {
+    border-top: 1px solid var(--line);
+    padding-top: 18px;
+  }
+
+  .join__foot .btnrow {
+    margin-top: 0;
+  }
+}
+
+/*
+ * SALON : à gauche ce qu'on décide, à droite ce qui vit.
+ *
+ * Le code et les réglages sont des décisions de l'hôte ; la liste des joueurs
+ * et le chat bougent tout seuls. Les empiler obligeait à faire défiler entre
+ * « qui est là » et « je lance » — exactement les deux choses qu'on regarde
+ * ensemble au moment de démarrer.
+ */
+.room__title {
+  font-family: var(--display);
+  font-weight: 600;
+  font-size: clamp(20px, 3vw, 26px);
+  line-height: 1;
+  letter-spacing: -0.02em;
+  color: var(--signal-pale);
+}
+
+/*
+ * Les deux colonnes du salon ne sont pas égales.
+ *
+ * À parts égales, la colonne des joueurs faisait 489 px sur un 1440 : deux
+ * tuiles par rangée, trois rangées pour six joueurs, pendant que la colonne
+ * des réglages — un code et trois barres — gardait la même largeur sans rien
+ * en faire. Les réglages ont une largeur naturelle ; la grille des présences
+ * n'en a pas, elle prend ce qu'on lui donne. Elle prend donc le reste.
+ */
+@media (min-width: 900px) {
+  .room {
+    grid-template-columns: minmax(0, 360px) minmax(0, 1fr);
+  }
+}
+
+/* Le titre et l'effectif se lisent ensemble : « qui est là » est une question
+   qui appelle un nombre autant qu'une liste. */
+.room__head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--sp-3);
+  flex-wrap: wrap;
+  margin-bottom: var(--sp-4);
+}
+
+.room__count {
+  font-size: var(--t-intitule);
+  letter-spacing: var(--ls-intitule);
+  color: var(--paper-dim);
+  font-variant-numeric: tabular-nums;
+}
+
+/*
+ * Les joueurs du salon : des PRÉSENCES, pas des lignes de tableau.
+ *
+ * Un salon d'attente sert à voir QUI est arrivé — pas à comparer des colonnes.
+ * En lignes, l'écran affichait quatre champs dont trois ne disent rien avant
+ * le lancement : la règle n'est pas encore tirée (elle s'écrivait « — ») et
+ * les vies sont les mêmes pour tout le monde. Chacun prend une tuile qui ne
+ * porte que ce qui le distingue : son signe, son nom, sa mention.
+ *
+ * Une grille plutôt qu'une colonne : à six joueurs, une colonne de six lignes
+ * laissait les deux tiers de la zone vides pendant qu'on attendait — le vide
+ * était le reproche principal de la soirée. Les tuiles se rangent en autant de
+ * colonnes que la largeur en admet.
+ *
+ * Le classement de fin garde ses lignes : un classement, lui, se lit
+ * justement en colonnes comparables.
+ */
+.room__list {
+  /* Dix joueurs poussaient les boutons hors de l'écran : la liste défile
+     dans sa colonne, le reste de la page ne bouge pas. */
+  overflow-y: auto;
+}
+
+.seats {
+  display: grid;
+  /* 180 et non 200 : mesuré, 200 ne donnait que deux colonnes dans les 617 px
+     de la zone (trois pistes réclament 600 px plus deux gouttières, soit 620).
+     Une tuile n'a besoin que d'un signe, d'un nom de 14 signes et d'une
+     mention — 180 lui suffit, et trois par rangée valent mieux que deux. */
+  grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+  gap: var(--sp-2);
+  align-content: start;
+  text-align: left;
+}
+
+.seat {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: var(--sp-3);
+  padding: var(--sp-3);
+  min-height: 62px;
+  background: var(--ink-2);
+  border: var(--bd-hair) solid var(--line);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.04);
+  transition: border-color var(--d-fast) linear;
+  animation: seatIn var(--d-base) var(--e-punch);
+}
+
+/* Un joueur qui arrive DOIT se voir arriver : c'est l'événement qu'on attend
+   quand on regarde cet écran. */
+@keyframes seatIn {
+  from {
+    opacity: 0;
+    transform: translateY(-8px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+.seat__glyph {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.seat__glyph svg {
+  width: 18px;
+  height: 18px;
+}
+
+.seat__id {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+
+.seat__name {
+  font-family: var(--display);
+  font-weight: 600;
+  font-size: var(--t-base);
+  letter-spacing: 0.06em;
+  color: var(--paper);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.seat__status {
+  font-size: var(--t-micro);
+  letter-spacing: var(--ls-intitule);
+  color: var(--paper-dim);
+}
+
+/* Mon siège se repère sans lire : c'est le premier repère qu'on cherche dans
+   une grille de dix. */
+.seat.is-me {
+  border-color: color-mix(in srgb, var(--signal) 60%, transparent);
+}
+
+.seat.is-host .seat__status,
+.seat.is-rookie .seat__status {
+  color: var(--signal-pale);
+}
+
+.seat.is-off {
+  opacity: 0.45;
+}
+
+/*
+ * Sourdine et exclusion.
+ *
+ * Elles ne s'adressent à personne au repos — ce sont des recours, pas des
+ * actions du salon. Elles restent posées dans le coin de la tuile, en retrait,
+ * et se réveillent au survol ou au focus. Sur écran tactile, où il n'y a pas
+ * de survol, elles restent visibles : `hover: hover` ne cible que les pointeurs
+ * qui en ont un.
+ */
+.seat__acts {
+  position: absolute;
+  top: var(--sp-1);
+  right: var(--sp-1);
+  display: flex;
+  gap: 2px;
+}
+
+.seat__act {
+  padding: 4px 6px;
+  background: none;
+  border: none;
+  font-family: var(--mono);
+  font-size: var(--t-etiquette);
+  letter-spacing: 0.1em;
+  color: var(--paper-dim);
+  cursor: pointer;
+  touch-action: manipulation;
+  transition: color var(--d-fast) linear;
+}
+
+.seat__act:hover,
+.seat__act:focus-visible {
+  color: var(--paper);
+}
+
+.seat__act--kick:hover,
+.seat__act--kick:focus-visible {
+  color: var(--dead);
+}
+
+.seat__act.is-on {
+  color: var(--signal-pale);
+}
+
+@media (hover: hover) {
+  .seat__acts {
+    opacity: 0;
+    transition: opacity var(--d-fast) linear;
+  }
+
+  .seat:hover .seat__acts,
+  .seat:focus-within .seat__acts {
+    opacity: 1;
+  }
+}
+
+/*
+ * Une colonne : l'ordre du salon n'est plus celui des colonnes.
+ *
+ * Empilés tels quels, les réglages et les boutons passaient AVANT la liste des
+ * joueurs — mesuré sur un 375×667 : « qui est là » commençait à 761 px du
+ * haut, soit après un écran entier de défilement, dans le seul écran dont
+ * c'est la question. Les deux conteneurs s'effacent (`display: contents`) et
+ * leurs blocs se rangent dans l'ordre qui compte au pouce : le code à dicter,
+ * qui est là, ce qu'on règle, ce qu'on lance, puis ce qu'on se dit.
+ */
+@media (max-width: 899px) {
+  .room__setup,
+  .room__live {
+    display: contents;
+  }
+
+  /*
+   * L'`order` porte sur `.room__head`, JAMAIS sur `.room__title`.
+   *
+   * Le titre a été enveloppé dans une tête qui porte aussi l'effectif. Poser
+   * l'ordre sur le titre le posait donc sur un enfant de cette tête — dont le
+   * frère, l'effectif, gardait `order: 0` et passait devant. Mesuré : la
+   * rangée affichait « 6 / 10 JOUEURS » PUIS « EN ATTENTE ». C'est le piège de
+   * l'`order` partiel, déjà payé sur la grille de l'accueil : on n'en pose
+   * aucun, ou on les pose tous — ici, sur les enfants de la grille seulement.
+   */
+  .room__code {
+    order: 1;
+  }
+  .room__head {
+    order: 2;
+  }
+  .room__list {
+    order: 3;
+  }
+  #multiSettings {
+    order: 4;
+  }
+  .room__acts {
+    order: 5;
+  }
+
+  /* La tête ne porte plus la marge d'un bloc : elle coiffe la liste. */
+  .room__head {
+    margin-bottom: var(--sp-2);
+  }
+}
+
+/*
+ * Partout où le chat n'est PAS ancré dans une bande, il se colle au bas.
+ *
+ * Il planait à 52 px du bas, au milieu d'un salon qui fait 1115 px de haut sur
+ * un 375×667 : il recouvrait donc une bande du contenu en permanence, et comme
+ * il reçoit les clics, ce qui tombait dessous devenait inatteignable — mesuré
+ * sur le bouton « 5 vies ». Réserver de la place en bas ne suffit pas : une
+ * couche qui plane au milieu masque tout ce qui défile derrière elle, à
+ * n'importe quelle position de défilement.
+ *
+ * Collé en bas et doublé d'une marge égale à sa hauteur (`--chat-space`, posée
+ * par `reserveChatSpace()`), tout élément peut au contraire être amené au-dessus
+ * de lui par simple défilement.
+ *
+ * Le seuil est celui de l'ancrage (1200 px, voir `wideScreen`) et non celui des
+ * deux colonnes : entre les deux, il n'y a pas encore de bande, et le défaut
+ * était exactement le même qu'au téléphone.
+ */
+@media (max-width: 1199px) {
+  .chat:not(.chat--docked) {
+    bottom: 0;
+    padding: 8px var(--gap) 10px;
+    padding-bottom: calc(10px + env(safe-area-inset-bottom));
+    background: var(--ink);
+    border: 1px solid var(--line);
+    border-bottom: none;
+  }
+
+  #multi-lobby .screen__scroll,
+  #multi-end .screen__scroll {
+    padding-bottom: var(--chat-space, 0px);
+  }
+}
+
+/* Sur téléphone, la barre prend toute la largeur : 420 px y sont déjà l'écran
+   entier, et un panneau qui ne touche pas les deux bords laisse deux lisières
+   inutiles. Après le bloc ci-dessus, pour en défaire les bordures latérales. */
+@media (max-width: 899px) {
+  .chat:not(.chat--docked) {
+    left: 0;
+    right: 0;
+    max-width: none;
+    border-left: none;
+    border-right: none;
+  }
+}
+
+/*
+ * Le chat ancré dans la bande latérale.
+ *
+ * Ailleurs il reste ce qu'il a toujours été : une couche flottante en position
+ * absolue, calée en bas de `#app`. Ici il appartient à la bande, prend toute
+ * sa largeur et toute sa hauteur — c'est le point : la discussion doit être
+ * aussi grande que ce qu'on regarde à côté.
+ */
+.chat--docked {
+  position: static;
+  max-width: none;
+  width: 100%;
+  flex: 1 1 auto;
+  min-height: 0;
+}
+
+.chat--docked .chat__log {
+  flex: 1 1 auto;
+  max-height: none;
+  min-height: 0;
+  overflow-y: auto;
+}
+
+/*
+ * Les messages collés en bas, SANS `justify-content: flex-end`.
+ *
+ * Écrit d'abord ainsi, et mesuré : à huit messages dans 149 px, la première
+ * ligne se retrouvait à y=386 pour un log qui commence à 481 — elle sortait
+ * par le HAUT, et `scrollHeight` restait égal à `clientHeight`, donc rien ne
+ * permettait de remonter. Les anciens messages étaient perdus, pas masqués.
+ *
+ * Même piège que `.screen`, qui ne se centre pas par `align-items` pour cette
+ * raison exacte : ce qu'un conteneur en défilement pousse hors de sa boîte par
+ * le début devient inatteignable. La marge automatique sur le premier enfant
+ * fait le même travail visuel et disparaît d'elle-même dès que ça déborde.
+ */
+.chat--docked .chat__log > :first-child {
+  margin-top: auto;
+}
+
+@media (min-width: 900px) {
+  /*
+   * La colonne des joueurs se CENTRE sur la hauteur de la rangée.
+   *
+   * Alignée en haut, elle portait deux lignes de contenu face à une colonne de
+   * réglages de 575 px : tout le vide tombait d'un seul côté, sous la liste,
+   * et l'écran se lisait comme inachevé. Rapporté en playtest — « la colonne
+   * flotte au-dessus d'un immense trou noir ».
+   *
+   * Le centrage ne répartit pas moins de vide, il le répartit également : ce
+   * qui se lisait comme un manque redevient une marge. Sans risque du piège de
+   * `.screen` : ici ce n'est pas le conteneur de défilement qui centre, et une
+   * grille prend toujours la hauteur de sa colonne la plus haute — rien ne peut
+   * être poussé au-dessus de l'origine.
+   */
+  .room {
+    gap: 26px 52px;
+    align-items: center;
+  }
+
+  /*
+   * La liste est bornée : à dix joueurs elle mesure 440 px et pousserait le
+   * reste de la colonne hors du champ de vision. Le plafond est absolu, pas
+   * relatif au contenu — rien ici ne se décide sur une grandeur que la
+   * décision modifie.
+   */
+  .room__list {
+    max-height: min(56vh, 460px);
+  }
+
+  /*
+   * À petit effectif, les lignes respirent.
+   *
+   * Un salon de deux ou trois est le cas ORDINAIRE — c'est ainsi qu'on
+   * commence, et c'est l'écran qu'on regarde le plus longtemps. Y afficher
+   * trois lignes de 45 px dans une colonne de 860 donnait une liste
+   * riquiqui. La place disponible sert donc à ce qui compte : les joueurs
+   * présents. Au-delà, on retombe sur la densité, qui devient le bon choix
+   * quand il y a dix noms à parcourir.
+   */
+  .room.is-few .lobbyrow {
+    padding: 22px 2px;
+  }
+
+  .room.is-few .room__title {
+    margin-bottom: 4px;
+  }
+
+  /* Même défaut au classement : trois titres décernés face à dix lignes de
+     podium laissaient la colonne de droite suspendue en l'air. */
+  .end {
+    align-items: center;
+  }
+}
+
+/*
+ * CLASSEMENT DE FIN : le podium large, les titres à côté.
+ *
+ * Dix lignes de classement dans 560 px obligeaient à couper l'information —
+ * on ne savait plus sous quelle règle chacun était tombé. Les titres du match
+ * sont un commentaire : ils tiennent dans la colonne étroite.
+ */
+/* Comme `.join`, aucun `order` : l'ordre du document — titre, classement,
+   titres du match, boutons — est déjà celui qu'il faut empilé. */
+.end__head,
+.end__foot {
+  text-align: center;
+}
+
+/*
+ * OU FINIT CELUI QUI LIT — sous le nom du vainqueur.
+ *
+ * En `--t-petit` et en `--paper-dim` : elle situe, elle ne celebre pas. Le
+ * titre au-dessus porte le nom du gagnant et garde tout l'accent ; cette ligne
+ * repond a l'autre question, celle que se pose tout le monde sauf lui.
+ *
+ * ⚠️ Vide, elle ne prend AUCUNE hauteur — un spectateur n'a pas de rang, et un
+ * blanc reserve sous le titre se lirait comme une donnee manquante.
+ */
+.end__rang {
+  margin: 6px 0 0;
+  font-family: var(--mono);
+  font-size: var(--t-petit);
+  letter-spacing: 0.1em;
+  color: var(--paper-dim);
+  font-variant-numeric: tabular-nums;
+}
+
+.end__rang:empty {
+  display: none;
+}
+
+.end__issue {
+  margin: 8px 0 0;
+  font-family: var(--mono);
+  font-size: var(--t-petit);
+  letter-spacing: var(--ls-petit);
+  color: var(--signal-pale);
+}
+
+.end__issue:empty {
+  display: none;
+}
+
+@media (min-width: 900px) {
+  .end {
+    gap: 26px 52px;
+    /* Le classement porte dix lignes, les titres trois au plus. */
+    grid-template-columns: 1.35fr 1fr;
+  }
+
+  .end__head,
+  .end__foot {
+    grid-column: 1 / -1;
+  }
+
+  /* Aucun titre décerné : le classement reprend toute la largeur plutôt que
+     de laisser une colonne vide en face de lui. */
+  #multi-end.is-solo .end__podium {
+    grid-column: 1 / -1;
+  }
+
+  .end__foot {
+    border-top: 1px solid var(--line);
+    padding-top: 18px;
+  }
+
+  .end__foot .btnrow {
+    margin-top: 0;
+  }
+}
+
