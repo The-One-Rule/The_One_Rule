@@ -237,6 +237,16 @@ describe("pseudo", () => {
     expect(normalisePseudo(null)).toBe("");
   });
 
+  it("⚠️ ne dépasse jamais ce que la base accepte, même quand une majuscule en fait deux", () => {
+    // Le CHECK `utilisateur_pseudo_longueur` refusait « GROSS MÜLLERSON » (15).
+    expect(normalisePseudo("Groß Müllerson")).toBe("GROSS MÜLLERSO");
+    expect(normalisePseudo("ß".repeat(14))).toHaveLength(14);
+    // Treize lettres puis une lettre sur deux unités : la coupe tombe dedans.
+    const coupe = normalisePseudo("a".repeat(13) + "\u{1D400}");
+    expect(coupe).toBe("A".repeat(13));
+    expect(/\p{Cs}/u.test(coupe)).toBe(false);
+  });
+
   it("laisse passer accents et chiffres", () => {
     expect(normalisePseudo("éloïse2")).toBe("ÉLOÏSE2");
   });
