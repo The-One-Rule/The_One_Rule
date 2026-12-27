@@ -18,9 +18,10 @@
  */
 
 import { choisitTable, echeanceDepart, RAPIDE_MIN } from "./rapide";
-import { adresseDe, EchecsParAdresse, REFUS_AVANT_COUPURE, SEAU_CAPACITE, SEAU_PAR_SECONDE, Seau } from "./debit";
+import { adresseDe, ConnexionsParAdresse, EchecsParAdresse, REFUS_AVANT_COUPURE, SEAU_CAPACITE, SEAU_PAR_SECONDE, Seau } from "./debit";
 import { codeBienForme, nouveauCode, nouvelIdentifiant, nouvelleGraine } from "./code";
 import { createServer } from "node:http";
+import type { IncomingMessage } from "node:http";
 import { WebSocketServer, WebSocket } from "ws";
 import type { RawData } from "ws";
 import { formatMetrics } from "./metrics";
@@ -921,6 +922,8 @@ const httpServer = createServer((req, res) => {
 
 /** Les échecs de `join` par adresse : voir `debit.ts`. */
 const echecsJoin = new EchecsParAdresse();
+/** Les sockets ouvertes par adresse : voir `debit.ts`. */
+const connexions = new ConnexionsParAdresse();
 
 /**
  * L'état du salon, regroupé : au plus une diffusion toutes les
@@ -947,8 +950,9 @@ const wss = new WebSocketServer({
   // Le type de `verifyClient` est une union de signatures, que TypeScript ne
   // sait pas propager à un paramètre déstructuré : on l'annote donc à la main,
   // au plus étroit de ce qu'on lit.
-  verifyClient: ({ origin }: { origin: string }) =>
-    originAllowed(origin, ALLOWED_ORIGINS, PRODUCTION),
+  verifyClient: ({ origin, req }: { origin: string; req: IncomingMessage }) =>
+    originAllowed(origin, ALLOWED_ORIGINS, PRODUCTION) &&
+    !connexions.pleine(adresseDe(req.headers, req.socket.remoteAddress)),
   // Le plus gros message légitime est le `profil` portant une photo : au plus
   // `PHOTO_MAX` caractères, plus son enveloppe. Le défaut de `ws` est de
   // 100 Mo — de quoi bloquer la boucle d'événements dans JSON.parse, et donc
@@ -1039,6 +1043,7 @@ wss.on("connection", (ws, req) => {
   client.glyph = glyphFor(client.id);
 
   clients.add(client);
+  connexions.entre(client.adresse);
   ws.on("pong", () => (client.alive = true));
   /*
    * ⚠️ SANS CET ÉCOUTEUR, UN SEUL CLIENT FAIT TOMBER TOUS LES SALONS.
@@ -1523,6 +1528,7 @@ wss.on("connection", (ws, req) => {
 
   ws.on("close", guarded(() => {
     clients.delete(client);
+    connexions.sort(client.adresse);
 
     /*
      * Coupure pendant un match : on GARDE le siège au lieu de déclarer forfait.
