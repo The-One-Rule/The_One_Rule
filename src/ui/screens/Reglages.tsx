@@ -127,7 +127,7 @@ export function Reglages() {
           <p className="eyebrow rgl__groupe" data-i18n="rgl.allure">DEFAULT PACE · TRAINING</p>
           <div className="opts" id="rglAllure" />
           <p className="rgl__note" data-i18n="rgl.allureQuoi">
-            It only applies to training. The daily run is the same for everyone.
+            It only applies to training. The daily run sets its own, the same for everyone.
           </p>
         </div>
         <div className="rgl__section">

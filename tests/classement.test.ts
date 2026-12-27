@@ -50,7 +50,7 @@ async function pose(
   await depot.posePerf({
     utilisateurId: id,
     mode: "daily",
-    cle: cleDuJour(JOUR),
+    cle: cleDuJour(JOUR, "clavier"),
     versionContenu: VERSION_CONTENU,
     jour: JOUR,
     graine: 1,
@@ -67,11 +67,12 @@ async function pose(
 const jetonDe = (id: string): string =>
   signeJeton({ sub: id, psd: "", gly: 0, vj: 0 }, ENV.TOR_AUTH_SECRET, MAINTENANT);
 
-const lis = (opts: { jeton?: string; jour?: number; n?: number } = {}): Promise<Response> => {
+const lis = (opts: { jeton?: string; jour?: number; n?: number; appareil?: string } = {}): Promise<Response> => {
   const u = new URL("https://www.theonerule.party/api/perf");
   u.searchParams.set("a", "top");
   u.searchParams.set("jour", String(opts.jour ?? JOUR));
   if (opts.n !== undefined) u.searchParams.set("n", String(opts.n));
+  if (opts.appareil !== undefined) u.searchParams.set("appareil", opts.appareil);
   return traite(
     new Request(u, {
       method: "GET",
@@ -234,7 +235,7 @@ describe("ce que le classement REFUSE", () => {
     await depot.posePerf({
       utilisateurId: autre,
       mode: "daily",
-      cle: cleDuJour(JOUR - 1),
+      cle: cleDuJour(JOUR - 1, "clavier"),
       versionContenu: VERSION_CONTENU,
       jour: JOUR - 1,
       graine: 1,
@@ -247,6 +248,24 @@ describe("ce que le classement REFUSE", () => {
     const r = await (await lis()).json();
     expect(r.top).toHaveLength(1);
     expect(r.top[0].pseudo).toBe("AUJOURDHUI");
+  });
+
+  it("⚠️ téléphones et claviers ont chacun leur classement", async () => {
+    const auDoigt = { cle: cleDuJour(JOUR, "doigt") };
+    await pose("CLAVIER", 0, 40);
+    await pose("TEL1", 1, 30, 0, auDoigt);
+    const id = await pose("TEL2", 2, 20, 0, auDoigt);
+    const noms = async (appareil?: string): Promise<string[]> =>
+      (await (await lis({ appareil })).json()).top.map((e: { pseudo: string }) => e.pseudo);
+    expect(await noms("doigt")).toEqual(["TEL1", "TEL2"]);
+    expect(await noms("clavier")).toEqual(["CLAVIER"]);
+    // Un onglet d'avant la séparation, ou une valeur inventée : le clavier.
+    expect(await noms()).toEqual(["CLAVIER"]);
+    expect(await noms("toString")).toEqual(["CLAVIER"]);
+    // Sa propre ligne, et son absence de l'autre classement.
+    const chezLui = await (await lis({ appareil: "doigt", jeton: jetonDe(id), n: 1 })).json();
+    expect(chezLui.moi).toEqual({ rang: 2, valeur: 20, valeur2: 0 });
+    expect((await (await lis({ jeton: jetonDe(id) })).json()).moi).toBeNull();
   });
 
   it("ne mélange pas deux versions de contenu", async () => {
@@ -336,9 +355,16 @@ describe("la RÉPARTITION du jour — le rang anonyme du rival", () => {
   it("les MÊMES filtres que le podium : douteux, non vérifié, autre jour dehors", async () => {
     await pose("HUMAIN", 1, 20);
     await pose("DOUTEUX", 2, 39, 0, { verdictBot: "douteux" });
-    await pose("HIER", 3, 38, 0, { cle: cleDuJour(JOUR - 1), jour: JOUR - 1 });
+    await pose("HIER", 3, 38, 0, { cle: cleDuJour(JOUR - 1, "clavier"), jour: JOUR - 1 });
     const r = await (await repartition()).json();
     expect(r.scores).toEqual([20]);
+  });
+
+  it("⚠️ sépare téléphones et claviers, comme le podium", async () => {
+    await pose("CLAVIER", 1, 20);
+    await pose("TEL", 2, 9, 0, { cle: cleDuJour(JOUR, "doigt") });
+    expect((await (await repartition(`jour=${JOUR}`)).json()).scores).toEqual([20]);
+    expect((await (await repartition(`jour=${JOUR}&appareil=doigt`)).json()).scores).toEqual([9]);
   });
 
   it("se lit sans compte, et un jour illisible reste un 400", async () => {

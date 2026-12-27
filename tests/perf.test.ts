@@ -237,12 +237,20 @@ describe("écriture", () => {
   it("range la performance sous la clé du jour", async () => {
     await appel(corpsDuJour());
     const p = (await depot.mesPerfs(id, 10))[0]!;
-    expect(p.cle).toBe(cleDuJour(JOUR));
+    expect(p.cle).toBe(cleDuJour(JOUR, "clavier"));
     expect(p.mode).toBe("daily");
     expect(p.jour).toBe(JOUR);
     // La durée sert de départage : à 40 manches bouclées, c'est elle qui
     // sépare deux joueurs.
     expect(p.valeur2).toBeGreaterThan(0);
+  });
+
+  it("⚠️ se range avec les runs du même appareil, celui du rejeu", async () => {
+    await appel({ mode: "daily", jour: JOUR, inputs: [], capacites: { clavier: false } });
+    await appel({ mode: "daily", jour: JOUR, inputs: [], capacites: { clavier: "non" } });
+    expect((await depot.mesPerfs(id, 10)).map((p) => p.cle).sort()).toEqual(
+      [cleDuJour(JOUR, "clavier"), cleDuJour(JOUR, "doigt")].sort(),
+    );
   });
 
   it("une seule performance par compte et par jour", async () => {

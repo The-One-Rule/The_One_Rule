@@ -190,7 +190,6 @@ const STATIQUE: Record<Lang, Record<string, string>> = {
     "carte.ranked.titre": "CLASSÉ",
     "carte.ranked.desc": "Quelqu'un de ton niveau. La même partie que lui.",
     "carnet.titre": "CARNET DES RÈGLES",
-    "brief.meme": "MÊME PARTIE POUR TOUT LE MONDE",
     "brief.go": "J'Y VAIS",
     "brief.training": "D'ABORD S'ENTRAÎNER",
     "brief.allure": "ALLURE",
@@ -253,7 +252,7 @@ const STATIQUE: Record<Lang, Record<string, string>> = {
     "rgl.motifs": "MOTIFS SUR LES PIÈCES",
     "rgl.motifsQuoi": "Chaque couleur porte aussi une trame.",
     "rgl.allure": "ALLURE PAR DÉFAUT · ENTRAÎNEMENT",
-    "rgl.allureQuoi": "Elle ne vaut que pour l'entraînement. Le run du jour est le même pour tout le monde.",
+    "rgl.allureQuoi": "Elle ne vaut que pour l'entraînement. Le run du jour impose la sienne, la même pour tous.",
     "tuto.passer": "PASSER",
     "relance.bilan": "BILAN ›",
     "multi.rapide.eyebrow": "SANS CODE",
@@ -338,7 +337,6 @@ const STATIQUE: Record<Lang, Record<string, string>> = {
     "aria.chat": "Message",
     "aria.emotes": "Réactions",
     "aria.regles": "Règles à travailler",
-    "podium.titre": "LES MEILLEURS DU JOUR",
     "brief.choisis": "TRAVAILLER UNE RÈGLE",
     "aria.joueurs": "Joueurs",
     "aria.spectateur": "Spectateur",
@@ -406,7 +404,6 @@ const STATIQUE: Record<Lang, Record<string, string>> = {
     "carte.ranked.titre": "RANKED",
     "carte.ranked.desc": "Someone at your level. The very same run.",
     "carnet.titre": "RULE BOOK",
-    "brief.meme": "SAME RUN FOR EVERYONE",
     "brief.go": "I'M IN",
     "brief.training": "TRAIN FIRST",
     "brief.allure": "PACE",
@@ -469,7 +466,7 @@ const STATIQUE: Record<Lang, Record<string, string>> = {
     "rgl.motifs": "PATTERNS ON PIECES",
     "rgl.motifsQuoi": "Every colour also carries a texture.",
     "rgl.allure": "DEFAULT PACE · TRAINING",
-    "rgl.allureQuoi": "It only applies to training. The daily run is the same for everyone.",
+    "rgl.allureQuoi": "It only applies to training. The daily run sets its own, the same for everyone.",
     "tuto.passer": "SKIP",
     "relance.bilan": "SUMMARY ›",
     "multi.rapide.eyebrow": "NO CODE",
@@ -554,7 +551,6 @@ const STATIQUE: Record<Lang, Record<string, string>> = {
     "aria.chat": "Message",
     "aria.emotes": "Reactions",
     "aria.regles": "Rules to train",
-    "podium.titre": "TODAY'S BEST",
     "brief.choisis": "TRAIN A RULE",
     "aria.joueurs": "Players",
     "aria.spectateur": "Spectating",
@@ -848,6 +844,9 @@ type Dyn = {
   pickRestePiege: string;
   pickMaitrisee: string;
   /* --- le podium du jour --- */
+  /** `doigt` : le classement des téléphones ; faux, celui des claviers. */
+  podiumTitre: (doigt: boolean) => string;
+  briefMeme: (doigt: boolean) => string;
   podiumRang: (rang: number, score: number) => string;
   podiumAbsent: string;
   /**
@@ -951,6 +950,8 @@ type Dyn = {
   amisSeul: string;
   amisNote: string;
   amisPasJoue: string;
+  /** Il a joué aujourd'hui, mais sur l'autre appareil. Court : la ligne se coupe. */
+  amisAilleurs: (n: number, doigt: boolean) => string;
   amisCopie: string;
   amisAccepter: string;
   amisRefuser: string;
@@ -1506,6 +1507,8 @@ const DYN: Record<Lang, Dyn> = {
     pickResteManches: (n) => `${n} MANCHE${n > 1 ? "S" : ""}`,
     pickRestePiege: "1 PIÈGE",
     pickMaitrisee: "MAÎTRISÉE",
+    podiumTitre: (doigt) => `LES MEILLEURS DU JOUR ${doigt ? "SUR TÉLÉPHONE" : "AU CLAVIER"}`,
+    briefMeme: (doigt) => `MÊME PARTIE SUR TOUS LES ${doigt ? "TÉLÉPHONES" : "CLAVIERS"}`,
     podiumRang: (r, sc) => `TU ES ${r}${r === 1 ? "ᵉʳ" : "ᵉ"} · ${sc} MANCHE${sc > 1 ? "S" : ""}`,
     podiumAbsent: "CRÉE UN COMPTE POUR Y FIGURER",
     pickPourMaitriser: (r) => `POUR LA MAÎTRISER : ${r}`,
@@ -1593,7 +1596,7 @@ const DYN: Record<Lang, Dyn> = {
       reseau: "PAS DE RÉPONSE. RÉESSAIE DANS UN INSTANT.",
     },
     amisSeul: "DONNE TON CODE À UN AMI, OU TAPE LE SIEN.",
-    murJourTitre: "RUN DU JOUR · LE MÊME POUR TOUS",
+    murJourTitre: "RUN DU JOUR",
     murJourMien: (score, essais) =>
       score !== null && score > 0
         ? `TON MEILLEUR AUJOURD'HUI · ${score} / 40${essais > 0 ? ` · ${essais} ESSAI${essais > 1 ? "S" : ""} RESTANT${essais > 1 ? "S" : ""}` : ""}`
@@ -1605,8 +1608,9 @@ const DYN: Record<Lang, Dyn> = {
     recordPile: "LA PILE",
     recordUnite: "MANCHES",
     recordUnitePile: "RÈGLES TENUES",
-    amisNote: "CLASSÉS SUR LE RUN DU JOUR — LE MÊME POUR TOUT LE MONDE. LES BARRES : LES 7 DERNIERS JOURS. « 30 J » : LE MEILLEUR DU MOIS.",
+    amisNote: "CLASSÉS SUR LE RUN DU JOUR, TÉLÉPHONES ET CLAVIERS À PART : ILS NE REÇOIVENT PAS LES MÊMES MANCHES. LES BARRES : LES 7 DERNIERS JOURS. « 30 J » : LE MEILLEUR DU MOIS.",
     amisPasJoue: "PAS JOUÉ",
+    amisAilleurs: (n, doigt) => `${doigt ? "TÉL." : "CLAVIER"} · ${n}`,
     amisCopie: "COPIÉ",
     amisAccepter: "ACCEPTER",
     amisRefuser: "NON",
@@ -2062,6 +2066,8 @@ const DYN: Record<Lang, Dyn> = {
     pickResteManches: (n) => `${n} ROUND${n === 1 ? "" : "S"}`,
     pickRestePiege: "1 TRAP",
     pickMaitrisee: "MASTERED",
+    podiumTitre: (doigt) => `TODAY'S BEST ON ${doigt ? "PHONE" : "KEYBOARD"}`,
+    briefMeme: (doigt) => `SAME RUN ON EVERY ${doigt ? "PHONE" : "KEYBOARD"}`,
     podiumRang: (r, sc) => `YOU ARE ${r}${rangSuffixe(r)} · ${sc} ROUND${sc === 1 ? "" : "S"}`,
     podiumAbsent: "CREATE AN ACCOUNT TO APPEAR HERE",
     pickPourMaitriser: (r) => `TO MASTER IT: ${r}`,
@@ -2150,7 +2156,7 @@ const DYN: Record<Lang, Dyn> = {
       reseau: "NO ANSWER. TRY AGAIN IN A MOMENT.",
     },
     amisSeul: "GIVE YOUR CODE TO A FRIEND, OR TYPE THEIRS.",
-    murJourTitre: "DAILY RUN · THE SAME FOR EVERYONE",
+    murJourTitre: "DAILY RUN",
     murJourMien: (score, essais) =>
       score !== null && score > 0
         ? `YOUR BEST TODAY · ${score} / 40${essais > 0 ? ` · ${essais} ${essais === 1 ? "TRY" : "TRIES"} LEFT` : ""}`
@@ -2162,8 +2168,9 @@ const DYN: Record<Lang, Dyn> = {
     recordPile: "THE STACK",
     recordUnite: "ROUNDS",
     recordUnitePile: "RULES HELD",
-    amisNote: "RANKED ON THE DAILY RUN — THE SAME FOR EVERYONE. THE BARS: THE LAST 7 DAYS. “30 D”: THE BEST OF THE MONTH.",
+    amisNote: "RANKED ON THE DAILY RUN, PHONES AND KEYBOARDS APART: THEY DO NOT GET THE SAME ROUNDS. THE BARS: THE LAST 7 DAYS. “30 D”: THE BEST OF THE MONTH.",
     amisPasJoue: "NOT YET",
+    amisAilleurs: (n, doigt) => `${doigt ? "PHONE" : "KEYS"} · ${n}`,
     amisCopie: "COPIED",
     amisAccepter: "ACCEPT",
     amisRefuser: "NO",

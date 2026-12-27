@@ -21,6 +21,7 @@
 
 import { decoupe, fraicheur, renouvelable, TEMOIN_CONNEXION } from "../../shared/jeton";
 import type { Agregats } from "../../shared/compte";
+import { APPAREIL } from "../appareil";
 import { cleanEnv } from "../env";
 import { avecDelai } from "../reseau";
 
@@ -524,7 +525,7 @@ export interface Classement {
 }
 
 /**
- * Le podium du jour.
+ * Le podium du jour, parmi ceux qui jouent sur le même genre d'appareil.
  *
  * Le jeton part s'il existe, mais il n'est pas exigé : le podium se regarde
  * sans compte, comme le jeu se joue sans compte. Un jeton valide ajoute
@@ -535,7 +536,7 @@ export interface Classement {
  * n'est pas une panne à signaler au joueur, c'est un écran de moins.
  */
 export async function classementDuJour(jour: number): Promise<Classement | null> {
-  return appelPerf<Classement>(`?a=top&jour=${jour}`);
+  return appelPerf<Classement>(`?a=top&jour=${jour}&appareil=${APPAREIL}`);
 }
 
 /**
@@ -544,7 +545,7 @@ export async function classementDuJour(jour: number): Promise<Classement | null>
  * le rival se tait alors, il ne devine rien.
  */
 export async function scoresDuJour(jour: number): Promise<number[] | null> {
-  const r = await appelPerf<{ scores?: unknown }>(`?a=repartition&jour=${jour}`);
+  const r = await appelPerf<{ scores?: unknown }>(`?a=repartition&jour=${jour}&appareil=${APPAREIL}`);
   if (!r || !Array.isArray(r.scores)) return null;
   return r.scores.filter((v): v is number => typeof v === "number" && Number.isFinite(v));
 }

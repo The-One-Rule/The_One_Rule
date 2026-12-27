@@ -86,10 +86,20 @@ export interface Participant {
   glyphe: number;
   carte: string | null;
   moi: boolean;
+  /** Son run du jour sur l'appareil CLASSÉ, le seul qui donne un rang. */
   aujourdhui: ScoreDuJour | null;
-  /** Les `JOURS_COMPARES` derniers jours, du plus ancien au plus récent. */
+  /**
+   * Son score d'aujourd'hui sur l'AUTRE appareil, quand il n'a joué que là. Il
+   * s'affiche sans se classer : les manches n'étaient pas les mêmes, mais
+   * écrire « pas joué » serait faux.
+   */
+  ailleurs: number | null;
+  /**
+   * Les `JOURS_COMPARES` derniers jours, du plus ancien au plus récent, tous
+   * appareils confondus : c'est sa régularité, pas un rang.
+   */
   semaine: (number | null)[];
-  /** Le meilleur score vérifié sur la fenêtre lue. */
+  /** Le meilleur score vérifié sur la fenêtre lue, tous appareils confondus. */
   meilleur: number | null;
 }
 
@@ -137,18 +147,20 @@ export function classementDesAmis(ps: readonly Participant[]): LigneAmi[] {
  *
  * `jourFin` inclus. Une performance d'une AUTRE clé de comparabilité que
  * celle de son jour (autre version de contenu) est ignorée : elle a été
- * jouée sur une autre épreuve, la comparer serait mentir.
+ * jouée sur une autre épreuve, la comparer serait mentir. Un jour joué sur deux
+ * appareils garde son meilleur score.
  */
 export function semaineDe(
   perfs: readonly { jour: number | null; cle: string; valeur: number }[],
   jourFin: number,
-  cleDuJour: (jour: number) => string,
+  clesDuJour: (jour: number) => readonly string[],
   n: number = JOURS_COMPARES,
 ): (number | null)[] {
   const out: (number | null)[] = [];
   for (let j = jourFin - n + 1; j <= jourFin; j++) {
-    const p = perfs.find((x) => x.jour === j && x.cle === cleDuJour(j));
-    out.push(p ? p.valeur : null);
+    const cles = clesDuJour(j);
+    const duJour = perfs.filter((x) => x.jour === j && cles.includes(x.cle)).map((x) => x.valeur);
+    out.push(duJour.length ? Math.max(...duJour) : null);
   }
   return out;
 }

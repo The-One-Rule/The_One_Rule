@@ -22,6 +22,10 @@ n'ont pas toujours coïncidé.
   masqué.
 - *Compte* : un appareil partagé ne mélange plus deux joueurs ; un nom qui
   s'allonge en majuscules (« ß ») n'empêche plus de créer un compte.
+- *Classement* : téléphones et claviers ont chacun le leur ; un run jugé
+  douteux n'efface plus la performance humaine du jour.
+- *Textes* : la mesure, la connexion (cookie, déconnexion partout) et les défis
+  disent ce qui est vrai.
 - *Multi* : plus d'écran mort après une coupure, un départ ou une invitation ;
   les règles des adversaires s'affichent de nouveau.
 - *Solo* : quitter un défi ou le tutoriel les quitte vraiment ; l'annonce d'une

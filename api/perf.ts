@@ -41,7 +41,7 @@ import { verifyRun } from "../src/engine/verify.js";
 import type { LoggedInput, RunClaim } from "../src/engine/verify.js";
 import { analyseReactions } from "../src/ranked/antibot.js";
 import { dailySeed, ruleOfDay } from "../src/game/daily.js";
-import { cleDuJour } from "../src/game/perfs.js";
+import { cleDuJour, litAppareil } from "../src/game/perfs.js";
 import { VERSION_CONTENU } from "../src/engine/version.js";
 import { consomme } from "./_debit.js";
 import { protege } from "./_panne.js";
@@ -150,7 +150,8 @@ export async function traite(
     const limite = Number.isFinite(brutN)
       ? Math.max(1, Math.min(TOP_MAX, Math.trunc(brutN)))
       : TOP_DEFAUT;
-    const cle = cleDuJour(jour);
+    // Un classement par appareil : le téléphone ne joue pas les mêmes manches.
+    const cle = cleDuJour(jour, litAppareil(url.searchParams.get("appareil")));
 
     // Un jeton illisible ou périmé ne fait PAS échouer la lecture : il rend
     // simplement le classement anonyme. Absent vaut anonyme, partout.
@@ -187,10 +188,11 @@ export async function traite(
    * désigne personne. Sans jeton, comme le podium (n°12).
    * ------------------------------------------------------------------ */
   if (req.method === "GET" && new URL(req.url).searchParams.get("a") === "repartition") {
-    const brutJour = new URL(req.url).searchParams.get("jour");
+    const params = new URL(req.url).searchParams;
+    const brutJour = params.get("jour");
     const jour = brutJour === null || brutJour === "" ? jourDe(maintenant) : Number(brutJour);
     if (!jourLisible(jour, maintenant)) return json({ error: "jour" }, 400);
-    const scores = await depot.scoresDuJour(cleDuJour(jour));
+    const scores = await depot.scoresDuJour(cleDuJour(jour, litAppareil(params.get("appareil"))));
     /*
      * ⚠️ EN CACHE CDN, 30 s. C'est la lecture la plus lourde (jusqu'à
      * `SCORES_MAX` lignes), SANS jeton, donc la cible la moins chère d'un
@@ -287,7 +289,9 @@ export async function traite(
   const perf: Perf = {
     utilisateurId: u.id,
     mode: "daily",
-    cle: cleDuJour(jour),
+    // Le même drapeau que le rejeu : le run se range avec ceux qui ont reçu les
+    // mêmes manches, jamais selon ce que la requête prétend à côté.
+    cle: cleDuJour(jour, cap.clavier === false ? "doigt" : "clavier"),
     versionContenu: VERSION_CONTENU,
     jour,
     graine,

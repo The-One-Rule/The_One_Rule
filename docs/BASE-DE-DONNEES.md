@@ -285,7 +285,11 @@ Deux familles, qui ne se mélangent jamais (décision n°14) :
 
 - **opposable** — `meilleur_score`, `statistique` : nourris par la seule
   `performance`, donc par des runs rejoués. Un run jugé douteux reste dans
-  `performance`, il ne devient jamais un record ;
+  `performance`, il ne devient jamais un record. Une ligne par compte et par
+  CLÉ : la clé du run du jour porte le jour, la version de contenu et, au doigt,
+  `doigt:1` — les téléphones ne reçoivent pas les manches des claviers. Qui joue
+  sur les deux le même jour a donc deux lignes, et `jours_classes` en compte
+  deux ;
 - **affirmé** — `carte_utilisateur`, `progression_chapitre`, `pieces` :
   ce que le client a déclaré. La projection (`api/_projection.ts`) range le
   carnet déjà fusionné ; la maîtrise est jugée par `estMaitrisee`, la même

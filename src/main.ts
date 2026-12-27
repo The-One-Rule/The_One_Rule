@@ -31,6 +31,7 @@ import { exploitDuRun } from "./render/exploit";
 import { actionsDeFin } from "./render/finactions";
 import { dessineCarte, donneesCarte } from "./render/partage";
 import { estMaitrisee, resteAMaitriser } from "./game/maitrise";
+import { TOUCH_ONLY } from "./appareil";
 import { classementDuJour, scoresDuJour } from "./compte";
 import { etatCarte, imageDeCarte } from "./render/carte";
 import type { EtatCarte } from "./render/carte";
@@ -153,14 +154,6 @@ import {
 import type { Lang } from "./i18n";
 
 const $ = <T extends HTMLElement>(id: string): T => document.getElementById(id) as T;
-
-/**
- * Téléphone : on retire les consignes clavier du tirage. Perdre une manche
- * qu'on ne pouvait matériellement pas jouer est la pire chose qu'un jeu de
- * réflexes puisse faire.
- */
-const TOUCH_ONLY =
-  typeof matchMedia !== "undefined" && matchMedia("(hover: none) and (pointer: coarse)").matches;
 
 /** Le clavier est un organe de jeu. Dès qu'une saisie a le focus, plus aucune
  *  touche ne l'atteint — pas même l'espace. */
@@ -2731,6 +2724,7 @@ function peintPodium(quoi: string, ecran: ScreenId): void {
     if (!c || screen !== ecran || jourDemande !== day) return;
     if (!c.top.length) return;
 
+    $(enfant("Titre")).textContent = t("podiumTitre")(TOUCH_ONLY);
     const liste = $(enfant("Liste"));
     liste.innerHTML = "";
     for (const e of c.top) {
@@ -3070,13 +3064,16 @@ function peintCercle(c: Cercle): void {
     // `textContent` et jamais `innerHTML` : un pseudo vient d'un joueur.
     const nom = a.pseudo || t("cptSansNom");
     li.querySelector<HTMLElement>(".ami__nom")!.textContent = nom;
-    // La ligne du dessous dit ce qui compte AUJOURD'HUI : qu'on n'a pas encore
-    // joué — c'est ce qui donne envie de relancer quelqu'un — sinon le mois.
-    li.querySelector<HTMLElement>(".ami__meilleur")!.textContent = !a.aujourdhui
-      ? t("amisPasJoue")
-      : a.meilleur !== null
+    // La ligne du dessous dit ce qui compte AUJOURD'HUI : qu'il a joué, mais sur
+    // l'autre appareil ; qu'il n'a pas encore joué — c'est ce qui donne envie de
+    // relancer quelqu'un ; sinon le mois.
+    li.querySelector<HTMLElement>(".ami__meilleur")!.textContent = a.aujourdhui
+      ? a.meilleur !== null
         ? t("amisMeilleur")(a.meilleur)
-        : "";
+        : ""
+      : a.ailleurs != null
+        ? t("amisAilleurs")(a.ailleurs, !TOUCH_ONLY)
+        : t("amisPasJoue");
     const semaine = li.querySelector<HTMLElement>(".ami__semaine")!;
     semaine.setAttribute(
       "aria-label",
@@ -3558,6 +3555,7 @@ function openBrief(mode: Mode): void {
   }
 
   $("briefMeme").classList.toggle("hidden", mode !== "daily");
+  $("briefMeme").textContent = t("briefMeme")(TOUCH_ONLY);
   $("briefEyebrow").textContent =
     mode === "daily" ? t("modeDaily")(day) : mode === "escalade" ? t("modeEscalade") : t("modeTraining");
   const cameleon = mode === "escalade" && P.load().pileCameleon;

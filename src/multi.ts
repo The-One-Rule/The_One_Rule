@@ -21,6 +21,7 @@ import {
 } from "../shared/protocol";
 import type { Action, OneRule, Outcome, Round, RoundProgress } from "./engine/types";
 import { applyRule, buildMultiRound, draftShared, poolMulti } from "./engine/multiround";
+import { TOUCH_ONLY } from "./appareil";
 import { ECRITS } from "./i18n-parcours";
 import { acteDe, draftImposteur, IMPOSTEUR_MANCHES, IMPOSTEUR_MAX_ASIS, IMPOSTEUR_MIN_JOUEURS, peutLancerImposteur, renduObserve, roundObserve, SANS_REGLE } from "./engine/imposteur";
 import { COOP_MAX_ASIS, COOP_MIN_JOUEURS, peutLancerCoop, needsDeVague, roundCoop, viesInitialesCoop } from "./engine/coop";
@@ -79,14 +80,12 @@ const $ = <T extends HTMLElement>(id: string): T => document.getElementById(id) 
 /**
  * Cet appareil peut-il jouer une consigne au clavier ?
  *
- * Même détection que `TOUCH_ONLY` dans main.ts, prise à l'envers. Elle est
+ * `TOUCH_ONLY` pris à l'envers. Elle est
  * DÉCLARÉE au serveur et jamais devinée par lui : un salon n'ouvre le pool
  * clavier que si tous ses sièges l'annoncent, et un « peut-être » y coûterait
  * une vie à quelqu'un qui ne peut pas taper. En cas de doute, c'est non.
  */
-const CLAVIER_ICI =
-  typeof matchMedia === "undefined" ||
-  !matchMedia("(hover: none) and (pointer: coarse)").matches;
+const CLAVIER_ICI = !TOUCH_ONLY;
 
 export type MultiScreen = "multi-id" | "multi-join" | "multi-lobby" | "multi-end";
 
@@ -1000,10 +999,6 @@ export function initMulti(show: ShowFn, hud: Hud): MultiApi {
     "multi-lobby": $("chatSlot"),
     "multi-end": $("chatSlotEnd"),
   };
-
-  const TOUCH_ONLY =
-    typeof matchMedia !== "undefined" &&
-    matchMedia("(hover: none) and (pointer: coarse)").matches;
 
   /*
    * Seuil d'ancrage de la bande de chat.

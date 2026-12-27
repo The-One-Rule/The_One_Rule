@@ -138,7 +138,8 @@ export const CONTROLES = [
     code: "statistique",
     gravite: "erreur",
     titre: "jours classés ≠ nombre de performances",
-    pourquoi: "Un jour classé = une performance (runs ≥ jours, lui, est un CHECK de la base).",
+    pourquoi: "Un jour classé = une performance, donc deux quand le même jour est joué au téléphone "
+      + "et au clavier (runs ≥ jours, lui, est un CHECK de la base).",
     sql: `
       select s.utilisateur_id, s.jours_classes, s.runs_verifies, count(p.id)::int as performances
       from statistique s left join performance p on p.utilisateur_id = s.utilisateur_id

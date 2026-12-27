@@ -354,8 +354,10 @@ sur deux passages.
     rendu ailleurs. Corollaire : un habillage latéral doit vivre **hors flux**
     (comme `#app.has-gutters .plates`), jamais dans le flux.
 11. **Le run du jour reste identique pour tout le monde** — c'est ce qui donne
-    un sens aux scores et aux liens de défi. Seule exception admise : une règle
-    matériellement injouable sur l'appareil (voir `withoutHold`).
+    un sens aux scores et aux liens de défi. Seule exception admise : ce qui est
+    matériellement injouable sur l'appareil (règle à maintien, consignes
+    clavier). **Téléphones et claviers ne reçoivent donc pas les mêmes manches,
+    et ont chacun leur classement** (`cleDuJour(jour, appareil)`, §12).
 12. **Aucune fonctionnalité de jeu ne dépend du compte.** Le compte est une
     couche AU-DESSUS de l'identité d'appareil, jamais un remplacement, jamais
     un préalable. Personne ne décide jamais de rendre un compte obligatoire :
@@ -810,8 +812,21 @@ se déduit pas du code :
   serait une fonctionnalité, à décider.
 - **Le retour de connexion porte un témoin** : un cookie technique de dix
   minutes, posé seulement quand on part se connecter. Une connexion commencée
-  dans un navigateur et finie dans un autre est refusée. ⚠️ Les textes MESURE
-  disent « aucun cookie » : vrai pour la mesure, à relire par Pierre.
+  dans un navigateur et finie dans un autre est refusée. L'écran de connexion
+  annonce ce cookie ; les textes MESURE ne parlent plus que de la mesure.
+- **Téléphones et claviers ont chacun leur classement du jour** (décision de
+  Pierre, 27/12) : podium, répartition, rival, amis. Le serveur range un run
+  d'après le drapeau `clavier` qui a servi à le rejouer ; la lecture demande le
+  sien (`?appareil=doigt`, absent = clavier). ⚠️ La clé du clavier n'a pas
+  bougé : les runs de téléphone d'AVANT y restent, donc le jour du déploiement
+  mélange encore les deux. ⚠️ Un joueur peut avoir DEUX performances le même
+  jour : `jours_classes` les compte toutes les deux. Chez les amis, qui a joué
+  sur l'autre appareil s'affiche avec son score mais sans rang (`ailleurs`) :
+  « PAS JOUÉ » serait faux. La semaine reste tous appareils confondus.
+- **Un run douteux n'efface plus un run humain** (`prendLaPlace`, écrite une
+  fois pour les deux dépôts) ; un run humain, même moins bon, reprend sa place.
+- ⚠️ **SE DÉCONNECTER l'a toujours fait PARTOUT** (`revoke` périme tous les
+  jetons) : le bouton le dit maintenant. Un « juste ici » serait à construire.
 - **La CSP vit dans `vercel.json`** et nomme le serveur de salons : changer
   `VITE_WS_URL` sans elle coupe le multijoueur en PRODUCTION seulement.
   `tests/entetes.test.ts` la compare à `fly.toml`. ⚠️ `vite` ne sert pas ces
@@ -882,7 +897,7 @@ Ce qui ne se lit pas dans les commits :
 (RGPD : `appareil` est un identifiant pseudonyme, `avis_mot` du texte
 libre) ; limite de débit sur `/api/collect` (des lignes injectées sont
 désormais archivées pour toujours) ; retrait d'`ancien_id` et de sa
-séquence ; record sans preuve ; carnet à double source.
+séquence ; carnet à double source.
 
 ### ⚠️ Plus rien ne remontait au compte depuis le 25/11 (16/12/2026)
 
@@ -920,11 +935,9 @@ grand livre, record et statistique ↔ performances, collection ↔ carnet) ;
 - **Erreur** (rouge) = impossible par construction ; **avertissement** =
   écart expliqué. Un compte qui a tout écrit par le dépôt ne lève RIEN,
   sinon le contrôle crierait au loup chaque matin (testé).
-- ⚠️ **Trouvé en l'écrivant, NON corrigé — une décision** : un run meilleur
-  mais DOUTEUX écrase la performance humaine du jour (une ligne par compte
-  et par jour). Le record garde la valeur humaine sans plus rien pour la
-  prouver, et le joueur SORT du podium de ce jour. Le test le fige : il
-  tombera le jour où c'est corrigé.
+- **Trouvé en l'écrivant, corrigé le 27/12** : un run meilleur mais DOUTEUX
+  écrasait la performance humaine du jour. Le contrôle « record sans preuve »
+  peut encore trouver des écarts d'avant cette date.
 - Ce qu'un CHECK tient déjà n'est pas recontrôlé (`runs_verifies ≥
   jours_classes` : mon premier test l'a appris en se faisant refuser).
 - Dents : chaque copie faussée à la main tombe sous SON code ; un contrôle
@@ -2364,8 +2377,7 @@ rejouait dans le catalogue complet sous la règle brute. Mesuré sur 200 graines
 divergence dès la manche 3 (au plus tard la 7), 200 sur 200 — **tout run du
 jour mobile avait un score vérifié faux**, donc podium et amis faux. La
 revendication porte `capacites: { clavier, maintien, encre }` (absent = clavier,
-comme avant). Reste une direction : la clé de comparabilité ne sépare pas
-téléphone et clavier, qui ne jouent pas les mêmes manches.
+comme avant). La clé de comparabilité les sépare depuis le 27/12/2026.
 
 ### Le double appui — première consigne neuve, multijoueur seulement (25/09/2026)
 

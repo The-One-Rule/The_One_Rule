@@ -668,7 +668,8 @@ export class DepotPrisma implements Depot {
     if (valides.length === 0) return [];
     const l = await this.db.performance.findMany({
       where: { utilisateurId: { in: valides }, mode: "daily", jour: { gte: Math.trunc(depuisJour) }, ...CLASSABLE },
-      take: (MAX_AMIS + 1) * 40,
+      // Trente jours, deux appareils : soixante lignes par personne au plus.
+      take: (MAX_AMIS + 1) * 60,
     });
     return l.map(litPerf);
   }
