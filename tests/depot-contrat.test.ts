@@ -703,11 +703,17 @@ describe.each(FABRIQUES)("le dépôt (%s)", (nom, fabrique) => {
         expect(second.bilan.reduce((n, b) => n + b.nouvelles, 0)).toBe(0);
 
         // Un passage plus tard, le 16 est écoulé ; une ligne illisible est
-        // comptée sans empêcher les autres.
+        // comptée sans empêcher les autres. ⚠️ Un avis coupé au milieu d'un
+        // emoji et un caractère nul, eux, arrêtaient TOUTE la recopie.
+        redis.set("ev:2026-12-13", [
+          ligne("avis_mot", "e", Date.UTC(2026, 11, 13, 8), { texte: "super \ud83d" }),
+          ligne("avis_mot", "f\u0000", Date.UTC(2026, 11, 13, 9), { texte: "a\u0000b" }),
+        ]);
         redis.set("ev:2026-12-14", ["pas du json", ligne("visit_end", "d", Date.UTC(2026, 11, 14, 8))]);
         const lendemain = await archive({ lireListes, client, maintenant: maintenant + 86_400_000 });
         expect(lendemain.illisibles).toBe(1);
         expect(lendemain.bilan.filter((b) => b.nouvelles > 0)).toEqual([
+          { jour: "2026-12-13", lues: 2, nouvelles: 2 },
           { jour: "2026-12-14", lues: 2, nouvelles: 1 },
           { jour: "2026-12-16", lues: 1, nouvelles: 1 },
         ]);
@@ -717,6 +723,8 @@ describe.each(FABRIQUES)("le dépôt (%s)", (nom, fabrique) => {
         );
         expect(rangees).toEqual([
           { jour: "2026-11-06", rang: 0, ev: "first_open", appareil: "c", regle: null },
+          { jour: "2026-12-13", rang: 0, ev: "avis_mot", appareil: "e", regle: null },
+          { jour: "2026-12-13", rang: 1, ev: "avis_mot", appareil: "f", regle: null },
           { jour: "2026-12-14", rang: 1, ev: "visit_end", appareil: "d", regle: null },
           { jour: "2026-12-15", rang: 0, ev: "first_open", appareil: "a", regle: null },
           { jour: "2026-12-15", rang: 1, ev: "run_start", appareil: "a", regle: "sang" },

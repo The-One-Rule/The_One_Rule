@@ -39,21 +39,39 @@ export const joursARelire = (maintenant = Date.now()) =>
   Array.from({ length: JOURS_RELUS }, (_, k) => jourUtc(maintenant, JOURS_RELUS - k));
 
 /**
+ * Sans caractère nul ni moitié d'emoji : `jsonb` les refuse, et ce refus arrêtait
+ * la recopie de TOUS les jours suivants. La collecte les écarte désormais à
+ * l'entrée (`texteSur`, api/collect.ts) ; ceci vaut pour les lignes déjà dans Redis.
+ */
+const texteSur = (s) => s.replaceAll("\u0000", "").replace(/\p{Cs}/gu, "");
+const assainit = (v) =>
+  typeof v === "string"
+    ? texteSur(v)
+    : Array.isArray(v)
+      ? v.map(assainit)
+      : v && typeof v === "object"
+        ? Object.fromEntries(Object.entries(v).map(([k, x]) => [texteSur(k), assainit(x)]))
+        : v;
+
+/** Au-delà, `Date` ne sait plus écrire l'instant et lève. */
+const INSTANT_MAX = 8.64e15;
+
+/**
  * Une ligne Redis → une rangée de `evenement`, ou `null` si elle est
  * illisible. Rien n'est interprété : la ligne entière part dans `donnees`.
  */
 export function rangee(jour, rang, ligne) {
   let e;
   try {
-    e = JSON.parse(ligne);
+    e = assainit(JSON.parse(ligne));
   } catch {
     return null;
   }
   if (!e || typeof e !== "object" || Array.isArray(e)) return null;
   if (typeof e.ev !== "string" || !e.ev || e.ev.length > 40) return null;
   if (typeof e.id !== "string" || !e.id || e.id.length > 16) return null;
-  if (typeof e.at !== "number" || !Number.isFinite(e.at)) return null;
-  return { jour, rang, recuLe: new Date(e.at).toISOString(), ev: e.ev, appareil: e.id, donnees: ligne };
+  if (typeof e.at !== "number" || !(Math.abs(e.at) <= INSTANT_MAX)) return null;
+  return { jour, rang, recuLe: new Date(e.at).toISOString(), ev: e.ev, appareil: e.id, donnees: JSON.stringify(e) };
 }
 
 /**

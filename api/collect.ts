@@ -176,12 +176,27 @@ export async function sink(lines: string[], at: number): Promise<void> {
   }
 }
 
+/**
+ * Un texte que PostgreSQL acceptera.
+ *
+ * ⚠️ Le caractère nul et une moitié d'emoji sont du JSON valide et une ERREUR
+ * pour `jsonb`. Une seule ligne de ce genre faisait échouer la recopie du matin
+ * entière, chaque matin, jusqu'à ce que Redis efface les jours en attente. Et
+ * la moitié d'emoji n'a pas besoin d'un malveillant : `slice` en fabrique une
+ * dès qu'un avis se termine au milieu d'un emoji. D'où l'ordre : couper, puis
+ * nettoyer.
+ */
+const texteSur = (s: string): string => s.replaceAll("\u0000", "").replace(/\p{Cs}/gu, "");
+
+/** Le nom d'un champ, tel que notre client en écrit. Le reste n'est pas de lui. */
+const CHAMP = /^[A-Za-z_]\w{0,39}$/;
+
 function clean(v: unknown, ev: string, cle: string): unknown {
   if (typeof v === "number" && Number.isFinite(v)) return v;
   if (typeof v === "boolean") return v;
   if (typeof v === "string") {
     const long = TEXTE_LONG[ev];
-    return v.slice(0, long && long.cle === cle ? long.max : 40);
+    return texteSur(v.slice(0, long && long.cle === cle ? long.max : 40));
   }
   return undefined;
 }
@@ -198,7 +213,7 @@ export default async function handler(req: Request): Promise<Response> {
   if (!lu) return new Response("bad json", { status: 400 });
   const payload = lu as unknown as Payload;
 
-  const id = typeof payload.id === "string" ? payload.id.slice(0, 16) : null;
+  const id = typeof payload.id === "string" ? texteSur(payload.id.slice(0, 16)) : null;
   const day = Number.isInteger(payload.day) ? payload.day : null;
   if (!id || day === null || !Array.isArray(payload.batch)) {
     return new Response("bad payload", { status: 400 });
@@ -213,7 +228,7 @@ export default async function handler(req: Request): Promise<Response> {
       // `id`, `day` et `at` appartiennent à la LIGNE, pas à l'événement : les
       // laisser passer permettait à un client de signer ses mesures du nom
       // d'un autre, d'un autre jour et d'une autre heure (audit S5, mesuré).
-      if (RESERVES.has(k)) continue;
+      if (RESERVES.has(k) || !CHAMP.test(k)) continue;
       const c = clean(v, e.ev, k);
       if (c !== undefined) out[k] = c;
     }

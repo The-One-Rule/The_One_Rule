@@ -85,6 +85,21 @@ describe("collecteur d'événements", () => {
     expect(line.at).toBeGreaterThanOrEqual(avant);
   });
 
+  it("⚠️ rien de ce que la base refuse n'entre : ni caractère nul, ni moitié d'emoji", async () => {
+    const calls = upstash();
+    await handler(
+      post({
+        id: "abc\u0000123",
+        day: 3,
+        batch: [{ ev: "avis_mot", ts: 1, note: 5, texte: "a".repeat(279) + "😀", "cle\u0000": 1, "a b": 2, rule: "sa\u0000ng" }],
+      }),
+    );
+    const brute = bodyOf(calls[0]!)[0][2] as string;
+    expect(JSON.parse(brute)).toMatchObject({ id: "abc123", note: 5, texte: "a".repeat(279), rule: "sang" });
+    expect(brute).not.toMatch(/\\u0000|\\ud[89ab]/i);
+    expect(Object.keys(JSON.parse(brute)).sort()).toEqual(["at", "day", "ev", "id", "note", "rule", "texte"]);
+  });
+
   it("lit les identifiants Upstash même précédés d'un BOM", async () => {
     // Le piège de CLAUDE.md §3 : sans `cleanEnv`, l'URL devenait « ﻿https://… ».
     const calls = upstash();
