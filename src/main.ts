@@ -132,7 +132,7 @@ import {
   paysageSerre,
 } from "./render/orientation";
 import { musicApi, setEnabled, setMusicEnabled, sfx, unlock } from "./audio";
-import { flush, initAnalytics, setAnalyticsEnabled, track } from "./analytics";
+import { flush, initAnalytics, setAnalyticsDay, setAnalyticsEnabled, track } from "./analytics";
 import { identifiantDuJour } from "./analytics/identifiant";
 import { initMulti, readInvite } from "./multi";
 import {
@@ -537,7 +537,14 @@ function peintVitrine(now: number): void {
  * du moment où on montre le score.
  */
 function rafraichitJour(): void {
+  const hier = day;
   day = dayIndex();
+  // Un onglet gardé d'un jour à l'autre est un RETOUR, et la mesure doit le
+  // dater d'aujourd'hui : sinon la rétention ne voit que les rechargements.
+  if (day !== hier && mesurePrete) {
+    setAnalyticsDay(day);
+    noteVisite();
+  }
   const s = P.load();
   ensureDay(s, day);
   P.save(s);
@@ -8115,7 +8122,24 @@ function fondOpaque(el: HTMLElement): boolean {
  * Quatre chiffres, et rien d'autre : D1, D7, durée médiane de session,
  * taux de partage. Ce sont eux qui décident si le projet continue.
  * ------------------------------------------------------------------ */
-const visitStart = performance.now();
+let visitStart = performance.now();
+
+/** Première ouverture, ou retour un autre jour. */
+function noteVisite(): void {
+  P.mutate((st) => {
+    if (st.metrics.firstDay < 0) {
+      st.metrics.firstDay = day;
+      track("first_open", {});
+    } else if (st.metrics.lastDay !== day) {
+      // sinceFirst permet de reconstruire la courbe de rétention côté rapport
+      track("day_return", {
+        sinceFirst: day - st.metrics.firstDay,
+        streak: st.streak.count,
+      });
+    }
+    st.metrics.lastDay = day;
+  });
+}
 
 function setupAnalytics(): void {
   const s = P.load();
@@ -8160,24 +8184,19 @@ function setupAnalytics(): void {
     enabled: s.metrics.on,
   });
 
-  P.mutate((st) => {
-    if (st.metrics.firstDay < 0) {
-      st.metrics.firstDay = day;
-      track("first_open", {});
-    } else if (st.metrics.lastDay !== day) {
-      // sinceFirst permet de reconstruire la courbe de rétention côté rapport
-      track("day_return", {
-        sinceFirst: day - st.metrics.firstDay,
-        streak: st.streak.count,
-      });
-    }
-    st.metrics.lastDay = day;
-  });
+  mesurePrete = true;
+  noteVisite();
 
-  // pagehide plutôt que unload : c'est le seul événement fiable sur mobile
+  // pagehide plutôt que unload : c'est le seul événement fiable sur mobile.
+  // ⚠️ Il peut tomber PLUSIEURS FOIS pour une même page (retour par le bouton
+  // précédent) : chaque visite compte son propre temps, pas le cumul.
   window.addEventListener("pagehide", () => {
     track("visit_end", { ms: Math.round(performance.now() - visitStart) });
+    visitStart = performance.now();
     flush();
+  });
+  window.addEventListener("pageshow", (e) => {
+    if (e.persisted) visitStart = performance.now();
   });
   document.addEventListener("visibilitychange", () => {
     if (document.visibilityState === "hidden") flush();

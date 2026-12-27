@@ -10,6 +10,15 @@ function harness(enabled = true) {
 }
 
 describe("mesure", () => {
+  it("⚠️ un onglet gardé après minuit date ses événements du jour où ils ont lieu", () => {
+    const { a, sent } = harness();
+    a.track("run_start", {});
+    a.setDay(43);
+    a.track("run_start", {});
+    a.flush();
+    expect(sent.map((l) => l.day)).toEqual([42, 43]);
+  });
+
   it("regroupe les événements plutôt que d'envoyer à chaque fois", () => {
     const { a, sent } = harness();
     a.track("run_start", { mode: "daily" });
