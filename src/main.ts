@@ -408,6 +408,8 @@ let lastRun: {
   end: NonNullable<Session["end"]>;
   rule: OneRule;
   mode: Mode;
+  /** L'allure du run, pas celle du réglage. */
+  pace: number;
   seed: number;
 } | null = null;
 /** Défi reçu par lien : on rejoue exactement la même partie contre ce run. */
@@ -611,6 +613,8 @@ function show(id: ScreenId): void {
   }
   // Et l'attente du compte : COMMENCER ne lance rien derrière un écran quitté.
   attenteCompte = 0;
+  // L'invitation d'après la première partie couvre l'écran qui l'a ouverte.
+  $("invite").classList.add("hidden");
   // Les notes d'étoiles qui n'ont pas encore sonné, elles, se taisent.
   for (const s of sonsNiveau.splice(0)) clearTimeout(s);
   /*
@@ -1490,6 +1494,7 @@ function choisitLangue(lang: Lang): void {
   // Le multi ne se repeint pas tout seul : ses ecrans attendent le serveur.
   multi.onLangue();
   if (screen === "codex") renderCodex();
+  if (screen === "reglages") renderReglages();
   // La vitrine relit la langue à chaque changement de texte (`vitrineCle`).
   vitrineCle = "";
 }
@@ -3467,9 +3472,17 @@ function openBrief(mode: Mode): void {
    * ESCALADE ou une carte SOLO entrait en vraie partie sans avoir appris le
    * piège — et brûlait un essai du jour à l'aveugle. La leçon est celle du
    * REJOUER muet : la prochaine porte oubliera de poser le garde-fou.
-   * Un défi reçu passe : il rejoue la graine d'un autre et se lance d'un lien.
    */
-  if (estNouveau() && !challenge && mode !== "ranked") {
+  /*
+   * ⚠️ UN DÉFI NE SURVIT PAS AU LANCEMENT D'AUTRE CHOSE. Un défi et un match
+   * classé ont leur propre ouverture (`loadChallenge`, `openRanked`) et leur
+   * revanche ne passe pas par ici : tout ce qui y passe est une partie à soi.
+   * Resté armé, le lien d'un ami ouvert puis quitté faisait jouer le RUN DU
+   * JOUR sur SA graine — un essai perdu, un score du jour faux.
+   */
+  challenge = null;
+  ranked = null;
+  if (estNouveau() && mode !== "ranked") {
     /*
      * ⚠️ LE TUTORIEL EST LA PREMIÈRE PARTIE, PAS UNE PORTE.
      *
@@ -3494,7 +3507,7 @@ function openBrief(mode: Mode): void {
    * parcours porte son niveau, et TOUT autre run — entraînement libre, run du
    * jour, pile, défi — repart forcément à `null`.
    */
-  niveauEnCours = mode === "training" && !challenge ? niveauDemande : null;
+  niveauEnCours = mode === "training" ? niveauDemande : null;
   niveauDemande = null;
 
   const regleNiveau = niveauEnCours ? ONE_RULES.find((r) => r.id === niveauEnCours!.ruleId) : undefined;
@@ -3565,7 +3578,7 @@ function openBrief(mode: Mode): void {
   // La grille ne vit QUE sur l'entraînement : le run du jour et l'escalade
   // n'offrent aucun choix de règle, et en montrer un là serait un mensonge.
   // Un niveau du parcours non plus : sa règle EST le chapitre.
-  if (mode === "daily" && !challenge) chargeRival();
+  if (mode === "daily") chargeRival();
   if (mode === "training" && !niveauEnCours) renderPick();
   else $("briefPick").classList.add("hidden");
   if (niveauEnCours) {
@@ -3916,7 +3929,12 @@ function lanceRun(): void {
    */
   recordAvantRun = niveauDemandeOuEnCours() || pendingMode === "escalade"
     ? 0
-    : pendingMode === "daily" ? (s.daily.score ?? 0) : P.recordDeSonAllure(s);
+    : pendingMode === "daily"
+      ? (s.daily.score ?? 0)
+      // Un duel se joue à l'allure de référence, quoi qu'ait réglé le joueur.
+      : challenge || ranked
+        ? s.bestTraining
+        : P.recordDeSonAllure(s);
   pastilleDite = false;
   rivalVu = 0;
   /**
@@ -5088,7 +5106,7 @@ function finishRun(): void {
   // La manche fatale, pour la PREUVE de la carte de relance (lot C).
   const mortRound = session.round;
   const pace = session.pace;
-  lastRun = { end, rule, mode, seed: session.seed };
+  lastRun = { end, rule, mode, pace, seed: session.seed };
   // Les VRAIES règles de la pile, avant que la session ne soit libérée.
   const reglesTenues = session.reglesTenues;
   niveauDuDernierRun = niveauEnCours;
@@ -5979,32 +5997,14 @@ function peintAvance(
   allure: number,
   score: number,
 ): { franchi: boolean; nom: string } {
-  /*
-   * ⚠️ L'ÉCHELLE À SIX CASES N'EST PLUS UNE MAÎTRISE — c'est le parcours qui
-   * l'est. Annoncer « 3 cases sur 6 » après un run libre ferait revivre la
-   * troisième jauge qu'on vient de retirer. Le bloc se tait ; la découverte
-   * d'une règle, elle, garde son annonce.
-   */
-  if (!AVANCE_ECHELLE) {
-    $("avance").classList.add("hidden");
-    return { franchi: false, nom: nomDeRegle(regle.id, regle.name) };
-  }
   const rec = apres.encountered[regle.id];
-  const echelle = echelleMaitrise(regle, rec);
-  const casesAvant = franchies(echelleMaitrise(regle, avant));
-  const casesApres = franchies(echelle);
-  /*
-   * Le total vient de l'ECHELLE, jamais d'un 6 ecrit ici. Elle en produit six
-   * aujourd'hui ; le jour ou elle en produira dix — l'escalier de maitrise est
-   * au programme — cette jauge suivra sans qu'on y pense, et une jauge qui
-   * ment sur son propre total est pire que pas de jauge.
-   */
-  const totalCases = echelle.length;
-
   /*
    * UNE RÈGLE DÉCOUVERTE est un événement à part : c'est une carte de plus dans
    * la collection, et la seule chose du jeu qui ne se rejoue pas. On l'annonce
    * séparément, pas comme un progrès parmi d'autres.
+   *
+   * ⚠️ AVANT la sortie ci-dessous : placé après elle, ce bloc ne s'exécutait
+   * plus depuis le retrait de l'échelle, et aucune découverte n'était annoncée.
    */
   const neuve = !avant && !!rec;
   derniereDecouverte = neuve ? regle.id : derniereDecouverte;
@@ -6015,6 +6015,27 @@ function peintAvance(
     $("decouverteNom").textContent = nomDeRegle(regle.id, regle.name);
     $("decouverteNote").textContent = t("decouverteNote")(score, vues, ONE_RULES.length);
   }
+
+  /*
+   * ⚠️ L'ÉCHELLE À SIX CASES N'EST PLUS UNE MAÎTRISE — c'est le parcours qui
+   * l'est. Annoncer « 3 cases sur 6 » après un run libre ferait revivre la
+   * troisième jauge qu'on vient de retirer. Le bloc se tait ; la découverte
+   * d'une règle, elle, garde son annonce.
+   */
+  if (!AVANCE_ECHELLE) {
+    $("avance").classList.add("hidden");
+    return { franchi: false, nom: nomDeRegle(regle.id, regle.name) };
+  }
+  const echelle = echelleMaitrise(regle, rec);
+  const casesAvant = franchies(echelleMaitrise(regle, avant));
+  const casesApres = franchies(echelle);
+  /*
+   * Le total vient de l'ECHELLE, jamais d'un 6 ecrit ici. Elle en produit six
+   * aujourd'hui ; le jour ou elle en produira dix — l'escalier de maitrise est
+   * au programme — cette jauge suivra sans qu'on y pense, et une jauge qui
+   * ment sur son propre total est pire que pas de jauge.
+   */
+  const totalCases = echelle.length;
 
   // Ce qui a bougé, dans l'ordre où ça compte : une case franchie d'abord, les
   // pièges ensuite, le record d'allure en dernier.
@@ -6384,16 +6405,36 @@ window.addEventListener("keydown", (e) => {
     }
     return;
   }
+  /*
+   * ⚠️ UN RACCOURCI N'EST PAS UNE RÉPONSE. Ctrl+C en pleine partie tuait sur
+   * « mauvaise touche », et Ctrl+R sur la carte de relance relançait un run au
+   * lieu de recharger la page.
+   */
+  if (e.ctrlKey || e.metaKey || e.altKey) return;
   if (e.key === "Enter" && multi.chatAvailable()) {
     e.preventDefault();
     multi.focusChat();
     return;
   }
   if (e.key === " ") {
-    e.preventDefault();
+    /*
+     * Sur un écran de menu, ESPACE appuie sur le bouton qui a le focus, comme
+     * partout ailleurs. Le brief garde la sienne (elle lance), et l'écran de
+     * jeu aussi (elle se tient).
+     */
+    const surBouton =
+      screen !== null && screen !== "brief" && e.target instanceof Element && !!e.target.closest("button, summary");
+    if (!surBouton) e.preventDefault();
     spaceDown = true;
   }
   unlock();
+
+  // La carte « Raté » du tutoriel ne répondait qu'au pointeur.
+  if (tuto?.rate && (e.key === "Enter" || e.key === " ") && !e.repeat) {
+    e.preventDefault();
+    rejoueTempsTuto();
+    return;
+  }
 
   // L'annonce de fin d'échauffement se referme aussi à ENTRÉE — jamais à
   // ESPACE, qu'une règle à maintien fait tenir enfoncée et dont la répétition
@@ -6456,6 +6497,11 @@ window.addEventListener("keydown", (e) => {
   }
   if (e.key === "Escape") {
     abandon();
+    return;
+  }
+  if (e.repeat) {
+    // Une touche restée enfoncée répondrait à la manche SUIVANTE.
+    if (e.key.startsWith("Arrow")) e.preventDefault();
     return;
   }
   if (e.key.length === 1 && /[a-zA-Z]/.test(e.key)) {
@@ -6576,6 +6622,8 @@ function loadChallenge(r: Replay): void {
   warn.textContent = t("defiMemeOrdre")(ghostFinal(r));
   warn.classList.remove("hidden");
   $("btnGo").textContent = rule.watchRelease === " " ? t("goMaintiens") : t("goDefi");
+  // Le run du jour clos laissait COMMENCER verrouillé : un défi n'a pas d'essais.
+  $<HTMLButtonElement>("btnGo").disabled = false;
   renderPace();
   show("brief");
 }
@@ -7395,7 +7443,7 @@ async function partageCarte(): Promise<void> {
     setTimeout(() => (btn.textContent = t("finCarte")), 1800);
   };
 
-  const { end, rule, mode } = lastRun;
+  const { end, rule, mode, pace } = lastRun;
   const d = donneesCarte({
     mode: mode === "escalade" || mode === "ranked" || mode === "daily" ? mode : "training",
     jour: day,
@@ -7403,7 +7451,8 @@ async function partageCarte(): Promise<void> {
     score: end.score,
     cleared: end.cleared,
     marks: end.marks,
-    allure: P.load().trainingPace,
+    // Celle du RUN : le réglage a pu changer depuis, et un duel se joue à ×1.
+    allure: pace,
     avance: avanceDuRun,
     url: location.protocol === "file:" ? "theonerule.party" : location.origin,
   });
@@ -7498,7 +7547,11 @@ $("btnShare").addEventListener("click", async () => {
   if (!lastRun) return;
   const { end, rule, mode } = lastRun;
   const head =
-    mode === "daily" ? t("partageTitreJour")(day) : t("partageTitreEntrainement");
+    mode === "daily"
+      ? t("partageTitreJour")(day)
+      : mode === "escalade"
+        ? `THE ONE RULE · ${t("modeEscalade")}`
+        : t("partageTitreEntrainement");
   const tail = end.cleared ? t("partageTenu")(DAILY_LENGTH) : t("partageRompu")(end.score);
   const text = `${head}\n${nomDeRegle(rule.id, rule.name)}\n${marksToString(end.marks)}\n${tail}`;
   try {
@@ -7697,8 +7750,13 @@ function loop(now: number): void {
     if (outcome) react(outcome, combo, manche);
 
     if (session.phase === "over") {
-      finishRun();
-      session = null;
+      try {
+        finishRun();
+      } finally {
+        // Sans ce `finally`, une exception ici rejouerait la fin à CHAQUE image :
+        // un essai et des pièces de plus soixante fois par seconde.
+        session = null;
+      }
       $("gout").classList.add("hidden");
     } else if (session.phase === "playing") {
       const key = `${session.mode}:${runId}:${session.level}`;
@@ -8478,6 +8536,7 @@ const invite = readInvite();
 
 // Un lien de défi ouvre directement l'annonce de la règle : celui qui clique
 // vient pour affronter quelqu'un, pas pour lire un menu.
+const lienDeDefi = /[#&]d=/.test(location.hash);
 const incoming = readChallenge();
 /*
  * PAR OÙ L'ON ENTRE — et l'ordre EST la priorité.
@@ -8511,7 +8570,28 @@ poseArrivee(arrivee);
 if (incoming) loadChallenge(incoming);
 else if (invite && multi.available) multi.openFromInvite(invite);
 else ouvreAdresse(arrivee);
+if (lienDeDefi && !incoming) montreToast(t("defiIllisible"), t("defiIllisibleQuoi"), 4000);
 requestAnimationFrame(loop);
+
+/*
+ * UN LIEN COLLÉ DANS UN ONGLET DÉJÀ OUVERT ne recharge pas la page : seul le
+ * fragment change, et rien ne le lisait — l'ami collait l'invitation et restait
+ * sur l'accueil. Jamais pendant une partie ni depuis un salon : on y quitterait
+ * sa table sans l'avoir demandé.
+ */
+window.addEventListener("hashchange", () => {
+  if (session || tuto || multi.isPlayingMulti() || screen === null) return;
+  if (screen === "multi-lobby" || screen === "multi-end") return;
+  const code = readInvite();
+  if (code && multi.available) {
+    multi.openFromInvite(code);
+    return;
+  }
+  if (!/[#&]d=/.test(location.hash)) return;
+  const defi = readChallenge();
+  if (defi) loadChallenge(defi);
+  else montreToast(t("defiIllisible"), t("defiIllisibleQuoi"), 4000);
+});
 
 /*
  * ⚠️ CROCHET DE VÉRIFICATION — DEV SEULEMENT, jamais dans le bundle livré

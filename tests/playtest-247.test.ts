@@ -298,4 +298,9 @@ describe("REJOUER — le run du jour se rejoue tant qu'il reste un essai", () =>
       "un refus muet se lit comme un jeu cassé : le bouton doit DIRE la règle",
     ).toBe("demain");
   });
+
+  it("⚠️ une PILE ne propose pas de défi : son lien ne s'ouvrirait pas", () => {
+    expect(actionsDeFin({ ...FIN_JOUR, mode: "escalade" }).duel).toBe(false);
+    expect(actionsDeFin({ ...FIN_JOUR, mode: "training" }).duel).toBe(true);
+  });
 });

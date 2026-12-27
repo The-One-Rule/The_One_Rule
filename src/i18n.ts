@@ -743,6 +743,8 @@ type Dyn = {
   comboPieces: (mult: number) => string;
   serieEnCours: string;
   defiRecu: string;
+  defiIllisible: string;
+  defiIllisibleQuoi: string;
   defiDe: (qui: string) => string;
   defiMemeOrdre: (manches: number) => string;
   defierAmi: string;
@@ -1398,6 +1400,8 @@ const DYN: Record<Lang, Dyn> = {
     comboPieces: (m) => `COMBO ×${String(m).replace(".", ",")}`,
     serieEnCours: "SÉRIE EN COURS",
     defiRecu: "DÉFI REÇU",
+    defiIllisible: "CE DÉFI NE S'OUVRE PAS",
+    defiIllisibleQuoi: "Le lien est coupé ou abîmé. Redemande-le.",
     defiDe: (q) => `DÉFI DE ${q}`,
     defiMemeOrdre: (m) => `MÊME PARTIE, MÊME ORDRE · L'ADVERSAIRE A TENU ${m} MANCHES`,
     defierAmi: "DÉFIER UN AMI",
@@ -1963,6 +1967,8 @@ const DYN: Record<Lang, Dyn> = {
     comboPieces: (m) => `COMBO ×${m}`,
     serieEnCours: "STREAK RUNNING",
     defiRecu: "CHALLENGE RECEIVED",
+    defiIllisible: "THIS CHALLENGE WON'T OPEN",
+    defiIllisibleQuoi: "The link is cut or damaged. Ask for it again.",
     defiDe: (q) => `CHALLENGE FROM ${q}`,
     defiMemeOrdre: (m) => `SAME RUN, SAME ORDER · THEY HELD ${m} ROUNDS`,
     defierAmi: "CHALLENGE A FRIEND",
