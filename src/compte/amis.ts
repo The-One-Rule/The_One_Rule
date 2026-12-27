@@ -7,6 +7,7 @@
  * comptes au déploiement, il se tait.
  */
 import { cleanEnv } from "../env";
+import { avecDelai } from "../reseau";
 import { codeAmiValide } from "../../shared/amis";
 import type { Demandeur, LigneAmi } from "../../shared/amis";
 import { compte } from "./index";
@@ -40,6 +41,7 @@ async function appel(
       method: methode,
       headers: { "Content-Type": "application/json", Authorization: `Bearer ${jeton}` },
       body: corps === undefined ? undefined : JSON.stringify(corps),
+      ...avecDelai(),
     });
     const j = (await r.json().catch(() => ({}))) as Partial<Cercle> & { error?: string };
     if (r.ok && typeof j.code === "string" && Array.isArray(j.amis)) {

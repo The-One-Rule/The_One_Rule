@@ -242,6 +242,7 @@ async function appel<T>(chemin: string, init: RequestInit = {}): Promise<T | nul
   try {
     const jeton = compte()?.jeton;
     const res = await fetch(`${POINT}${chemin}`, {
+      ...avecDelai(),
       ...init,
       headers: {
         ...(init.headers ?? {}),
@@ -323,6 +324,7 @@ async function renouvelle(maintenant: number): Promise<void> {
     res = await fetch(`${POINT}?a=refresh`, {
       method: "POST",
       headers: { Authorization: `Bearer ${jeton}` },
+      ...avecDelai(),
     });
   } catch {
     return; // hors ligne : on réessaiera, le jeton reste où il est
@@ -395,6 +397,7 @@ async function appelMoi<T>(chemin: string, init: RequestInit = {}): Promise<T | 
     const jeton = compte()?.jeton;
     if (!jeton) return null;
     const res = await fetch(`${POINT_MOI}${chemin}`, {
+      ...avecDelai(),
       ...init,
       headers: {
         "Content-Type": "application/json",
@@ -491,6 +494,7 @@ async function appelPerf<T>(suffixe: string): Promise<T | null> {
   try {
     const r = await fetch(`${POINT_PERF}${suffixe}`, {
       headers: j ? { Authorization: `Bearer ${j}` } : {},
+      ...avecDelai(),
     });
     if (!r.ok) return null;
     return (await r.json()) as T;

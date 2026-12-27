@@ -109,7 +109,7 @@ import { ajouteAmi, annuleDemande, cercle, reponds, retireAmi } from "./compte/a
 import { lignesRecords } from "./game/murRecords";
 import { eclatBattement, palierTension, periodeCoeur } from "./render/tension";
 import { brancheProfil, rendProfil } from "./profil";
-import type { Cercle } from "./compte/amis";
+import type { Cercle, RefusAmi } from "./compte/amis";
 import { carteValide } from "../shared/profil";
 import { codeAmiValide } from "../shared/amis";
 import type { Demandeur } from "../shared/amis";
@@ -441,7 +441,13 @@ let day = dayIndex();
  * appareil.
  */
 let compteBootFini = false;
-let attenteCompte = false;
+/** `setupAnalytics` est passé : avant lui, il n'y a rien à redater. */
+let mesurePrete = false;
+/** L'attente en cours (son numéro), ou 0 : tout changement d'écran l'annule. */
+let attenteCompte = 0;
+let attentesCompte = 0;
+/** Au-delà, le run du jour part en local : jouer ne dépend jamais du compte (n°12). */
+const ATTENTE_COMPTE_MS = 4000;
 let bootCompte: Promise<void> | null = null;
 
 /* ------------------------------------------------------------------ *
@@ -586,6 +592,20 @@ function show(id: ScreenId): void {
   // Même doctrine pour l'annonce de fin d'échauffement : quitter l'écran de
   // jeu l'éteint, sans rien enchaîner derrière le dos du joueur.
   if (id !== null) oublieAnnonce();
+  /*
+   * ⚠️ LE TUTORIEL AUSSI, et il ne s'éteignait nulle part : PRÉCÉDENT ramenait
+   * à l'accueil, et la boucle continuait de le jouer derrière. La manche
+   * suivante s'ouvrait seule quelques secondes plus tard, par-dessus l'écran
+   * où l'on était allé — y compris un salon, dont le tutoriel prenait les clics.
+   */
+  if (tuto && id !== null) {
+    fermeTuto();
+    modeApresTuto = null;
+  }
+  // Et l'attente du compte : COMMENCER ne lance rien derrière un écran quitté.
+  attenteCompte = 0;
+  // Les notes d'étoiles qui n'ont pas encore sonné, elles, se taisent.
+  for (const s of sonsNiveau.splice(0)) clearTimeout(s);
   /*
    * Le jour se relit ICI, pas une fois au chargement. Sauf le jeu et
    * l'écran de fin : voir `rafraichitJour`.
@@ -2182,7 +2202,11 @@ function ligneCompte(quoi: string, valeur: string, signe?: string): HTMLElement 
   return el;
 }
 
+/** Le numéro de la dernière peinture du compte : une réponse d'une peinture passée se jette. */
+let peintureCompte = 0;
+
 function renderCompte(): void {
+  const peinture = ++peintureCompte;
   rafraichitJour();
   const s = P.load();
   const c = compte();
@@ -2300,7 +2324,7 @@ function renderCompte(): void {
     $("cptJourNote").textContent = "";
     $("cptOpposable").classList.add("hidden");
     void classementDuJour(day).then((cl) => {
-      if (screen !== "compte" || !cl) return;
+      if (screen !== "compte" || !cl || peinture !== peintureCompte) return;
       const moi = cl.moi ?? cl.top?.find((e) => e.moi) ?? null;
       if (!moi) return;
       $("cptJourNote").textContent = t("cptJourRang")(moi.rang);
@@ -2335,7 +2359,9 @@ function renderCompte(): void {
      */
     const jourDemande = day;
     void mesPerfs().then((perfs) => {
-      if (screen !== "compte" || jourDemande !== day) return;
+      // L'écran se peint deux fois (local, puis après la synchro) : sans ce
+      // numéro, chaque peinture ajoutait ses lignes et l'historique doublait.
+      if (screen !== "compte" || jourDemande !== day || peinture !== peintureCompte) return;
       /*
        * ⚠️ ON NE GARDE QUE LE RUN DU JOUR, et les deux lignes le disent.
        *
@@ -2934,7 +2960,8 @@ function ligneDemande(d: Demandeur, boutons: HTMLButtonElement[]): HTMLLIElement
   return li;
 }
 
-function bouton(txt: string, cls: string, aria: string, fait: () => void): HTMLButtonElement {
+/** Un bouton d'action réseau : verrouillé pendant l'appel, rendu à la fin quoi qu'il arrive. */
+function bouton(txt: string, cls: string, aria: string, fait: () => Promise<unknown>): HTMLButtonElement {
   const b = document.createElement("button");
   b.type = "button";
   b.className = cls;
@@ -2943,14 +2970,20 @@ function bouton(txt: string, cls: string, aria: string, fait: () => void): HTMLB
   b.addEventListener("click", () => {
     sfx.ui();
     b.disabled = true;
-    fait();
+    void fait().finally(() => {
+      b.disabled = false;
+    });
   });
   return b;
 }
 
-/** Repeint après une action réseau, si l'on regarde encore l'écran. */
-function apres(n: Cercle | null): void {
-  if (!n) return;
+/** Repeint après une action réseau, si l'on regarde encore l'écran — ou dit l'échec. */
+function apres(n: Cercle | null, refus: RefusAmi = "reseau"): void {
+  $("amisErr").classList.toggle("hidden", !!n);
+  if (!n) {
+    $("amisErr").textContent = t("amisErr")[refus];
+    return;
+  }
   cercleAmis = n;
   majPastilleAmis(n);
   if (screen === "amis") peintCercle(n);
@@ -2967,16 +3000,16 @@ function peintCercle(c: Cercle): void {
     const nom = d.pseudo || t("cptSansNom");
     recues.appendChild(
       ligneDemande(d, [
-        bouton(t("amisAccepter"), "btn btn--primary btn--mini", t("ariaAccepterAmi")(nom), () => {
-          void reponds(d.code, true).then((r) => {
-            if (!r.ok) return;
+        bouton(t("amisAccepter"), "btn btn--primary btn--mini", t("ariaAccepterAmi")(nom), () =>
+          reponds(d.code, true).then((r) => {
+            if (!r.ok) return apres(null, r.refus);
             apres(r.cercle);
             montreOkAmis(t("amisLie")(nom));
-          });
-        }),
-        bouton(t("amisRefuser"), "btn btn--ghost btn--mini", t("ariaRefuserAmi")(nom), () => {
-          void reponds(d.code, false).then((r) => apres(r.ok ? r.cercle : null));
-        }),
+          }),
+        ),
+        bouton(t("amisRefuser"), "btn btn--ghost btn--mini", t("ariaRefuserAmi")(nom), () =>
+          reponds(d.code, false).then((r) => (r.ok ? apres(r.cercle) : apres(null, r.refus))),
+        ),
       ]),
     );
   }
@@ -2988,9 +3021,9 @@ function peintCercle(c: Cercle): void {
   for (const d of c.envoyees) {
     const nom = d.pseudo || t("cptSansNom");
     const li = ligneDemande(d, [
-      bouton(t("amisAnnuler"), "btn btn--ghost btn--mini", `${t("amisAnnuler")} ${nom}`, () => {
-        void annuleDemande(d.code).then(apres);
-      }),
+      bouton(t("amisAnnuler"), "btn btn--ghost btn--mini", `${t("amisAnnuler")} ${nom}`, () =>
+        annuleDemande(d.code).then((n) => apres(n)),
+      ),
     ]);
     const attente = document.createElement("span");
     attente.className = "demande__attente";
@@ -3057,7 +3090,7 @@ function peintCercle(c: Cercle): void {
       x.setAttribute("aria-label", t("ariaRetirerAmi")(nom));
       x.addEventListener("click", () => {
         sfx.ui();
-        void retireAmi(a.code).then(apres);
+        void retireAmi(a.code).then((n) => apres(n));
       });
       li.appendChild(x);
     }
@@ -3705,10 +3738,20 @@ function startRun(avecLecture = true): void {
     bootCompte
   ) {
     if (attenteCompte) return;
-    attenteCompte = true;
+    const numero = (attenteCompte = ++attentesCompte);
     $<HTMLButtonElement>("btnGo").disabled = true;
-    void bootCompte.finally(() => {
-      attenteCompte = false;
+    /*
+     * ⚠️ BORNÉE, et annulée si l'on s'en va. Un réseau qui ne répond pas
+     * laissait COMMENCER mort sans un mot ; et quand il finissait par
+     * répondre, la partie se lançait par-dessus l'écran où le joueur était
+     * allé entre-temps, en prenant un essai.
+     */
+    const delai = new Promise((ok) => setTimeout(ok, ATTENTE_COMPTE_MS));
+    void Promise.race([bootCompte, delai]).finally(() => {
+      if (attenteCompte !== numero) return;
+      attenteCompte = 0;
+      compteBootFini = true;
+      $<HTMLButtonElement>("btnGo").disabled = false;
       startRun(avecLecture);
     });
     return;
@@ -4161,6 +4204,8 @@ let recordDuJour: number | null = null;
 let recordDuJourVu = 0;
 /** La demande EN VOL, partagee — voir `rafraichitClassement`. */
 let demandeClassement: Promise<void> | null = null;
+/** La relance forcée qui attend derrière elle, s'il y en a une. */
+let demandeSuivante: Promise<void> | null = null;
 
 /**
  * Au-dela de ce delai, le classement est redemande a l'ouverture d'un ecran
@@ -4250,7 +4295,16 @@ async function rafraichitClassement(force = false): Promise<void> {
    * lancer une seconde requete, et la fraicheur mesure alors quelque chose de
    * vrai.
    */
-  if (demandeClassement) return demandeClassement;
+  if (demandeClassement) {
+    if (!force) return demandeClassement;
+    // ⚠️ Une demande FORCÉE veut l'état d'APRÈS (un run vient d'être accepté) :
+    // celle en vol est partie avant lui. Une seule relance, derrière elle.
+    demandeSuivante ??= demandeClassement.then(() => {
+      demandeSuivante = null;
+      return rafraichitClassement(true);
+    });
+    return demandeSuivante;
+  }
   demandeClassement = (async () => {
     const c = await classementDuJour(day);
     // ⚠️ On note l'heure meme quand la reponse est VIDE : sans compte
