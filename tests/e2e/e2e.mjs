@@ -9,20 +9,17 @@ process.env.METRICS_PORT = "8798";
 // INVITATION). Sans jeton, tout le reste joue en anonyme, comme avant.
 process.env.TOR_AUTH_SECRET = process.env.TOR_AUTH_SECRET || "secret-e2e-invitation-0123456789abcdef";
 import WebSocket from "ws";
+import { spawn } from "node:child_process";
 import { setTimeout as sleep } from "node:timers/promises";
+import { fileURLToPath } from "node:url";
 
 /*
- * Deux e2e lancés en parallèle se disputent le port et le second meurt sur une
- * pile Node de vingt lignes, sans dire ce qui se passe. Le cas est fréquent —
- * une boucle de vérification laissée en tâche de fond — et le message compte
- * plus que la pile.
+ * Une exception d'un SCÉNARIO doit arrêter le banc. Le serveur, importé dans ce
+ * même processus, pose son filet (« crash évité ») : sans cet écouteur-ci, une
+ * erreur de test y serait avalée. Le port déjà pris (deux e2e en parallèle),
+ * c'est le serveur qui le dit, et il sort.
  */
 process.on("uncaughtException", (e) => {
-  if (e && e.code === "EADDRINUSE") {
-    console.error(`ARRÊT : le port ${process.env.PORT} est déjà pris.`);
-    console.error("Un autre e2e tourne probablement déjà. Attends sa fin, puis relance.");
-    process.exit(2);
-  }
   throw e;
 });
 

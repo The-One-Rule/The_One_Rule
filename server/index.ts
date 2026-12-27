@@ -1013,6 +1013,23 @@ metricsServer.on("error", (err) => {
   process.exit(1);
 });
 
+/*
+ * ⚠️ Un port qui ne s'ouvre pas doit TUER le processus.
+ *
+ * `ws` relaie l'erreur d'écoute du serveur HTTP ; sans écouteur elle levait, le
+ * filet `uncaughtException` la rattrapait, et le serveur restait en vie sans
+ * rien écouter — « crash évité » au journal, et personne ne peut jouer. Vivant
+ * mais sourd, l'hébergeur ne le relance pas ; mort, si.
+ */
+wss.on("error", (err: NodeJS.ErrnoException) => {
+  console.error(
+    err.code === "EADDRINUSE"
+      ? `ARRÊT : le port ${PORT} est déjà pris — un autre serveur (ou un autre e2e) tourne probablement encore.`
+      : `serveur_error ${err.stack ?? err.message}`,
+  );
+  process.exit(1);
+});
+
 wss.on("connection", (ws, req) => {
   const client: Client = {
     id: nouvelIdentifiant(),
