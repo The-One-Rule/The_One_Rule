@@ -17,7 +17,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { traite } from "../api/auth";
 import { DepotMemoire } from "../api/_depot";
 import { signeJeton, verifieJeton } from "../server/jeton";
-import { decoupe } from "../shared/jeton";
+import { decoupe, TEMOIN_CONNEXION } from "../shared/jeton";
 
 const ENV = {
   TOR_AUTH_SECRET: "secret-de-test-assez-long-pour-ne-pas-etre-ridicule",
@@ -44,15 +44,22 @@ const idToken = (sub: string): string => {
   return `${b64('{"alg":"RS256"}')}.${b64(JSON.stringify({ sub }))}.signature`;
 };
 
-/** Récupère l'état signé que `start` a mis dans l'URL du fournisseur. */
-async function etatDeStart(f = "google"): Promise<string> {
+/** Ce qu'un navigateur retient d'un départ : l'état chez le fournisseur, et le cookie. */
+async function depart(f = "google"): Promise<{ etat: string; cookie: string }> {
   const res = await appel(`?a=start&f=${f}`);
   const url = new URL(res.headers.get("location")!);
-  return url.searchParams.get("state")!;
+  return { etat: url.searchParams.get("state")!, cookie: res.headers.get("set-cookie")!.split(";")[0]! };
 }
 
+/** Le retour du fournisseur, dans le navigateur qui est parti. */
+async function retour(code: string, f = "google"): Promise<Response> {
+  const { etat, cookie } = await depart(f);
+  return appel(`?a=callback&code=${code}&state=${encodeURIComponent(etat)}`, { headers: { Cookie: cookie } });
+}
+
+/** Le `compte` du fragment, sans le témoin qui le suit. */
 const fragment = (res: Response): string =>
-  new URL(res.headers.get("location")!).hash.replace("#compte=", "");
+  new URL(res.headers.get("location")!).hash.replace("#compte=", "").split("&")[0]!;
 
 beforeEach(() => {
   depot = new DepotMemoire();
@@ -142,8 +149,32 @@ describe("départ vers le fournisseur", () => {
     expect(new URL(res.headers.get("location")!).searchParams.get("scope")).toBe("identify");
   });
 
-  it("refuse un fournisseur inconnu", async () => {
-    expect((await appel("?a=start&f=facebook")).status).toBe(404);
+  it("refuse un fournisseur inconnu, y compris un nom hérité d'Object", async () => {
+    // `f=constructor` désignait une vraie fonction : la route levait, donc 500.
+    for (const f of ["facebook", "constructor", "__proto__", "toString"]) {
+      expect((await appel(`?a=start&f=${f}`)).status, f).toBe(404);
+    }
+  });
+
+  it("pose un témoin neuf à chaque départ, dix minutes, sans sous-domaine possible", async () => {
+    const lus = await Promise.all([1, 2].map(async () => (await appel("?a=start&f=google")).headers.get("set-cookie")!));
+    expect(lus[0]).not.toBe(lus[1]);
+    for (const c of lus) {
+      expect(c).toMatch(/^__Host-tor_connexion=[\w-]{22}; Path=\/; Max-Age=600; Secure; SameSite=Lax$/);
+    }
+  });
+
+  it("⚠️ depuis l'ancien domaine, passe d'abord sur celui du retour — une seule fois", async () => {
+    // Le jeu répond aussi sur the-one-rule-rho.vercel.app : un témoin posé
+    // là-bas n'existerait pas au retour, et la connexion y échouerait toujours.
+    const ailleurs = (q: string): Promise<Response> =>
+      traite(new Request(`https://the-one-rule-rho.vercel.app/api/auth${q}`), ENV, depot);
+    const un = await ailleurs("?a=start&f=discord");
+    expect(un.headers.get("location")).toBe("https://www.theonerule.party/api/auth?a=start&f=discord&h=1");
+    expect(un.headers.get("set-cookie")).toBeNull();
+    // Un proxy qui réécrirait l'hôte ne doit pas faire tourner la page en rond.
+    const deux = await ailleurs("?a=start&f=discord&h=1");
+    expect(new URL(deux.headers.get("location")!).host).toBe("discord.com");
   });
 });
 
@@ -163,7 +194,7 @@ describe("retour du fournisseur", () => {
 
   it("crée un compte et rend un jeton lisible par les salons", async () => {
     googleRepond("google-utilisateur-1");
-    const res = await appel(`?a=callback&code=abc&state=${encodeURIComponent(await etatDeStart())}`);
+    const res = await retour("abc");
     expect(res.status).toBe(302);
 
     const jeton = decodeURIComponent(fragment(res));
@@ -179,8 +210,8 @@ describe("retour du fournisseur", () => {
 
   it("un second passage du même compte ne crée PAS un doublon", async () => {
     googleRepond("google-utilisateur-1");
-    const un = await appel(`?a=callback&code=a&state=${encodeURIComponent(await etatDeStart())}`);
-    const deux = await appel(`?a=callback&code=b&state=${encodeURIComponent(await etatDeStart())}`);
+    const un = await retour("a");
+    const deux = await retour("b");
     const idUn = decoupe(decodeURIComponent(fragment(un)))!.revendications.sub;
     const idDeux = decoupe(decodeURIComponent(fragment(deux)))!.revendications.sub;
     expect(idDeux).toBe(idUn);
@@ -191,7 +222,7 @@ describe("retour du fournisseur", () => {
     // fonctionnalité en soi ; par défaut, deux liens distincts sont deux
     // identités distinctes, et surtout pas une fusion implicite.
     googleRepond("meme-identifiant");
-    const g = await appel(`?a=callback&code=a&state=${encodeURIComponent(await etatDeStart("google"))}`);
+    const g = await retour("a", "google");
     vi.stubGlobal(
       "fetch",
       vi.fn(async (url: string) =>
@@ -200,7 +231,7 @@ describe("retour du fournisseur", () => {
           : Response.json({ access_token: "at" }),
       ),
     );
-    const d = await appel(`?a=callback&code=b&state=${encodeURIComponent(await etatDeStart("discord"))}`);
+    const d = await retour("b", "discord");
     expect(decoupe(decodeURIComponent(fragment(d)))!.revendications.sub).not.toBe(
       decoupe(decodeURIComponent(fragment(g)))!.revendications.sub,
     );
@@ -212,31 +243,60 @@ describe("retour du fournisseur", () => {
   });
 
   it("refuse un état forgé, absent ou modifié", async () => {
-    const bon = await etatDeStart();
+    const { etat: bon, cookie } = await depart();
     for (const etat of ["", "n-importe-quoi", bon.slice(0, -2) + "xx", bon.replace(/^./, "z")]) {
-      const res = await appel(`?a=callback&code=abc&state=${encodeURIComponent(etat)}`);
+      const res = await appel(`?a=callback&code=abc&state=${encodeURIComponent(etat)}`, { headers: { Cookie: cookie } });
       expect(fragment(res), etat.slice(0, 12)).toBe("etat_invalide");
     }
   });
 
+  /*
+   * La faille de l'audit de décembre : l'état était signé, donc authentique,
+   * mais rien ne disait QUI l'avait demandé. On lance une connexion, on garde
+   * son `code` et son `state`, on envoie le lien : la victime se retrouve sur
+   * notre compte, et sa progression y monte.
+   */
+  it("⚠️ refuse le retour d'une connexion lancée par QUELQU'UN D'AUTRE", async () => {
+    googleRepond("attaquant");
+    const chezLAttaquant = await depart();
+    const lien = `?a=callback&code=abc&state=${encodeURIComponent(chezLAttaquant.etat)}`;
+    const chezLaVictime = (await depart()).cookie;
+    for (const headers of <Record<string, string>[]>[{}, { Cookie: "autre=1" }, { Cookie: chezLaVictime }, { Cookie: `${TEMOIN_CONNEXION}=` }]) {
+      expect(fragment(await appel(lien, { headers }))).toBe("etat_invalide");
+    }
+    // Refusé AVANT l'échange du code : ni compte créé, ni jeton frappé.
+    expect(fetch).not.toHaveBeenCalled();
+    expect(await depot.parLien({ fournisseur: "google", idExterne: "attaquant" })).toBeNull();
+  });
+
+  it("rend au client le témoin qu'il doit vérifier à son tour", async () => {
+    googleRepond("u-temoin");
+    const { etat, cookie } = await depart();
+    const res = await appel(`?a=callback&code=a&state=${encodeURIComponent(etat)}`, {
+      headers: { Cookie: `autre=1; ${cookie}` },
+    });
+    const p = new URLSearchParams(new URL(res.headers.get("location")!).hash.slice(1));
+    expect(`${TEMOIN_CONNEXION}=${p.get("cn")}`).toBe(cookie);
+  });
+
   it("un fournisseur qui répond mal ne crée aucun compte", async () => {
     vi.stubGlobal("fetch", vi.fn(async () => new Response("non", { status: 500 })));
-    const res = await appel(`?a=callback&code=abc&state=${encodeURIComponent(await etatDeStart())}`);
+    const res = await retour("abc");
     expect(fragment(res)).toBe("echec");
   });
 
   it("un fournisseur qui répond sans identifiant ne crée aucun compte", async () => {
     vi.stubGlobal("fetch", vi.fn(async () => Response.json({ access_token: "at" })));
-    const res = await appel(`?a=callback&code=abc&state=${encodeURIComponent(await etatDeStart())}`);
+    const res = await retour("abc");
     expect(fragment(res)).toBe("echec");
   });
 
   it("un compte banni n'obtient pas de jeton", async () => {
     googleRepond("banni");
-    await appel(`?a=callback&code=a&state=${encodeURIComponent(await etatDeStart())}`);
+    await retour("a");
     const u = (await depot.parLien({ fournisseur: "google", idExterne: "banni" }))!;
     depot.remplace({ ...u, banniLe: Date.now() });
-    const res = await appel(`?a=callback&code=b&state=${encodeURIComponent(await etatDeStart())}`);
+    const res = await retour("b");
     expect(fragment(res)).toBe("banni");
   });
 });
@@ -251,7 +311,7 @@ describe("rafraîchissement", () => {
       "fetch",
       vi.fn(async () => Response.json({ access_token: "at", id_token: idToken(sub) })),
     );
-    const res = await appel(`?a=callback&code=a&state=${encodeURIComponent(await etatDeStart())}`);
+    const res = await retour("a");
     return decodeURIComponent(fragment(res));
   };
 

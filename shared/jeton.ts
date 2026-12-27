@@ -59,6 +59,16 @@ export const DUREE_MAX_MS = 7 * 24 * 60 * 60 * 1000;
 /** Longueur maximale acceptée. La socket est plafonnée à 4096 octets de charge. */
 export const JETON_MAX = 1024;
 
+/**
+ * Le cookie-témoin d'une connexion en cours (`api/auth.ts` le pose au départ,
+ * `litRetourConnexion` le vérifie au retour, il vit dix minutes).
+ *
+ * Il ne porte AUCUNE identité : un aléa, qui prouve seulement que le retour
+ * appartient au navigateur qui est parti. Le jeton, lui, reste hors des
+ * cookies. `__Host-` interdit à un sous-domaine de le poser à notre place.
+ */
+export const TEMOIN_CONNEXION = "__Host-tor_connexion";
+
 /* ------------------------------------------------------------------ *
  * Revendications
  * ------------------------------------------------------------------ */

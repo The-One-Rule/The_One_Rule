@@ -19,7 +19,7 @@
  * jamais rendu en `innerHTML`.
  */
 
-import { decoupe, fraicheur, renouvelable } from "../../shared/jeton";
+import { decoupe, fraicheur, renouvelable, TEMOIN_CONNEXION } from "../../shared/jeton";
 import type { Agregats } from "../../shared/compte";
 import { cleanEnv } from "../env";
 import { glyphFromIndex } from "../net/glyph";
@@ -147,34 +147,64 @@ export type RetourConnexion =
   | { quoi: "connecte"; etat: EtatCompte }
   | { quoi: "refus"; code: string };
 
+/** Un paramètre du fragment. `null` s'il est absent, vide s'il est illisible. */
+function duFragment(nom: string): string | null {
+  const m = new RegExp(`[#&]${nom}=([^&]*)`).exec(location.hash);
+  if (!m) return null;
+  try {
+    return decodeURIComponent(m[1]!);
+  } catch {
+    return ""; // `%` isolé : un lien abîmé ne doit pas empêcher le jeu de démarrer
+  }
+}
+
+/** Le témoin posé par `api/auth.ts` au départ — lu une fois, puis effacé. */
+function prendTemoin(): string | null {
+  try {
+    const m = new RegExp(`(?:^|;\\s*)${TEMOIN_CONNEXION}=([^;]+)`).exec(document.cookie);
+    if (m) document.cookie = `${TEMOIN_CONNEXION}=; Max-Age=0; Path=/; Secure; SameSite=Lax`;
+    return m?.[1] ?? null;
+  } catch {
+    return null; // cookies interdits : la connexion échoue, le jeu tourne
+  }
+}
+
 /**
  * Lit le fragment posé par `api/auth.ts` au retour du fournisseur.
  *
  * Le jeton arrive dans le FRAGMENT et jamais dans la query : un fragment ne
  * quitte pas le navigateur — ni journaux serveur, ni `Referer`, ni proxy.
  *
- * On n'efface QUE notre paramètre, pas tout le fragment : un lien
+ * ⚠️ UN JETON DANS L'URL NE PROUVE PAS QU'ON S'EST CONNECTÉ. Sans le témoin
+ * (`cn`, comparé au cookie posé au départ dans CE navigateur), n'importe quel
+ * lien `#compte=<jeton>` connectait celui qui l'ouvrait au compte de
+ * l'expéditeur, et sa progression y montait. Voir `api/auth.ts`.
+ *
+ * On n'efface QUE nos paramètres, pas tout le fragment : un lien
  * d'invitation (`#j=CODE`) peut cohabiter, et `readInvite()` doit encore le
  * trouver. Effacer le hash entier reviendrait à avaler l'invitation d'un ami.
  */
 export function litRetourConnexion(maintenant: number = Date.now()): RetourConnexion {
   if (typeof location === "undefined") return { quoi: "aucun" };
-  const m = /[#&]compte=([^&]+)/.exec(location.hash);
-  if (!m) return { quoi: "aucun" };
+  const valeur = duFragment("compte");
+  if (valeur === null) return { quoi: "aucun" };
+  const cn = duFragment("cn");
 
-  const valeur = decodeURIComponent(m[1]!);
   try {
-    const reste = location.hash.replace(/([#&])compte=[^&]*/, (_t, d: string) =>
-      d === "#" ? "#" : "",
-    );
-    const propre = reste === "#" || reste === "" ? "" : reste;
+    const reste = location.hash
+      .slice(1)
+      .split("&")
+      .filter((p) => p && !p.startsWith("compte=") && !p.startsWith("cn="))
+      .join("&");
+    const propre = reste ? `#${reste}` : "";
     history.replaceState(null, "", location.pathname + location.search + propre);
   } catch {
     /* environnement sans history */
   }
 
   const lu = litJetonLocal(valeur, maintenant);
-  if (!lu) return { quoi: "refus", code: valeur.slice(0, 24) };
+  if (!lu) return { quoi: "refus", code: valeur.slice(0, 24) || "etat_invalide" };
+  if (!cn || cn !== prendTemoin()) return { quoi: "refus", code: "etat_invalide" };
 
   etat = lu;
   charge = true;
