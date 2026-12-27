@@ -2,12 +2,11 @@
  * L'IDENTIFIANT DE MESURE (RGPD, décision du 17/12/2026) — à part de
  * l'`anonId`, et renouvelé tous les 13 mois depuis sa CRÉATION.
  */
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 
 import { DUREE_ID_JOURS, identifiantDuJour, tireIdentifiant } from "../src/analytics/identifiant";
 import { normaliseSave } from "../src/game/progress";
+import { sourceClient } from "./helpers/client";
 
 const fixe = () => "maaaaaaaaaaaa";
 
@@ -79,7 +78,7 @@ describe("la sauvegarde", () => {
 });
 
 describe("le câblage", () => {
-  const main = readFileSync(join(__dirname, "..", "src", "main.ts"), "utf8");
+  const main = sourceClient();
   const setup = main.slice(main.indexOf("function setupAnalytics"), main.indexOf("function refreshMetricsButton"));
 
   it("la mesure reçoit l'identifiant de MESURE, plus jamais l'anonId", () => {

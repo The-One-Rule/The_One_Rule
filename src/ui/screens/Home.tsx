@@ -6,7 +6,7 @@ interface ProfProps {
   id: string;
   quoi: Libelle;
   nom: Libelle;
-  /** Texte fixe de la note ; sans lui, `main.ts` écrit la note à l'exécution. */
+  /** Texte fixe de la note ; sans lui, `app/accueil.ts` écrit la note à l'exécution. */
   note?: Libelle;
   noteId?: string;
   /** Ce qui suit la note (le chiffre du run du jour). */
@@ -102,8 +102,8 @@ export function Home() {
         {/*
            ⚠️ LE FOND DE NUIT — REPLI DU MOUVEMENT REDUIT, PLUS DU TELEPHONE.
            Il ne s'affiche que sous `.attract--nuit`, et c'est le JS qui pose
-           cette classe : le seuil est decide a un seul endroit (voir
-           `SANS_DEMO` dans main.ts, `prefers-reduced-motion`). Trois plans
+           cette classe — plus aucun code ne le fait depuis la vitrine
+           (`render/vitrine.ts`), qui se fige elle-meme. Trois plans
            qui ne battent pas au meme rythme, comme la fissure et comme
            `--heat`. Rien que `transform` et `opacity`.
         */}

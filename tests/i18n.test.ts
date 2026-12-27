@@ -18,6 +18,7 @@ import {
   langueDuNavigateur,
 } from "../src/i18n";
 import { pageHtml } from "./helpers/page";
+import { FICHIERS_CLIENT, sourceClient } from "./helpers/client";
 
 beforeAll(() => {
   const html = pageHtml();
@@ -304,8 +305,7 @@ describe("les chaînes statiques", () => {
  * ------------------------------------------------------------------ */
 
 describe("la langue ne contraint pas le joueur en partie", () => {
-  const main = readFileSync("src/main.ts", "utf8");
-  const multi = readFileSync("src/multi.ts", "utf8");
+  const main = sourceClient();
   /*
    * Le bloc Latin-1 sans ses DEUX intrus : U+00D7 \u00AB \u00D7 \u00BB et U+00F7 \u00AB \u00F7 \u00BB sont
    * des signes math\u00E9matiques, pas des lettres accentu\u00E9es. Sans cette
@@ -404,7 +404,7 @@ describe("la langue ne contraint pas le joueur en partie", () => {
     expect(fautes, `français en dur dans le HUD : ${fautes.join(" · ")}`).toEqual([]);
   });
 
-  it("le français en dur de main.ts et multi.ts est NOMMÉ, pas compté", () => {
+  it("le français en dur du client et de multi.ts est NOMMÉ, pas compté", () => {
     /*
      * LE CLIQUET EST DEVENU UNE LISTE.
      *
@@ -438,12 +438,11 @@ describe("la langue ne contraint pas le joueur en partie", () => {
     };
 
     const restants: string[] = [];
-    for (const [nom, src] of [
-      ["main.ts", main],
-      ["multi.ts", multi],
-    ] as const) {
-      for (const v of litteraux(src)) {
-        if (ADMIS[v] === undefined) restants.push(`${nom} : « ${v} »`);
+    // Fichier par fichier : l'extraction compte des guillemets, et un seul
+    // impair dans un module ferait mentir tous ceux qui suivent.
+    for (const f of [...FICHIERS_CLIENT, "src/multi.ts"]) {
+      for (const v of litteraux(readFileSync(f, "utf8"))) {
+        if (ADMIS[v] === undefined) restants.push(`${f} : « ${v} »`);
       }
     }
     expect(
@@ -456,7 +455,9 @@ describe("la langue ne contraint pas le joueur en partie", () => {
   it("la liste des exceptions ne contient rien de mort", () => {
     // Une exception qui ne sert plus laisse une porte ouverte : le jour où la
     // chaîne revient pour une mauvaise raison, plus rien ne la signale.
-    const trouves = new Set([...litteraux(main), ...litteraux(multi)]);
+    const trouves = new Set(
+      [...FICHIERS_CLIENT, "src/multi.ts"].flatMap((f) => litteraux(readFileSync(f, "utf8"))),
+    );
     // « CLIQUE LE CARRÉ BLEU » en est sortie avec les écrans d'explication de la
     // première arrivée : elle n'était que le secours de leur exemple.
     for (const v of ["ÉCOUL", "RÈGLE", "déconnecté"]) {

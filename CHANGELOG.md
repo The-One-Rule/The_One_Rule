@@ -34,6 +34,12 @@ n'ont pas toujours coïncidé.
   un refus comme une base vide, le rapport résiste aux horloges fausses.
 - *Performance* : première connexion d'un compte, 44 requêtes → 13.
 
+**Découpage du client** — branche `refonte/decoupe-main`
+
+- `src/main.ts`, 8 696 lignes, devient 34 modules dans `src/app/` et un
+  démarrage de 200 lignes. Rien ne change en jeu
+  ([ADR 0014](docs/adr/0014-client-decoupe-en-modules.md)).
+
 **Audit d'architecture, phases 3 à 7** — [#18](https://github.com/The-One-Rule/The_One_Rule/pull/18)
 
 - *Tests* : requêtes Supabase figées, entrées malformées, concurrence, coupure

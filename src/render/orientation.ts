@@ -41,7 +41,7 @@ export type Orientation = "paysage" | "portrait";
  * débordent du champ. Sans marge réservée, un liseré épais recouvrirait une
  * cible cliquable.
  *
- * Exportée parce que la mise en page en dépend : main.ts doit pouvoir calculer
+ * Exportée parce que la mise en page en dépend : app/terrain.ts doit pouvoir calculer
  * la même géométrie que le renderer pour décider où placer les plaques. Deux
  * copies de ce nombre divergeraient au premier réglage — c'est pourquoi elle
  * vit ICI, à côté du seul calcul qui la consomme.

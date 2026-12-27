@@ -33,6 +33,7 @@ import { stepMatches } from "../src/engine/resolve";
 import { COLOR_IDS } from "../src/engine/types";
 import type { ColorId } from "../src/engine/types";
 import { COLOR_LABEL, COLOR_LABEL_EN } from "../src/engine/instructions";
+import { sourceClient } from "./helpers/client";
 
 /** Un échantillon large : chaque consigne, sur beaucoup de graines. */
 function tirages(): { id: string; draft: ReturnType<(typeof INSTRUCTIONS)[number]["gen"]> }[] {
@@ -289,7 +290,7 @@ describe("les noms de règles", () => {
      * noms couperait le carnet en deux d'un déploiement à l'autre, en silence.
      */
     const sources = [
-      ["main.ts", readFileSync("src/main.ts", "utf8")],
+      ["le client", sourceClient()],
       ["multi.ts", readFileSync("src/multi.ts", "utf8")],
       ["progress.ts", readFileSync("src/game/progress.ts", "utf8")],
       ["session.ts", readFileSync("src/game/session.ts", "utf8")],

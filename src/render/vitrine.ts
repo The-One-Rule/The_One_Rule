@@ -12,7 +12,7 @@
  * avec la consigne peinte par-dessus les pièces et la dernière ligne mordant
  * sur le cadre. Ici tout est écrit : chaque visiteur voit la même leçon.
  *
- * PURE : une chronologie, rien d'autre. Le dessin vit dans `main.ts`, porté par
+ * PURE : une chronologie, rien d'autre. Le dessin vit dans `app/accueil.ts`, porté par
  * la boucle de jeu (une application n'a qu'une boucle).
  */
 

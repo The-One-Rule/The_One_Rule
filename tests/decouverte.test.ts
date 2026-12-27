@@ -10,8 +10,9 @@
  */
 import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
+import { sourceClient } from "./helpers/client";
 
-const main = readFileSync("src/main.ts", "utf8");
+const main = sourceClient();
 
 function corps(signature: string): string {
   const i = main.indexOf(signature);

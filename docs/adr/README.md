@@ -29,3 +29,4 @@ Les ADR 0002 à 0008 sont **rétro-documentées** (phase 6 de l'audit,
 | [0011](0011-base-normalisee-transactions-par-fonctions.md) | Base normalisée en UUID ; les écritures multiples sont des fonctions SQL | Acceptée, point 3 remplacé par 0012 |
 | [0012](0012-prisma-schema-source-et-runtime-node.md) | Prisma : le schéma est la source, les fonctions de compte tournent en Node | Acceptée |
 | [0013](0013-catalogue-en-base-genere-au-build.md) | Le catalogue vit en base ; le code le lit dans un module généré au build | Acceptée |
+| [0014](0014-client-decoupe-en-modules.md) | Le client est découpé par écran, autour d'un état partagé unique | Acceptée |

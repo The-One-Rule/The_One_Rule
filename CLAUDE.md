@@ -188,7 +188,7 @@ Get-ChildItem -Recurse -Include *.ts,*.mjs,*.css,*.html -Path src,server,shared,
 Vue d'ensemble pour un nouveau venu : `docs/ARCHITECTURE.md`. Les décisions
 structurantes ont chacune leur ADR dans `docs/adr/` (0002 moteur pur, 0003
 fil, 0004 instance unique, 0005 comptes, 0006 rejoué, 0007 HMAC, 0008
-négociation, 0011 base normalisée, 0012 Prisma, 0013 catalogue en base). La base : `docs/BASE-DE-DONNEES.md`. Ce qui suit est l'arborescence détaillée et ce qui ne s'écrit
+négociation, 0011 base normalisée, 0012 Prisma, 0013 catalogue en base, 0014 client découpé). La base : `docs/BASE-DE-DONNEES.md`. Ce qui suit est l'arborescence détaillée et ce qui ne s'écrit
 pas dans une ADR.
 
 ```
@@ -222,6 +222,14 @@ src/
   ranked/      elo, antibot, client
   analytics/   file groupée, sendBeacon, transport injectable
   compte/      client du compte : jeton local, revendication, file PERSISTÉE
+  ui/          le balisage, en composants React STATIQUES (ADR 0010)
+  app/         LE CLIENT, un module par écran ou par sujet (ADR 0014) :
+               `etat` (l'objet partagé `jeu`), `socle` (DOM, terrain, HUD),
+               `navigation` (`show`), `partie`, `boucle` (la seule),
+               `entrees`, `fin`, puis les écrans
+  main.ts      le DÉMARRAGE seulement, dans l'ordre ; ses imports « inutiles »
+               posent les écouteurs
+  multi.ts     les salons côté client
   env.ts       cleanEnv() — nettoie BOM/blancs des variables de build
 api/           fonctions Vercel : collect (EDGE) ; auth, authcb, moi, perf,
                amis, boutique (NODE, Prisma — imports relatifs en `.js`)
@@ -789,6 +797,23 @@ Deux façons propres de s'en passer, toutes deux en place :
 
 **Branche** `master`, travail en branches et PR. **Vérification** : la
 liste du §2, toute reprise par la CI.
+
+### `main.ts` découpé (27/12/2026) — branche `refonte/decoupe-main`
+
+Directive de Pierre : « découpe main.ts ». 8 696 lignes → 34 modules dans
+`src/app/` et 200 lignes de démarrage. Tout est dans l'ADR 0014 ; ce qui ne s'y
+lit pas :
+
+- **Où ranger une variable neuve** : dans son module. Elle ne rejoint `jeu`
+  (`etat.ts`) que le jour où un SECOND module doit l'ÉCRIRE. La lire ne suffit
+  pas : un `export let` se lit très bien d'ailleurs.
+- ⚠️ **Un test qui REFUSE un motif perd ses dents en silence quand un nom
+  change.** `screen` est devenu `jeu.screen` : les tests qui EXIGENT un motif
+  sont tombés, les deux qui en INTERDISENT un (`sync-ui`, `playtest-247`)
+  seraient restés verts pour toujours. Après tout renommage, chercher les
+  `not.toMatch` qui portent l'ancien nom.
+- ⚠️ **Il reste 0,6 Ko** avant le plafond du paquet : la prochaine
+  fonctionnalité devra le relever, avec sa raison (`scripts/taille-paquet.mjs`).
 
 ### Audit complet du dépôt (27/12/2026) — branche `correctif/audit-complet`, jamais vu par un joueur
 
@@ -1849,8 +1874,8 @@ Un commit par priorité. Ce qui ne se déduit pas du code :
 - **Le vote imposteur** se clôt aussi au départ d'un votant (si les présents
   ont tous voté) et au bout de `OBSERVATION_MAX_MS` (90 s).
 - **Point 10, premier pas seulement** : `lancementRefuse` (render/jour.ts)
-  remplace trois copies du verrou du jour dans main.ts. `initMulti` et
-  `finishRun` restent à découper — une direction.
+  remplace trois copies du verrou du jour. `main.ts` est découpé depuis (ADR
+  0014) ; `initMulti` et `finishRun` restent à découper — une direction.
 
 ### La navigation aux places habituelles, et trois écrans réparés (01/10/2026)
 

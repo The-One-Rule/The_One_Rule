@@ -6212,7 +6212,7 @@ button.chip:active:not(:disabled) {
 /*
  * LA BARRE HAUTE.
  *
- * Elle vit DANS le flux de l'ecran (voir `show()` dans main.ts) et non en
+ * Elle vit DANS le flux de l'ecran (voir `show()` dans app/navigation.ts) et non en
  * absolu : elle prend exactement la place qu'elle occupe, quelle que soit sa
  * hauteur. Deux hauteurs a tenir d'accord avaient deja produit un
  * recouvrement de 58 px sur le logo.

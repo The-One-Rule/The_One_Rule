@@ -8,10 +8,11 @@
 import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
 import { pageHtml } from "./helpers/page";
+import { sourceClient } from "./helpers/client";
 
 const css = readFileSync("src/style.css", "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
 const html = pageHtml();
-const main = readFileSync("src/main.ts", "utf8");
+const main = sourceClient();
 
 function corpsMedia(feuille: string, cond: RegExp): string[] {
   const blocs: string[] = [];
