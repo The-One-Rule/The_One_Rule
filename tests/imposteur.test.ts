@@ -36,6 +36,7 @@ import { MOTIFS } from "../src/engine/motifs";
 import { VERSION_CONTENU } from "../src/engine/version";
 import { FORCED_TRAP_ROUNDS } from "../src/engine/difficulty";
 import { pageHtml } from "./helpers/page";
+import { feuille } from "./helpers/styles";
 
 function matchImposteur(seed: number, n = 4, clavier = false): MatchLogic {
   const ids = Array.from({ length: n }, (_, i) => `p${i}`);
@@ -389,7 +390,7 @@ describe("observation — zone et transform coupés", () => {
     expect(iCv).toBeGreaterThan(0);
     expect(iObs).toBeGreaterThan(iCv);
     expect(iStage).toBeGreaterThan(iObs);
-    const css = readFileSync("src/style.css", "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
+    const css = feuille("style").replace(/\/\*[\s\S]*?\*\//g, "");
     expect(css).toMatch(/\.observe\s*\{[^}]*position:\s*absolute/);
     expect(css).toMatch(/\.observe\s*\{[^}]*pointer-events:\s*none/);
     expect(css).toMatch(/\.observe__vote\.hidden/);

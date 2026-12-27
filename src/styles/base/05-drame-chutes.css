@@ -1,0 +1,419 @@
+/* ------------------------------------------------------------------
+   Tempo dramatique (kill-cam / duel) — signalétique stricte
+   ------------------------------------------------------------------ */
+.drama {
+  position: absolute;
+  inset: 0;
+  z-index: 8;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+  background: color-mix(in srgb, var(--ink) 72%, transparent);
+}
+
+.drama.hidden {
+  display: none;
+}
+
+/*
+ * Le panneau des temps forts.
+ *
+ * C'est le seul moment où le jeu s'arrête et où tout le monde regarde le même
+ * endroit sans rien avoir à faire — observé en playtest : pendant la pause,
+ * les joueurs soufflent et commentent. L'écran doit être beau à ce
+ * moment-là, parce qu'il n'a rien d'autre à faire.
+ *
+ * Un cadre plein devenait une boîte. Des équerres d'angle donnent la même
+ * lecture — une zone désignée — avec la légèreté d'un viseur. Elles sont
+ * peintes en fond, donc sans un seul élément de plus.
+ */
+.drama__panel {
+  position: relative;
+  text-align: center;
+  max-width: min(920px, 92%);
+  padding: var(--sp-5) var(--sp-5) var(--sp-4);
+  border: var(--bd-hair) solid color-mix(in srgb, var(--signal) 45%, transparent);
+  background:
+    linear-gradient(var(--signal), var(--signal)) 0 0 / 26px var(--bd-frame) no-repeat,
+    linear-gradient(var(--signal), var(--signal)) 0 0 / var(--bd-frame) 26px no-repeat,
+    linear-gradient(var(--signal), var(--signal)) 100% 0 / 26px var(--bd-frame) no-repeat,
+    linear-gradient(var(--signal), var(--signal)) 100% 0 / var(--bd-frame) 26px no-repeat,
+    linear-gradient(var(--signal), var(--signal)) 0 100% / 26px var(--bd-frame) no-repeat,
+    linear-gradient(var(--signal), var(--signal)) 0 100% / var(--bd-frame) 26px no-repeat,
+    linear-gradient(var(--signal), var(--signal)) 100% 100% / 26px var(--bd-frame) no-repeat,
+    linear-gradient(var(--signal), var(--signal)) 100% 100% / var(--bd-frame) 26px no-repeat,
+    var(--ink);
+  box-shadow: 0 24px 70px rgba(0, 0, 0, 0.55);
+  animation: dramaIn var(--d-base) var(--e-punch);
+}
+
+@keyframes dramaIn {
+  from {
+    opacity: 0;
+    transform: scale(0.965);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+/*
+ * Une ligne vide ne réserve plus de place.
+ *
+ * Chaque ligne portait `min-height: 1em` plus sa marge, donc le panneau
+ * gardait jusqu'à trois bandes d'air pour des textes qu'il n'affichait pas —
+ * sur l'annonce de règle, où seuls l'intitulé, le nom et le brief sont
+ * remplis, cela faisait un cadre à moitié vide.
+ */
+.drama__eyebrow:empty,
+.drama__rule:empty,
+.drama__reason:empty,
+.drama__extra:empty {
+  display: none;
+}
+
+/* Les équerres changent de couleur avec le moment : c'est le seul élément du
+   panneau qui dit son registre avant qu'on ait lu un mot. */
+.drama--duel .drama__panel {
+  border-color: color-mix(in srgb, var(--paper) 40%, transparent);
+  background-image:
+    linear-gradient(var(--paper), var(--paper)), linear-gradient(var(--paper), var(--paper)),
+    linear-gradient(var(--paper), var(--paper)), linear-gradient(var(--paper), var(--paper)),
+    linear-gradient(var(--paper), var(--paper)), linear-gradient(var(--paper), var(--paper)),
+    linear-gradient(var(--paper), var(--paper)), linear-gradient(var(--paper), var(--paper));
+}
+
+.drama--elim .drama__panel {
+  border-color: color-mix(in srgb, var(--dead) 45%, transparent);
+  background-image:
+    linear-gradient(var(--dead), var(--dead)), linear-gradient(var(--dead), var(--dead)),
+    linear-gradient(var(--dead), var(--dead)), linear-gradient(var(--dead), var(--dead)),
+    linear-gradient(var(--dead), var(--dead)), linear-gradient(var(--dead), var(--dead)),
+    linear-gradient(var(--dead), var(--dead)), linear-gradient(var(--dead), var(--dead));
+}
+
+.drama__eyebrow {
+  font-size: 12px;
+  letter-spacing: 0.28em;
+  color: var(--signal-pale);
+  margin-bottom: 10px;
+  min-height: 1em;
+}
+
+.drama--elim .drama__eyebrow {
+  color: #f74058;
+}
+
+.drama--duel .drama__eyebrow {
+  color: var(--paper);
+  font-family: var(--display);
+  font-weight: 600;
+  font-size: clamp(42px, 9vw, 88px);
+  letter-spacing: -0.03em;
+}
+
+.drama__names {
+  font-family: var(--display);
+  font-weight: 600;
+  font-size: clamp(28px, 5.5vw, 52px);
+  letter-spacing: -0.03em;
+  line-height: 1;
+  color: var(--paper);
+}
+
+.drama__rule {
+  margin-top: 12px;
+  font-size: var(--t-micro);
+  letter-spacing: 0.22em;
+  color: var(--signal-pale);
+  min-height: 1em;
+}
+
+.drama__reason {
+  margin-top: 14px;
+  font-family: var(--display);
+  font-weight: 600;
+  font-size: clamp(22px, 4.2vw, 40px);
+  letter-spacing: -0.02em;
+  line-height: 1.05;
+  color: var(--signal-pale);
+  min-height: 1em;
+}
+
+.drama__extra {
+  margin-top: 16px;
+  font-size: 12px;
+  letter-spacing: 0.24em;
+  color: var(--paper);
+  min-height: 1em;
+}
+
+.drama--duel .drama__rule,
+.drama--duel .drama__reason,
+.drama--duel .drama__extra {
+  display: none;
+}
+
+/*
+ * Quand la victime, c'est moi.
+ *
+ * Mon propre pseudo en 52 px ne m'apprend rien : je sais qui je suis. Ce que
+ * je veux lire, c'est POURQUOI je viens de perdre une vie. Les deux tailles
+ * s'échangent donc, et l'intitulé passe en pastille pleine pour qu'on ne
+ * puisse pas prendre l'écran pour la mort de quelqu'un d'autre.
+ *
+ * Pour les autres morts, rien ne change : leur nom reste le titre, c'est le
+ * spectacle.
+ */
+.drama--me .drama__eyebrow {
+  display: inline-block;
+  padding: 4px 12px;
+  color: var(--ink);
+  background: var(--signal);
+  margin-bottom: 14px;
+}
+
+/*
+ * Encre sur le rouge, et non papier : mesuré, « TU ES ÉLIMINÉ » en clair ne
+ * tenait que 3,53:1, sous le seuil lisible à 12 px. En encre sur #f74058 il
+ * tient 5,08:1.
+ *
+ * Et c'est #f74058, le rouge des plaques mortes, pas le #e23d3d qui traînait
+ * ici : la feuille portait DEUX rouges de mort à quelques degrés l'un de
+ * l'autre, l'un sur les plaques, l'autre sur ce panneau. Une seule couleur
+ * pour une seule idée.
+ */
+.drama--dead-me .drama__eyebrow {
+  background: #f74058;
+  color: var(--ink);
+}
+
+/*
+ * Les équerres suivent la pastille. Elles restaient violettes pendant que
+ * « TU ES ÉLIMINÉ » s'affichait en garance : deux couleurs pour un seul
+ * message. Le cadre entier passe au rouge quand c'est fini pour moi.
+ */
+.drama--dead-me .drama__panel {
+  border-color: color-mix(in srgb, var(--dead) 45%, transparent);
+  background-image:
+    linear-gradient(var(--dead), var(--dead)), linear-gradient(var(--dead), var(--dead)),
+    linear-gradient(var(--dead), var(--dead)), linear-gradient(var(--dead), var(--dead)),
+    linear-gradient(var(--dead), var(--dead)), linear-gradient(var(--dead), var(--dead)),
+    linear-gradient(var(--dead), var(--dead)), linear-gradient(var(--dead), var(--dead));
+}
+
+.drama--me .drama__names {
+  font-size: clamp(17px, 2.4vw, 22px);
+  letter-spacing: 0.12em;
+  color: var(--paper-dim);
+}
+
+.drama--me .drama__reason {
+  font-size: clamp(26px, 5.2vw, 48px);
+  color: var(--paper);
+}
+
+/*
+ * Révélation de la règle unique, pendant le compte à rebours.
+ *
+ * Le brief est une PHRASE, pas un titre : il garde donc une taille de lecture
+ * et une longueur de ligne tenable, là où `.drama__reason` sert normalement à
+ * jeter trois mots en gros ("MAUVAISE CIBLE"). Sans cette reprise, une phrase
+ * de vingt mots s'afficherait en 40 px et deviendrait illisible — l'inverse de
+ * ce qu'on cherche.
+ */
+.drama--rule .drama__reason {
+  font-family: var(--display);
+  font-weight: 500;
+  font-size: clamp(15px, 2.1vw, 20px);
+  letter-spacing: 0;
+  line-height: 1.45;
+  color: var(--paper);
+  max-width: 46ch;
+  margin-left: auto;
+  margin-right: auto;
+}
+
+/*
+ * Le décompte de lancement.
+ *
+ * C'est le seul instant où tout un salon attend la même chose en même temps.
+ * Il s'écrivait « DÉPART · 3 » en 12 px sous le brief — la taille d'une
+ * légende pour le moment le plus partagé du jeu. Un chiffre, en grand, qui
+ * frappe une fois par seconde.
+ */
+.drama--rule .drama__extra {
+  margin-top: var(--sp-3);
+  font-family: var(--display);
+  font-weight: 600;
+  font-size: clamp(40px, 8vw, 72px);
+  line-height: 1;
+  letter-spacing: -0.04em;
+  color: var(--signal-pale);
+  font-variant-numeric: tabular-nums;
+}
+
+.drama--rule .drama__extra.is-tick {
+  animation: countTick 420ms var(--e-punch);
+}
+
+@keyframes countTick {
+  0% {
+    opacity: 0.2;
+    transform: scale(1.45);
+  }
+  55% {
+    opacity: 1;
+    transform: scale(0.97);
+  }
+  100% {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+/*
+ * La victoire.
+ *
+ * Elle se lisait au même gris que la défaite. Le cadre de l'écran s'allume,
+ * une seule fois, et le nom prend l'accent — pas de confettis : le jeu se
+ * regarde à plusieurs, et celui qui a perdu est dans la pièce.
+ */
+#multi-end.is-victory .verdict {
+  animation: winIn var(--d-slow) var(--e-punch);
+}
+
+#multi-end.is-victory .end__head {
+  border-bottom: var(--bd-thin) solid var(--signal);
+  padding-bottom: var(--sp-3);
+}
+
+@keyframes winIn {
+  0% {
+    opacity: 0;
+    transform: scale(0.86);
+    letter-spacing: 0.2em;
+  }
+  100% {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+/*
+ * Rotation : le même panneau, mais il doit se distinguer du départ de match.
+ *
+ * C'est le moment le plus meurtrier du jeu — deux tiers des pertes de vies
+ * venaient d'un changement de règle non vu. Le cadre passe donc en accent
+ * plein, pour qu'on ne puisse pas le confondre avec l'annonce initiale ni le
+ * prendre pour un simple interlude.
+ */
+.drama--rotation .drama__panel {
+  border-color: var(--signal-pale);
+  border-width: 6px;
+}
+
+.drama--rotation .drama__eyebrow {
+  color: var(--ink);
+  background: var(--signal-pale);
+  display: inline-block;
+  padding: 3px 10px;
+}
+
+#timer.is-recharge #timerFill {
+  background: var(--signal);
+}
+
+/* ------------------------------------------------------------------
+   LE FIL DES CHUTES
+
+   « Le joueur doit immédiatement savoir QUI vient de perdre une vie, et
+   pourquoi — sans bloquer la partie. » Le panneau plein cadre fait ce
+   travail pour les morts qui ouvrent une pause ; il ne peut rien pour les
+   autres, et il les arrêterait toutes s'il essayait.
+
+   Une ligne apparaît, tient deux secondes, s'efface. Elle est posée sous le
+   bandeau, du côté opposé à la lecture de la consigne, et ne reçoit aucun
+   clic : on la voit sans avoir à la regarder.
+   ------------------------------------------------------------------ */
+.feed {
+  position: absolute;
+  top: calc(var(--field-top, 120px) + var(--sp-2));
+  right: var(--sp-3);
+  z-index: 7;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 2px;
+  pointer-events: none;
+  /* ~40 % du champ, pas 70 vw : trois lignes à 52 vw mangeaient la moitié
+     droite du terrain. `--field-w` est tenu pour les gouttières ; 40 vw
+     suit la largeur d'écran, plafonnée. */
+  max-width: min(40vw, 200px);
+}
+
+.feed__line {
+  display: flex;
+  align-items: baseline;
+  gap: var(--sp-1);
+  padding: 4px 6px;
+  background: color-mix(in srgb, var(--ink) 88%, transparent);
+  border-left: var(--bd-thin) solid var(--dead);
+  font-size: var(--t-micro);
+  letter-spacing: var(--ls-micro);
+  color: var(--paper-dim);
+  animation: feedIn var(--d-base) var(--e-out);
+}
+
+.feed__line.is-out {
+  animation: feedOut var(--d-base) var(--e-in) forwards;
+}
+
+/* Une élimination n'est pas une vie perdue : le trait s'épaissit. */
+.feed__line.is-elim {
+  border-left-width: var(--bd-frame);
+  background: color-mix(in srgb, var(--dead) 16%, var(--ink));
+}
+
+/* Ma propre chute se distingue de celle des autres, sans crier. */
+.feed__line.is-me {
+  border-left-color: var(--paper);
+  color: var(--paper);
+}
+
+.feed__who {
+  font-family: var(--display);
+  font-weight: 600;
+  font-size: var(--t-micro);
+  letter-spacing: var(--ls-micro);
+  color: var(--paper);
+  white-space: nowrap;
+}
+
+.feed__why {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+@keyframes feedIn {
+  from {
+    opacity: 0;
+    transform: translateX(18px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes feedOut {
+  to {
+    opacity: 0;
+    transform: translateX(12px);
+  }
+}
+

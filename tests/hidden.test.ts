@@ -22,6 +22,7 @@ import { beforeAll, describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
 import { pageHtml } from "./helpers/page";
 import { FICHIERS_CLIENT } from "./helpers/client";
+import { feuille } from "./helpers/styles";
 
 /** Classes pour lesquelles la feuille déclare bien `.classe.hidden`. */
 const masquantes = new Set<string>();
@@ -44,7 +45,7 @@ beforeAll(() => {
   // déclarations en exemple), puis les ouvertures d'at-rules, pour que les
   // règles imbriquées dans un `@media` se lisent comme les autres.
   // Les deux feuilles : `theme.css` porte les composants du parcours.
-  const css = (readFileSync("src/style.css", "utf8") + readFileSync("src/theme.css", "utf8"))
+  const css = (feuille("style") + feuille("theme"))
     .replace(/\/\*[\s\S]*?\*\//g, "")
     .replace(/@[a-z-]+[^{]*\{/g, "");
   for (const [, selecteurs, corps] of css.matchAll(/([^{}]+)\{([^}]*)\}/g)) {

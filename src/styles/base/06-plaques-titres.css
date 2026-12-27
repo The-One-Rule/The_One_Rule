@@ -1,0 +1,735 @@
+/* ------------------------------------------------------------------
+   Plaques joueurs (multijoueur)
+   ------------------------------------------------------------------ */
+/*
+ * Enveloppe plaques / spectateur / emotes.
+ *
+ * `display: contents` : pas de boîte, les trois restent des flex items
+ * de `#app`. C'est ce qui laisse `has-gutters` poser les plaques dans
+ * les colonnes sans changer de HTML.
+ *
+ * Hors colonnes, le calque sort du flux et se pose au bas du champ,
+ * au-dessus du pied — y compris entre 721 px et `has-gutters`, où
+ * `display: contents` laissait les émotes DANS le flex, sous le canvas.
+ * z-index 8 : au-dessus du halo `#heat` (6). pointer-events: none, auto
+ * seulement sur les chips / cibles spectateur / plaques en observation.
+ */
+#liveHud {
+  display: contents;
+}
+
+#app:not(.has-gutters) #liveHud {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: var(--foot-h);
+  z-index: 8;
+  pointer-events: none;
+  overflow: visible;
+}
+
+#app:not(.has-gutters) #liveHud .emotes .chip,
+#app:not(.has-gutters) #liveHud .watchbar__targets .chip {
+  pointer-events: auto;
+}
+
+#app:not(.has-gutters) #liveHud .emotes {
+  flex-wrap: nowrap;
+  justify-content: center;
+  gap: 8px;
+  padding: 8px 10px;
+  overflow-x: auto;
+  overflow-y: hidden;
+  border-top: 0;
+  background: color-mix(in srgb, var(--ink) 88%, transparent);
+}
+
+#app:not(.has-gutters) #liveHud .emotes .chip {
+  flex: 0 0 auto;
+  min-width: var(--tap);
+  min-height: var(--tap);
+  padding: 0;
+  font-size: 22px;
+  letter-spacing: 0;
+  line-height: 1;
+}
+
+#app:not(.has-gutters) #liveHud .watchbar {
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  overflow-y: hidden;
+  border-top: 0;
+  background: color-mix(in srgb, var(--ink) 88%, transparent);
+}
+
+#app:not(.has-gutters) #liveHud .watchbar__targets {
+  flex-wrap: nowrap;
+}
+
+.plates {
+  flex: 0 0 auto;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 8px var(--gap);
+  border-top: 1px solid var(--line);
+  background: var(--ink-2);
+}
+
+.plates__col {
+  display: contents;
+}
+
+.plates.hidden {
+  display: none;
+}
+
+#app.has-gutters .plates.hidden {
+  display: none;
+}
+
+.plates--compact .plate {
+  flex: 1 1 84px;
+  min-width: 76px;
+  max-width: 132px;
+  padding: 6px 8px;
+}
+
+/*
+ * ⚠️ LA REGLE DE CHACUN RESTE VISIBLE, MEME EN BANDEAU — et c'est GRATUIT.
+ *
+ * Elle etait masquee des que les plaques passaient en bandeau (donc sur tout
+ * telephone), pour economiser de la hauteur : la taille du champ est du
+ * gameplay (n°10), et chaque pixel rendu au bandeau est un pixel pris au
+ * terrain. La precaution etait juste dans son intention et fausse en fait.
+ *
+ * Mesure a 375 x 812, quatre plaques : bandeau 60 px et canvas 524 px, que la
+ * regle soit affichee ou non. Elle tient dans la hauteur DEJA reservee par la
+ * plaque — le masquage ne rendait donc rien du tout, et coutait la seule chose
+ * qui distingue deux joueurs du meme salon.
+ *
+ * C'est aussi ce que montre la maquette telephone : « TOI · LES ANGLES »,
+ * « SACHA · L'AZUR · PIEGE ! ». Sans elle, une plaque ne dit que des vies.
+ *
+ * Elle s'ellipse plutot que de replier la plaque : a quatre par ligne on
+ * dispose d'environ 84 px, et un nom de regle est un repere, pas une lecture.
+ */
+#app:not(.has-gutters) .plates--compact .plate__rule {
+  font-size: 11px;
+  letter-spacing: 0.08em;
+  min-height: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.plates--compact .plate__name {
+  font-size: 12px;
+}
+
+#app.has-gutters .plates {
+  position: absolute;
+  top: var(--field-top);
+  left: 0;
+  right: 0;
+  height: var(--field-h);
+  display: block;
+  padding: 0;
+  border-top: 0;
+  background: none;
+  /* pur affichage : un clic destiné à la scène ne doit pas mourir sur une
+     plaque, sinon la zone jouable change de forme selon le nombre de joueurs */
+  pointer-events: none;
+}
+
+/*
+ * Observation : les plaques se cliquent pour ouvrir le motif. Le conteneur
+ * reste `none` — un clic dans le vide entre deux plaques atteint la scène,
+ * qui n'envoie plus d'input (`canAct` est faux).
+ */
+#app.has-gutters.is-observe .plate {
+  pointer-events: auto;
+  cursor: pointer;
+}
+
+#app.is-observe .plate {
+  pointer-events: auto;
+  cursor: pointer;
+}
+
+#app.is-observe #timer {
+  visibility: hidden;
+}
+
+#app.has-gutters .plates__col {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: var(--gutter-w);
+  padding: 0 10px;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 8px;
+  overflow: hidden;
+}
+
+#app.has-gutters #platesL {
+  left: 0;
+}
+
+#app.has-gutters #platesR {
+  right: 0;
+}
+
+#app.has-gutters .plate {
+  flex: 0 1 auto;
+  min-height: 0;
+  max-width: none;
+}
+
+.watchbar {
+  flex: 0 0 auto;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 6px var(--gap);
+  border-top: 1px solid var(--line);
+  background: var(--ink);
+}
+
+.watchbar.hidden {
+  display: none;
+}
+
+.emotes {
+  flex: 0 0 auto;
+  display: flex;
+  flex-wrap: wrap;
+  /* 8 px minimum entre deux cibles : en dessous, un pouce en active deux. */
+  gap: 8px;
+  padding: 8px var(--gap);
+  border-top: 1px solid var(--line);
+}
+
+.emotes.hidden {
+  display: none;
+}
+
+.emotes .chip:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+/*
+ * Les emotes sont la SEULE expression disponible en pleine manche sur
+ * téléphone — le chat y est coupé, et c'est délibéré. Elles avaient pourtant
+ * l'apparence d'un réglage : même chip, même gris, aucune réaction.
+ *
+ * Elles gardent leur discrétion au repos, parce qu'elles bordent le champ de
+ * jeu, mais elles répondent : c'est un geste social, il doit s'entendre.
+ */
+.emotes .chip {
+  background: var(--ink-2);
+  border-color: var(--line);
+  transition:
+    border-color var(--d-snap) linear,
+    color var(--d-snap) linear,
+    transform var(--d-snap) var(--e-out);
+}
+
+.emotes .chip:hover:not(:disabled),
+.emotes .chip:focus-visible {
+  border-color: var(--signal);
+  color: var(--signal-pale);
+}
+
+.emotes .chip:active:not(:disabled) {
+  transform: scale(0.92);
+  background: var(--signal);
+  color: var(--ink);
+}
+
+/*
+ * La barre du spectateur.
+ *
+ * Quelqu'un qui regarde n'a AUCUN autre repère : il ne joue pas, son pied ne
+ * lui parle pas de lui, et la scène qu'il voit est celle d'un autre. « JE
+ * REGARDE » était écrit au même gris que le reste, et la cible suivie ne se
+ * distinguait des autres que par une bordure claire. Il faut d'abord savoir
+ * qu'on est spectateur, ensuite de qui.
+ */
+.watchbar__label {
+  font-size: var(--t-micro);
+  letter-spacing: var(--ls-intitule);
+  color: var(--ink);
+  background: var(--signal);
+  padding: 4px var(--sp-2);
+}
+
+.watchbar__targets {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.watchbar__targets .chip {
+  cursor: pointer;
+}
+
+/* La cible suivie est PLEINE : c'est l'écran qu'on est en train de regarder,
+   pas une option parmi d'autres. */
+.watchbar__targets .chip.is-on {
+  border-color: var(--paper);
+  background: var(--paper);
+  color: var(--ink);
+}
+
+.plate__head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.plate__glyph,
+.lobbyrow__glyph {
+  flex: 0 0 auto;
+  display: flex;
+  line-height: 0;
+}
+
+.plate__glyph svg,
+.lobbyrow__glyph svg {
+  display: block;
+}
+
+.plate {
+  position: relative;
+  flex: 1 1 150px;
+  /*
+   * Suit la typographie, et calé sur le PIRE nom de règle du pool multi —
+   * mesuré, pas estimé : « L'ACCÉLÉRATION » occupe 124 px à 12 px avec
+   * 0,14em d'interlettrage, plus 20 px de marge intérieure. 150 laisse six
+   * pixels. « LE DALTONIEN », qui semblait le cas limite, n'en fait que 107.
+   *
+   * ATTENTION — cette valeur est lue par src/render/layout.ts : une colonne
+   * plus étroite que `min-width + 20` rogne la plaque, puisque la colonne est
+   * en overflow hidden. Les deux nombres doivent bouger ensemble.
+   */
+  min-width: 150px;
+  max-width: 210px;
+  border: 1px solid var(--line);
+  padding: 8px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  color: var(--paper-dim);
+  transition:
+    border-color 120ms linear,
+    background-color 120ms linear,
+    color 120ms linear;
+}
+
+/*
+ * MA plaque.
+ *
+ * Elle ne se distinguait que par une bordure claire, au milieu de neuf autres
+ * cadres identiques : à dix joueurs, retrouver la sienne demandait de lire les
+ * noms — en pleine manche, personne ne le fait. Un onglet plein sur le flanc
+ * la désigne d'un coup d'œil, et il ne coûte aucune place puisqu'il vit dans
+ * la bordure.
+ */
+.plate--me {
+  border-color: var(--paper);
+  color: var(--paper);
+  border-left-width: var(--bd-frame);
+}
+
+.plate--live {
+  border-color: var(--paper-dim);
+}
+
+/*
+ * Verdicts de manche — ils PRIMENT sur les états durables.
+ *
+ * Écrits en `.plate.plate--ok` plutôt que `.plate--ok` : deux classes contre
+ * une, donc ils l'emportent sur `--me`, `--out` et `--rookie` où qu'elles
+ * soient déclarées. Sans cela, la règle dépendrait de l'ordre du fichier — et
+ * c'est exactement ce qui privait un débutant de son liseré vert, puisque
+ * `.plate--rookie` est déclaré plus bas.
+ */
+.plate.plate--ok {
+  border-color: #40f7c0;
+  background: color-mix(in srgb, #40f7c0 12%, transparent);
+  color: var(--paper);
+}
+
+.plate.plate--trap {
+  border-color: var(--signal);
+  background: color-mix(in srgb, var(--signal) 16%, transparent);
+  color: var(--signal-pale);
+}
+
+.plate.plate--dead {
+  border-color: #f74058;
+  background: #f74058;
+  color: var(--ink);
+  animation: plateShake 0.38s cubic-bezier(0.2, 0.9, 0.3, 1);
+}
+
+.plate--idle {
+  border-color: var(--line);
+  color: var(--paper-dim);
+  opacity: 0.55;
+}
+
+.plate--out {
+  border-color: var(--line);
+  color: var(--line);
+  text-decoration: line-through;
+}
+
+.plate__emote {
+  position: absolute;
+  bottom: calc(100% + 4px);
+  left: 50%;
+  transform: translateX(-50%);
+  white-space: nowrap;
+  border: 1px solid var(--signal);
+  background: var(--ink);
+  color: var(--signal-pale);
+  font-family: var(--display);
+  font-weight: 600;
+  font-size: 22px;
+  letter-spacing: 0;
+  line-height: 1;
+  padding: 4px 6px;
+  opacity: 0;
+  pointer-events: none;
+  z-index: 2;
+}
+
+.plate__emote.is-on {
+  animation: emotePop 900ms cubic-bezier(0.2, 0.9, 0.3, 1) forwards;
+}
+
+@keyframes emotePop {
+  0% {
+    opacity: 0;
+    transform: translateX(-50%) translateY(6px);
+  }
+  18% {
+    opacity: 1;
+    transform: translateX(-50%) translateY(0);
+  }
+  70% {
+    opacity: 1;
+    transform: translateX(-50%) translateY(0);
+  }
+  100% {
+    opacity: 0;
+    transform: translateX(-50%) translateY(-4px);
+  }
+}
+
+.plate__name {
+  font-family: var(--display);
+  font-weight: 600;
+  font-size: 13px;
+  letter-spacing: 0.08em;
+  color: inherit;
+}
+
+/*
+ * La règle unique de l'adversaire.
+ *
+ * C'est LE spectacle du mode : « un piège est personnel, et les autres le
+ * voient venir ». Elle était à 9 px avec 0,18em d'interlettrage, à lire en
+ * vision périphérique pendant qu'on balaie une grille en une seconde et demie.
+ * Autant ne pas l'afficher.
+ */
+.plate__rule {
+  font-size: 12px;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  min-height: 1.2em;
+  color: var(--signal-pale);
+}
+
+.plate--out .plate__rule,
+.plate--idle .plate__rule {
+  color: inherit;
+}
+
+/* EN LIGNE : en bloc, un nom trop long serait tranché net au lieu de finir par « … ». */
+.plate__rule-text {
+  display: inline;
+}
+
+.plate__row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 2px;
+}
+
+.plate__lives,
+.lifedots {
+  display: flex;
+  gap: 4px;
+}
+
+.lifedots {
+  display: inline-flex;
+}
+
+/*
+ * Les vies : 9 px de côté, pour l'information qu'on consulte le plus souvent
+ * en pleine manche et la seule qui dise si l'on peut se permettre une erreur.
+ * Onze, et un trait de 2 px — elles se comptent maintenant en vision
+ * périphérique, sans quitter la grille des yeux.
+ */
+.plate__lives i,
+.lifedots i {
+  width: 11px;
+  height: 11px;
+  border: var(--bd-thin) solid currentColor;
+  display: block;
+}
+
+.plate__lives i.is-on,
+.lifedots i.is-on {
+  background: currentColor;
+}
+
+.plate__score {
+  font-variant-numeric: tabular-nums;
+  font-size: 12px;
+  letter-spacing: 0.12em;
+}
+
+.plate__streak {
+  font-variant-numeric: tabular-nums;
+  font-size: 12px;
+  letter-spacing: 0.1em;
+  color: var(--signal-pale);
+  min-width: 0;
+}
+
+.plate__streak:not(.is-on) {
+  display: none;
+}
+
+/*
+ * Première partie, annoncée.
+ *
+ * Un handicap caché se découvre, et il transforme alors une victoire en
+ * fraude. Affiché, il fait l'inverse : il dit au salon « celui-là débute »,
+ * ce qui change la lecture de ses erreurs — et c'est aussi la seule protection
+ * contre l'abus, le serveur n'ayant aucun moyen de vérifier la déclaration.
+ */
+.plate--rookie {
+  border-color: var(--signal);
+}
+
+.plate--rookie::before {
+  content: "1RE PARTIE";
+  position: absolute;
+  top: -1px;
+  right: -1px;
+  padding: 2px 6px;
+  font-family: var(--mono);
+  font-size: 11px;
+  letter-spacing: 0.12em;
+  color: var(--ink);
+  background: var(--signal);
+}
+
+/* En colonnes serrées, la mention mangerait le nom : le liseré suffit. */
+.plates--compact .plate--rookie::before {
+  content: "1RE";
+}
+
+#app:not(.has-gutters) .plates--compact .plate__react {
+  display: none;
+}
+
+/*
+ * LES TITRES DU MATCH — quatre CARTES, deux par rangée.
+ *
+ * C'était quatre bandes pleine largeur, chacune sur une ligne : label à
+ * gauche, valeur au milieu, nom poussé à droite par un `margin-left: auto`.
+ * Lisible sur un bureau, mais sur 375 px les trois parts se replient et la
+ * distinction se lit en trois temps au lieu d'un.
+ *
+ * La maquette téléphone en fait des cartes : l'intitulé, le NOM en évidence,
+ * la valeur qui le justifie — un objet qu'on lit d'un coup, et quatre objets
+ * qui se comparent d'un coup d'œil. C'est le bon format pour ce que sont ces
+ * titres : un palmarès, pas une liste de mesures.
+ */
+.titles {
+  margin: 18px 0 8px;
+  display: grid;
+  /* ⚠️ `minmax(0, 1fr)` et pas `1fr` : le minimum d'une piste `1fr` est le
+     `min-content` de son contenu, et « réaction médiane 412 ms » ferait alors
+     sortir la carte de la colonne. Le dépôt a déjà payé exactement ça. */
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.titles.hidden {
+  display: none;
+}
+
+/* Une distinction = une carte : intitulé, nom, puis ce qui la justifie. */
+.titles__row {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  padding: var(--sp-2) var(--sp-3);
+  background: color-mix(in srgb, var(--ink-2) 75%, transparent);
+  border: none;
+  border-left: var(--bd-frame) solid color-mix(in srgb, var(--signal) 55%, transparent);
+  min-width: 0;
+}
+
+/*
+ * ⚠️ L'ORDRE EST POSÉ SUR LES TROIS ENFANTS, JAMAIS SUR UN SEUL.
+ *
+ * Le DOM les produit dans l'ordre intitulé / valeur / nom ; la carte les lit
+ * intitulé / nom / valeur. Un `order` sur le seul élément à déplacer laisserait
+ * les deux autres à `order: 0`, donc DEVANT lui — la faute que ce dépôt a déjà
+ * payée deux fois, dont une sur le titre du salon.
+ */
+.titles__label {
+  order: 1;
+}
+
+.titles__who {
+  order: 2;
+}
+
+.titles__value {
+  order: 3;
+}
+
+.titles__label {
+  font-size: var(--t-intitule);
+  letter-spacing: var(--ls-intitule);
+  color: var(--signal-pale);
+  /* `min-width: 14ch` alignait les colonnes d'une bande ; dans une carte, il
+     ne fait que forcer une largeur que la grille doit décider. */
+}
+
+/* Ce qui JUSTIFIE le titre : une mesure, donc discrète et alignée. */
+.titles__value {
+  font-family: var(--mono);
+  font-size: var(--t-micro);
+  letter-spacing: 0.04em;
+  color: var(--paper-dim);
+  font-variant-numeric: tabular-nums;
+  /* Une mesure peut être longue (« réaction médiane 412 ms ») : elle se replie
+     dans sa carte plutôt que de l'élargir. */
+  white-space: normal;
+}
+
+/* LE NOM porte la carte : c'est lui qu'on cherche dans un palmarès. */
+.titles__who {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-family: var(--display);
+  font-weight: 600;
+  font-size: 17px;
+  letter-spacing: -0.01em;
+  color: var(--paper);
+  min-width: 0;
+}
+
+.titles__name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+@keyframes glyphFall {
+  from {
+    transform: translateY(0) rotate(0deg);
+    opacity: 1;
+  }
+  to {
+    transform: translateY(16px) rotate(-16deg);
+    opacity: 0.15;
+  }
+}
+
+.plate--dead .plate__glyph svg {
+  animation: glyphFall 380ms cubic-bezier(0.4, 0, 0.9, 0.6) forwards;
+}
+
+/*
+ * Les duos, en mode ÉQUIPES.
+ *
+ * Deux plaques du même liseré forment une équipe et partagent leur réserve.
+ * Le repère est indispensable, pas décoratif : les partenaires affichent le
+ * MÊME nombre de vies, et sans marque visible un joueur qui perd une vie sans
+ * avoir rien fait croirait à un bug plutôt qu'à une faute de son binôme.
+ *
+ * Cinq teintes pour cinq duos — le maximum d'un salon de dix. Elles sont
+ * empruntées aux pièces du jeu, dont le joueur connaît déjà le vocabulaire, et
+ * n'entrent en concurrence ni avec l'accent (réservé à la règle unique) ni
+ * avec le rouge de la mort, qui garde la priorité par spécificité.
+ */
+.plate[class*="is-equipe-"] {
+  border-left-width: var(--bd-alert);
+}
+.plate.is-equipe-0 {
+  border-left-color: #f2c14e;
+}
+.plate.is-equipe-1 {
+  border-left-color: #4c8df6;
+}
+.plate.is-equipe-2 {
+  border-left-color: #31c48d;
+}
+.plate.is-equipe-3 {
+  border-left-color: #c96ce8;
+}
+.plate.is-equipe-4 {
+  border-left-color: #f28c4e;
+}
+
+/* L'élimination est un état, pas une animation : il doit rester lisible
+   longtemps après que le mouvement soit terminé. */
+.plate--out .plate__glyph svg {
+  opacity: 0.3;
+  filter: grayscale(1);
+  transform: translateY(16px) rotate(-16deg);
+}
+
+@keyframes plateShake {
+  0%,
+  100% {
+    transform: translateX(0);
+  }
+  20% {
+    transform: translateX(-4px);
+  }
+  40% {
+    transform: translateX(4px);
+  }
+  60% {
+    transform: translateX(-3px);
+  }
+  80% {
+    transform: translateX(2px);
+  }
+}
+

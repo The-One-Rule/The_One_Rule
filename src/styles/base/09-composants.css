@@ -1,0 +1,898 @@
+#multi-end.is-solo .end__titles {
+  display: none;
+}
+
+/*
+ * L'annonce de la règle unique.
+ *
+ * Le brief est le seul écran qu'on ne relit pas : il passe une fois, et ce
+ * qu'il annonce gouverne les quarante manches suivantes. Au format commun,
+ * le nom de la règle occupait 46 px au milieu de 1280 — la même taille qu'un
+ * titre de sous-écran. Il ne s'élargit pas pour autant : une annonce se
+ * grandit, elle ne s'étale pas.
+ */
+/*
+ * Le plafond est mesuré, pas choisi : la colonne fait 560 px et le nom le plus
+ * long du catalogue (LA MAIN GAUCHE) en occupe 499 à cette taille. À 64 px il
+ * en prenait 532 — ça tenait, avec 28 px de marge pour toute la suite du
+ * catalogue. Un nom qui déborde ne se coupe pas, il sort de l'écran.
+ */
+/*
+ * L'annonce de la règle, en solo.
+ *
+ * C'est le dernier écran avant la partie, et le seul moment où le joueur peut
+ * lire sa contrainte sans pression. Il ressemblait à un titre de page. Il
+ * devient une PLAQUE : hachures de chantier, filets haut et bas, le nom au
+ * centre. La même signalétique que le bandeau de jeu, pour qu'on reconnaisse
+ * en partie ce qu'on a lu ici.
+ */
+.rulename--hero {
+  position: relative;
+  margin-top: var(--sp-3);
+  padding: var(--sp-3) 0;
+  font-size: clamp(34px, 6.4vw, 60px);
+  border-top: var(--bd-thin) solid color-mix(in srgb, var(--signal) 55%, transparent);
+  border-bottom: var(--bd-thin) solid color-mix(in srgb, var(--signal) 55%, transparent);
+  background:
+    repeating-linear-gradient(-45deg, var(--signal) 0 5px, transparent 5px 10px) 0 0 / 100% 4px no-repeat,
+    repeating-linear-gradient(-45deg, var(--signal) 0 5px, transparent 5px 10px) 0 100% / 100% 4px no-repeat;
+  text-shadow: 0 0 40px rgba(207, 201, 242, 0.3);
+  animation: heroIn var(--d-slow) var(--e-punch);
+}
+
+@keyframes heroIn {
+  from {
+    opacity: 0;
+    letter-spacing: 0.14em;
+  }
+  to {
+    opacity: 1;
+    letter-spacing: -0.03em;
+  }
+}
+
+.brief__meme {
+  margin: 0 0 8px;
+  font-family: var(--mono);
+  font-size: var(--t-etiquette);
+  letter-spacing: 0.2em;
+  color: var(--signal-pale);
+}
+
+.brief__meme.hidden {
+  display: none;
+}
+
+.brief .lede {
+  margin-top: 24px;
+}
+
+.lede {
+  margin: 20px auto 0;
+  max-width: 46ch;
+  font-size: var(--t-lire);
+  letter-spacing: var(--ls-lire);
+  line-height: 1.7;
+  color: var(--paper-dim);
+  /* Six lignes centrées, ragées des deux côtés : chaque retour à la ligne
+     déplace le point de départ du regard. `pretty` équilibre les fins de
+     ligne là où le navigateur le sait faire, et ne coûte rien ailleurs. */
+  text-wrap: pretty;
+}
+
+/*
+ * Le paragraphe qui enseigne le jeu.
+ *
+ * C'est la première chose lue après le logo, et la seule qui explique la
+ * règle du jeu à quelqu'un qui arrive. Centré, il flottait. Il se cale à
+ * gauche, sous les mêmes hachures que le logo : le bloc de marque devient
+ * une seule pièce signée, et le regard a un bord où revenir à chaque ligne.
+ */
+.home__brand .lede {
+  text-align: left;
+  padding: var(--sp-3) var(--sp-4);
+  padding-left: calc(var(--sp-4) + 6px);
+  background:
+    repeating-linear-gradient(-45deg, var(--signal) 0 5px, transparent 5px 10px) 0 0 / 6px 100% no-repeat,
+    color-mix(in srgb, var(--ink-2) 65%, transparent);
+}
+
+.lede b {
+  color: var(--paper);
+  font-weight: 400;
+}
+
+.warn {
+  margin-top: 16px;
+  font-size: var(--t-micro);
+  letter-spacing: var(--ls-micro);
+  color: var(--signal-pale);
+}
+
+.warn.hidden {
+  display: none;
+}
+
+/* Vidée de son texte, elle gardait sa marge. Voir la note sur `.settings`. */
+.fineprint.hidden {
+  display: none;
+}
+
+.fineprint {
+  margin-top: 22px;
+  font-size: var(--t-micro);
+  letter-spacing: var(--ls-micro);
+  color: var(--paper-dim);
+}
+
+.fineprint b {
+  color: var(--paper);
+}
+
+/* Boutons */
+.btnrow {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  justify-content: center;
+  margin-top: 26px;
+}
+
+.btnrow--tight {
+  margin-top: 14px;
+}
+
+/*
+ * Les boutons.
+ *
+ * Ils étaient transparents, cerclés d'un trait d'un pixel : posés sur le fond,
+ * sans surface propre, ils ressemblaient à des liens encadrés. Un bouton de
+ * jeu est un OBJET — il a une face, une épaisseur, et il s'enfonce quand on
+ * appuie dessus.
+ *
+ * Toujours aucun arrondi, aucun dégradé : le relief vient d'un fond, d'un
+ * liseré clair en haut et d'un déplacement d'un pixel. C'est assez.
+ */
+.btn {
+  position: relative;
+  font-family: var(--mono);
+  /* Un libellé de bouton est un mot qu'on lit d'un bloc, pas une enseigne
+     à épeler : l'écartement descend de 0,2em à celui du texte courant. */
+  font-size: var(--t-base);
+  letter-spacing: var(--ls-base);
+  color: var(--paper);
+  background: var(--ink-2);
+  border: var(--bd-hair) solid var(--line);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06);
+  padding: 12px 20px;
+  min-height: var(--tap);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  /* Supprime le délai de 300 ms et le zoom au double-tap sur mobile. */
+  touch-action: manipulation;
+  transition:
+    background var(--d-fast) linear,
+    color var(--d-fast) linear,
+    border-color var(--d-fast) linear,
+    transform var(--d-snap) var(--e-out);
+}
+
+/*
+ * Retour au doigt. Le surlignage natif est désactivé globalement
+ * (-webkit-tap-highlight-color), donc sans cet état un appui ne produit
+ * strictement rien tant que l'action n'a pas abouti — et l'utilisateur
+ * ré-appuie, croyant avoir raté.
+ */
+.btn:active {
+  background: var(--line);
+  transform: translateY(1px);
+  box-shadow: none;
+}
+
+/*
+ * Le focus clavier ne doit pas se confondre avec le survol. Les deux
+ * inversent le bouton, mais seul le focus porte l'anneau — sinon un joueur au
+ * clavier ne peut pas distinguer « ma souris passe dessus » de « c'est ici que
+ * ma touche Entrée va agir ». L'`outline: none` d'origine annulait justement
+ * la seule marque qui les séparait.
+ */
+.btn:hover,
+.btn:focus-visible {
+  background: var(--paper);
+  border-color: var(--paper);
+  color: var(--ink);
+}
+
+/*
+ * L'action principale d'un écran.
+ *
+ * Elle ne portait qu'une bordure claire, exactement comme un bouton survolé :
+ * sur un écran de fin qui en aligne quatre, rien ne disait lequel on venait
+ * chercher. Elle est PLEINE — c'est la seule surface claire de l'écran, on ne
+ * peut pas la manquer, et le contraste inversé la sépare de tout le reste.
+ */
+.btn--primary {
+  background: var(--paper);
+  border-color: var(--paper);
+  color: var(--ink);
+  /* L'ombre DECALEE d'un module, sans flou : le vocabulaire de la couche
+     pixel, applique au seul bouton qu'on vient chercher. Une ombre floue
+     jurerait avec des angles droits. */
+  box-shadow: 4px 4px 0 color-mix(in srgb, var(--signal) 45%, transparent);
+}
+
+.btn--primary:active {
+  /* Le bouton s'enfonce DANS son ombre : elle disparait, il descend d'autant.
+     C'est le meme geste qu'un objet qu'on presse, sans une seule transition. */
+  box-shadow: none;
+  transform: translate(4px, 4px);
+}
+
+.btn--primary:hover,
+.btn--primary:focus-visible {
+  background: var(--signal-pale);
+  border-color: var(--signal-pale);
+  color: var(--ink);
+}
+
+/*
+ * LE BATTEMENT DE LECTURE : le bouton devient le rebours.
+ *
+ * Mesure avant correction : 50 ms entre COMMENCER et la premiere consigne. Le
+ * joueur lisait le nom de sa regle, cliquait, et se retrouvait sous une fenetre
+ * d'une seconde et demie sans avoir eu le temps de la retenir — rapporte comme
+ * « jete dans la fosse aux lions ». Le multijoueur donnait deja 4500 ms pour ca.
+ *
+ * Le brief RESTE a l'ecran pendant ce temps : la regle y est en grand avec son
+ * explication. Le bouton porte le decompte, donc rien ne se deplace — le
+ * regard reste ou il doit etre, sur la regle, et pas sur un panneau qui arrive.
+ *
+ * `:disabled` est neutralise ici : le bouton n'est pas indisponible, il
+ * COMPTE. Le griser dirait « rate », alors qu'il dit « tiens-toi pret ».
+ */
+.btn--lecture,
+.btn--lecture:disabled {
+  background: var(--signal);
+  border-color: var(--signal);
+  color: var(--ink);
+  opacity: 1;
+  cursor: default;
+  font-variant-numeric: tabular-nums;
+  /* Le chiffre est seul sur le bouton : il peut etre lu d'un coup d'oeil
+     peripherique pendant qu'on relit la regle au-dessus. */
+  font-size: var(--t-lire);
+  letter-spacing: 0.08em;
+}
+
+.btn--primary:active {
+  background: var(--signal);
+  color: var(--ink);
+}
+
+/* Un bouton fantôme est une porte de sortie : présent, jamais concurrent. */
+.btn--ghost {
+  color: var(--paper-dim);
+  background: none;
+  border-color: transparent;
+  box-shadow: none;
+  padding: 11px 14px;
+}
+
+/*
+ * Un bouton discret reste un bouton : « MUSIQUE : ON » se touche autant que
+ * « RUN DU JOUR ». La discrétion est une affaire de contraste, jamais de
+ * surface tactile.
+ */
+.btn--ghost {
+  min-height: var(--tap);
+}
+
+.btn:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.btn:disabled:hover {
+  background: none;
+  color: var(--paper-dim);
+  border-color: var(--line);
+}
+
+.btn.hidden {
+  display: none;
+}
+
+/*
+ * LANCER LA PARTIE.
+ *
+ * Le seul bouton du site qui termine une attente à plusieurs : tout le salon
+ * le regarde en même temps. Il prend toute la largeur de sa colonne et le
+ * double de la hauteur d'un bouton ordinaire — non pas parce qu'il est
+ * important en soi, mais parce qu'il est la dernière chose à faire, et qu'on
+ * le cherche du regard en parlant à quelqu'un d'autre.
+ *
+ * Il n'est PAS `--primary` : la surface claire du salon est déjà prise par le
+ * réglage sélectionné, et deux pleins se disputeraient l'œil. Un cadre à
+ * l'accent, sur fond sombre, se distingue sans entrer en concurrence.
+ */
+.btn--launch {
+  display: block;
+  width: 100%;
+  padding: 18px 20px;
+  background: color-mix(in srgb, var(--signal) 12%, var(--ink-2));
+  border: var(--bd-frame) solid var(--signal);
+  color: var(--paper);
+  font-size: var(--t-lire);
+  letter-spacing: 0.12em;
+}
+
+.btn--launch:hover,
+.btn--launch:focus-visible {
+  background: var(--signal);
+  border-color: var(--signal);
+  color: var(--ink);
+}
+
+.btn--launch:active {
+  background: var(--signal-pale);
+  color: var(--ink);
+}
+
+/*
+ * Cartes de mode.
+ *
+ * Un bouton disait « RUN DU JOUR » sans dire qu'il s'agissait d'un essai
+ * unique : un nouveau venu l'a cliqué en arrivant et a brûlé sa journée sans
+ * comprendre. Une carte porte le nom, ce que le mode engage, et son état du
+ * moment — trois choses qu'un libellé ne peut pas tenir.
+ *
+ * Alignées à gauche : ce sont des phrases, et une phrase centrée sur trois
+ * lignes se lit mal. Le reste de l'écran garde la signalétique centrée.
+ */
+.cards {
+  display: grid;
+  /* 10 px collait les quatre modes en un bloc unique ; 16 px les separe. */
+  gap: var(--sp-3);
+  text-align: left;
+}
+
+.card {
+  position: relative;
+  display: block;
+  width: 100%;
+  background: none;
+  border: var(--bd-hair) solid var(--line);
+  border-left: var(--bd-thin) solid var(--line);
+  padding: var(--sp-3) var(--sp-3);
+  min-height: var(--tap);
+  cursor: pointer;
+  text-align: left;
+  touch-action: manipulation;
+  transition:
+    border-color var(--d-fast) linear,
+    background var(--d-fast) linear,
+    transform var(--d-fast) var(--e-out);
+}
+
+.card:hover:not(:disabled),
+.card:focus-visible {
+  border-color: var(--paper);
+  background: var(--ink-2);
+}
+
+/* Une carte de mode est une porte : on doit sentir qu'elle s'ouvre. */
+.card:hover:not(:disabled) {
+  transform: translateX(3px);
+}
+
+.card:active:not(:disabled) {
+  transform: translateX(1px);
+  background: var(--ink-2);
+}
+
+/*
+ * L'action évidente du moment — une seule à la fois, voir `renderHome()`.
+ *
+ * Elle ne se distinguait que par une bordure claire d'un pixel, au milieu de
+ * trois cartes identiques. Un joueur qui arrive sur le jeu ne sait pas par où
+ * commencer : rapporté à chaque playtest. Le liseré d'accent la désigne sans
+ * un mot de plus, et c'est le seul endroit de l'accueil où `--signal`
+ * apparaît, donc il ne se confond avec rien.
+ */
+.card--primary {
+  border-color: var(--paper);
+  border-left-color: var(--signal);
+  border-left-width: var(--bd-frame);
+  background: var(--ink-2);
+}
+
+/* Les cartes se posent l'une après l'autre : l'œil suit l'ordre de lecture
+   au lieu de recevoir trois blocs d'un coup. */
+.cards .card {
+  animation: cardIn var(--d-slow) var(--e-out) backwards;
+}
+
+.cards .card:nth-child(2) {
+  animation-delay: 70ms;
+}
+.cards .card:nth-child(3) {
+  animation-delay: 140ms;
+}
+.cards .card:nth-child(4) {
+  animation-delay: 210ms;
+}
+
+@keyframes cardIn {
+  from {
+    opacity: 0;
+    transform: translateX(-14px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+.card__title {
+  display: block;
+  font-family: var(--mono);
+  font-size: 15px;
+  /* Un titre de carte porte encore de l'écartement — c'est une enseigne —
+     mais moins qu'avant : à 0,2em, « MULTIJOUEUR » se lisait en syllabes. */
+  letter-spacing: 0.12em;
+  color: var(--paper);
+}
+
+.card__desc {
+  display: block;
+  margin-top: 7px;
+  font-family: var(--display);
+  font-size: var(--t-lire);
+  font-weight: 500;
+  line-height: 1.5;
+  letter-spacing: var(--ls-lire);
+  color: var(--paper-dim);
+  /* La mesure de lecture, quelle que soit la largeur disponible. */
+  max-width: 48ch;
+}
+
+.card__desc b {
+  color: var(--paper);
+  font-weight: 600;
+}
+
+.card__state {
+  display: block;
+  font-family: var(--mono);
+  font-size: var(--t-petit);
+  letter-spacing: var(--ls-petit);
+  color: var(--signal-pale);
+}
+
+.card__state:not(:empty) {
+  margin-top: 9px;
+}
+
+.card:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.card:disabled:hover {
+  border-color: var(--line);
+}
+
+.card.hidden {
+  display: none;
+}
+
+/*
+ * Réglages.
+ *
+ * Ils étaient dans la même rangée que « CARNET DES RÈGLES », donc au même
+ * poids qu'un contenu à découvrir, lui-même au même poids qu'un mode de jeu.
+ * Un écran où huit boutons se ressemblent ne dit plus lequel choisir.
+ *
+ * On les sépare par un filet et on les rétrécit — mais la surface tactile
+ * reste entière : la discrétion se joue sur le contraste, jamais sur la cible.
+ */
+.prefs {
+  margin-top: 22px;
+  padding-top: 14px;
+  border-top: 1px solid var(--line);
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+}
+
+/* Puces d'état */
+.strip {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+  margin-top: 22px;
+}
+
+.chip {
+  border: var(--bd-hair) solid var(--line);
+  padding: 7px 12px;
+  font-size: var(--t-petit);
+  letter-spacing: var(--ls-petit);
+  color: var(--paper-dim);
+  /*
+   * Sans fond déclaré, un `<button>` prend celui du système : mesuré à
+   * `rgb(240,240,240)` sur Windows, sous un texte en `--paper`
+   * (239,234,224) — donc illisible. Les `<span class="chip">` de l'accueil
+   * n'avaient rien, eux, ce qui a caché le défaut : seuls les chips
+   * ACTIONNABLES étaient touchés, c'est-à-dire les emotes, la sourdine,
+   * l'exclusion, les cibles spectateur et tous les réglages.
+   *
+   * Le fond est désormais `--ink-2` plutôt que rien : une puce est une petite
+   * surface posée sur l'écran, pas un mot cerclé de gris.
+   */
+  background: var(--ink-2);
+}
+
+/*
+ * Les puces ACTIONNABLES seulement.
+ *
+ * `.chip` sert aussi aux puces d'état de l'accueil (série, quêtes), qui ne se
+ * cliquent pas : les agrandir toutes gonflerait l'écran d'accueil sans rien
+ * rendre plus atteignable. Tous les chips interactifs du projet sont des
+ * `<button>` — emotes, réglages du salon, cibles spectateur, sourdine,
+ * exclusion — donc le sélecteur les couvre exactement, sans liste à tenir.
+ */
+button.chip {
+  min-height: var(--tap);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 7px 14px;
+  cursor: pointer;
+  touch-action: manipulation;
+  transition:
+    border-color 120ms linear,
+    color 120ms linear,
+    background 120ms linear;
+}
+
+button.chip:active:not(:disabled) {
+  background: var(--line);
+}
+
+.chip b {
+  color: var(--paper);
+  font-weight: 400;
+}
+
+.chip--hot {
+  border-color: var(--signal);
+  color: var(--signal-pale);
+}
+
+.chip--hot b {
+  color: var(--signal-pale);
+}
+
+/* Champ code salon (multijoueur) */
+.fieldrow {
+  margin-top: 22px;
+  display: flex;
+  justify-content: center;
+}
+
+/*
+ * Le champ de code.
+ *
+ * C'est l'endroit où l'on tape ce qu'un ami vient de dicter : il doit avoir
+ * l'évidence d'une serrure. Trait épais, fond creusé, et une lueur d'accent
+ * dès qu'il a le focus — on doit savoir sans réfléchir que c'est là que ça se
+ * passe.
+ */
+.field {
+  width: 8ch;
+  font-family: var(--mono);
+  font-size: 26px;
+  letter-spacing: 0.35em;
+  text-align: center;
+  text-transform: uppercase;
+  color: var(--paper);
+  background: var(--ink);
+  border: var(--bd-thin) solid var(--line);
+  box-shadow: inset 0 2px 8px rgba(0, 0, 0, 0.35);
+  padding: 12px 8px 12px 14px;
+  min-height: var(--tap);
+  transition:
+    border-color var(--d-fast) linear,
+    box-shadow var(--d-fast) linear;
+  /* Pas d'`outline: none` : c'est le champ où l'on tape le code d'un salon,
+     donc exactement celui qu'il ne faut pas perdre au clavier. */
+}
+
+/*
+ * Champ de NOM : même famille que le champ de code, mais un nom se lit, il ne
+ * s'épelle pas. On enlève donc l'interlettrage de dictée et on laisse la place
+ * aux 14 caractères autorisés.
+ */
+.field--name {
+  width: min(100%, 18ch);
+  font-size: 18px;
+  letter-spacing: 0.12em;
+  padding: 12px 14px;
+}
+
+/*
+ * Choix du signe.
+ *
+ * Le vocabulaire compte 144 signes et aucun n'était montré au joueur : chacun
+ * héritait du sien sans le savoir ni pouvoir en changer. On en propose huit,
+ * dérivés du même identifiant local — c'est assez pour que le choix existe,
+ * assez peu pour qu'il se fasse en trois secondes.
+ *
+ * Pas de téléversement d'image, pour la raison écrite dans net/glyph.ts : sans
+ * compte ni modération, un salon partagé finit toujours de la même façon.
+ */
+.glyphpick {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 10px;
+  margin: 18px 0 4px;
+}
+
+.glyphpick__opt {
+  width: 56px;
+  height: 56px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--ink-2);
+  border: var(--bd-hair) solid var(--line);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05);
+  cursor: pointer;
+  touch-action: manipulation;
+  transition:
+    border-color var(--d-fast) linear,
+    background var(--d-fast) linear,
+    transform var(--d-snap) var(--e-out);
+}
+
+/* Choisir son signe est le seul geste d'identité du jeu : il doit répondre. */
+.glyphpick__opt:hover {
+  border-color: var(--signal);
+  transform: translateY(-2px);
+}
+
+.glyphpick__opt:active {
+  transform: translateY(0);
+}
+
+.glyphpick__opt[aria-checked="true"] {
+  border-color: var(--paper);
+  background: color-mix(in srgb, var(--paper) 12%, var(--ink-2));
+}
+
+/* Le signe choisi ne doit pas dépendre de la seule couleur de bordure :
+   un second canal, comme les motifs des signes eux-mêmes. */
+.glyphpick__opt[aria-checked="true"]::after {
+  content: "";
+  position: absolute;
+  width: 56px;
+  height: 56px;
+  border: 1px solid var(--paper);
+  transform: translate(3px, 3px);
+  pointer-events: none;
+}
+
+.glyphpick__opt {
+  position: relative;
+}
+
+.field:focus {
+  border-color: var(--signal);
+  box-shadow:
+    inset 0 2px 8px rgba(0, 0, 0, 0.35),
+    0 0 0 3px color-mix(in srgb, var(--signal) 28%, transparent);
+}
+
+.field::placeholder {
+  color: var(--paper-dim);
+  letter-spacing: 0.2em;
+}
+
+/* Liste salon / podium */
+.lobby {
+  margin-top: var(--sp-4);
+  text-align: left;
+}
+
+/*
+ * Une rangée du salon, ou du classement de fin.
+ *
+ * C'était une liste : des filets gris, tous identiques, où le vainqueur ne se
+ * distinguait que par un nom un peu plus clair. La rangée devient une bande
+ * pleine, avec un liseré à gauche qui porte l'état — c'est ce liseré qui dit
+ * l'hôte, le vainqueur, le déconnecté, avant qu'on lise quoi que ce soit.
+ */
+.lobbyrow {
+  display: flex;
+  align-items: baseline;
+  gap: var(--sp-3);
+  padding: var(--sp-3) var(--sp-3);
+  margin-bottom: 2px;
+  background: color-mix(in srgb, var(--ink-2) 70%, transparent);
+  border: none;
+  border-left: var(--bd-frame) solid var(--line);
+  font-size: var(--t-petit);
+  letter-spacing: var(--ls-petit);
+  transition: background var(--d-fast) linear, border-color var(--d-fast) linear;
+}
+
+/*
+ * ⚠️ `min-width: 0`, SANS QUOI LA LIGNE SE REPLIE SUR TELEPHONE.
+ *
+ * Un element flexible ne retrecit pas sous son `min-content` tant qu'on ne le
+ * lui permet pas — la lecon est deja dans cette feuille pour les pistes de
+ * grille, et elle vaut ici. Mesure a 375 px sur le podium de fin : nom 87 +
+ * regle 154 + statut 70 + 32 de gouttieres = 343 px pour 293 disponibles. Le
+ * `flex-wrap` renvoyait donc « VAINQUEUR » a la ligne, et la rangee du
+ * vainqueur faisait 77 px quand les autres en font 47.
+ *
+ * La regle est la seule des trois qui puisse ceder : le rang et le nom sont
+ * l'identite, le statut est le verdict. Elle s'ellipse donc, et la rangee tient.
+ */
+/*
+ * ⚠️ LE PODIUM DE FIN NE SE REPLIE PAS — et c'est ce qui rend l'ellipse utile.
+ *
+ * `.lobbyrow` porte `flex-wrap: wrap` pour le SALON, ou une rangee peut
+ * legitimement passer sur deux lignes. Mais tant qu'un conteneur enveloppe, ses
+ * enfants ne RETRECISSENT pas : ils passent a la ligne. Le `min-width: 0` et
+ * l'ellipse poses sur la regle etaient donc inertes ici — mesure, la rangee du
+ * vainqueur faisait toujours 77 px contre 47 pour les autres, « VAINQUEUR »
+ * renvoye seul sur une seconde ligne.
+ *
+ * Le podium a besoin de l'inverse du salon : trois rangees de meme hauteur, que
+ * l'on compare d'un coup d'oeil. On lui retire donc le repli, et la regle cede
+ * a sa place.
+ */
+#multiPodium .lobbyrow {
+  flex-wrap: nowrap;
+}
+
+/*
+ * SUR TELEPHONE, LA RANGEE DU VAINQUEUR NE REDIT PAS QU'IL A GAGNE.
+ *
+ * Trois choses le disent deja au-dessus et autour : le titre en grand
+ * (« MARGOT GAGNE »), le rang 1, et le surlignage de la rangee. Le mot
+ * « VAINQUEUR » ne coutait rien sur un bureau ; sur 375 px il prend 70 px a la
+ * seule colonne qui puisse ceder, et « LE COLOSSE » devenait « LE CO… ».
+ *
+ * La maquette telephone fait le meme choix — nom et regle, rien d'autre. Les
+ * rangees suivantes gardent leur statut : « 2e » et « ELIMINE » ne sont dits
+ * nulle part ailleurs.
+ */
+@media (max-width: 560px) {
+  #multiPodium .lobbyrow.is-winner .lobbyrow__status {
+    display: none;
+  }
+}
+
+.lobbyrow__rule {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--signal-pale);
+  text-transform: uppercase;
+}
+
+/*
+ * Rang atteint, au classement de fin.
+ *
+ * `.lobbyrow__rule` portait « VAINQUEUR » sur le podium et le nom d'une règle
+ * dans le salon : la même colonne disait deux choses différentes selon
+ * l'écran. Elle porte maintenant la règle des deux côtés, et le statut a la
+ * sienne.
+ */
+.lobbyrow__status {
+  flex: 0 0 auto;
+  min-width: 9ch;
+  letter-spacing: var(--ls-petit);
+  color: var(--paper-dim);
+}
+
+.lobbyrow.is-winner .lobbyrow__status,
+.lobbyrow.is-winner .lobbyrow__name {
+  color: var(--paper);
+}
+
+/*
+ * Le vainqueur. Il n'y en a qu'un, et l'écran de fin ne sert qu'à le dire :
+ * sa bande s'éclaire et son liseré passe à l'accent. Le premier du classement
+ * se voit de l'autre bout de la table.
+ */
+.lobbyrow.is-winner {
+  background: color-mix(in srgb, var(--signal) 12%, var(--ink-2));
+  border-left-color: var(--signal);
+}
+
+.lobbyrow.is-host {
+  border-left-color: color-mix(in srgb, var(--signal) 60%, transparent);
+}
+
+.lobbyrow.is-off {
+  border-left-color: transparent;
+}
+
+/*
+ * Quatre colonnes ne tiennent pas dans 325 px : sans retour à la ligne, le nom
+ * de la règle écrasait les vies et le nombre de manches jusqu'à les rendre
+ * illisibles. La ligne se replie, elle ne se tronque pas.
+ */
+@media (max-width: 620px) {
+  .lobbyrow {
+    flex-wrap: wrap;
+  }
+
+  .lobbyrow__meta {
+    margin-left: auto;
+  }
+}
+
+.lobbyrow__meta {
+  flex: 0 0 auto;
+  color: var(--paper-dim);
+  letter-spacing: 0.16em;
+}
+
+.lobbyrow.is-host .lobbyrow__name {
+  color: var(--signal-pale);
+}
+
+.lobbyrow.is-off {
+  opacity: 0.45;
+}
+
+.settings {
+  margin-top: 18px;
+  text-align: left;
+  border-top: 1px solid var(--line);
+  padding-top: 10px;
+}
+
+/*
+ * Il n'existe pas de `.hidden` générique dans cette feuille : chaque composant
+ * porte la sienne, parce qu'une règle unique perdrait la cascade contre les
+ * `display: flex` des composants. Celles-ci manquaient.
+ *
+ * Conséquence mesurée : sur le brief du RUN DU JOUR, `#briefPace` portait
+ * `hidden` et s'affichait quand même — 43 px de filet et le mot ALLURE
+ * au-dessus d'une rangée d'options VIDE, puisque `renderPace` sort avant de
+ * la remplir. Un réglage mort sur l'écran du seul mode où l'allure ne
+ * s'applique pas, et rien ne disait qu'il ne servait à rien.
+ */
+.settings.hidden,
+.settings__hint.hidden {
+  display: none;
+}
+
+.settings__row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--line);
+}
+
+/*
+ * Un réglage qui ferme un écran, et non un tableau de réglages.
+ *
+ * Le filet du haut suffit à le détacher : la ligne unique n'a pas besoin de
+ * son propre soulignement, qui donnerait deux traits pour un seul choix.
+ */

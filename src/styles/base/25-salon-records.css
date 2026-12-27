@@ -1,0 +1,457 @@
+/* ==================================================================
+   LE SALON — deux ajouts de la vue 15/27
+   ================================================================== */
+
+/*
+ * CE QUE LA VITESSE CHANGE, sous sa barre.
+ *
+ * Cinq mots ne disent pas combien de temps on aura. Trois joueurs sur quatre
+ * ne savaient pas regler la vitesse : ce n'etait pas la barre qui manquait,
+ * c'etait la consequence.
+ */
+.settings__quoi {
+  grid-column: 1 / -1;
+  margin: 6px 0 0;
+  font-family: var(--mono);
+  font-size: var(--t-micro);
+  letter-spacing: var(--ls-micro);
+  line-height: 1.4;
+  color: var(--signal-pale, var(--paper-dim));
+}
+
+.settings.is-locked .settings__quoi,
+.settings.is-guest .settings__quoi {
+  color: var(--paper-dim);
+}
+
+/*
+ * L'EMPLACEMENT LIBRE.
+ *
+ * Pointille et non plein : c'est une place, pas un joueur. Il ne porte ni
+ * action ni statut — le seul mot qu'il dit est qu'il en reste.
+ */
+.seat--libre {
+  border-style: dashed;
+  border-color: color-mix(in srgb, var(--paper-dim) 45%, transparent);
+  background: transparent;
+}
+
+.seat--libre .seat__glyph {
+  display: grid;
+  place-items: center;
+  color: var(--paper-dim);
+  font-family: var(--mono);
+}
+
+.seat--libre .seat__name {
+  color: var(--paper-dim);
+  font-family: var(--mono);
+  font-size: var(--t-micro);
+  letter-spacing: var(--ls-intitule);
+  font-weight: 400;
+}
+
+/*
+ * LA CARTE A CHANGE D'ETAT — l'aboutissement de la boucle longue.
+ *
+ * Le meme bloc que « ce que ce run a fait avancer », pas un second : deux
+ * annonces empilees sur l'ecran de fin diraient deux fois qu'on a progresse,
+ * et la seconde volerait la premiere. Seul l'accent change.
+ */
+.avance.is-franchi {
+  border-color: var(--signal);
+  background: color-mix(in srgb, var(--signal) 10%, transparent);
+}
+
+/*
+ * QUI VIENT D'ARRIVER dans le salon.
+ *
+ * C'est le seul evenement avant le lancement, et c'est celui qu'on guette.
+ * La marque est TRANSITOIRE — elle ne survit pas au repeint suivant, parce
+ * que c'est un evenement et pas un etat.
+ *
+ * `prefers-reduced-motion` : le liseré reste, seul le mouvement part. Rien ne
+ * se perd, c'est la condition posee au §7.
+ */
+.seat.is-entre {
+  border-color: var(--jade, #40f7c0);
+  animation: seatEntre 1200ms ease-out 1;
+}
+
+@keyframes seatEntre {
+  from {
+    transform: translateY(6px);
+    opacity: 0.35;
+  }
+  to {
+    transform: none;
+    opacity: 1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .seat.is-entre {
+    animation: none;
+    opacity: 1;
+  }
+}
+
+/*
+ * LE PIED QUAND LE RECORD TOMBE.
+ *
+ * La seule cellule du jeu qui change de COULEUR en pleine partie, et elle ne
+ * change pas de taille : le pied garde ses trois cases et sa hauteur, donc le
+ * champ ne bouge pas d'un pixel.
+ */
+.foot__value--record {
+  color: var(--jade, #40f7c0);
+}
+
+/*
+ * LES SORTIES D'UNE ERREUR.
+ *
+ * Une erreur qui ne propose rien laisse le joueur devant un mur rouge. Elles
+ * sont FANTOMES et non pleines : elles reparent, elles ne sont pas l'action
+ * principale de l'ecran — REJOINDRE le reste.
+ */
+.sorties {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px;
+  margin-top: 8px;
+}
+
+.sorties.hidden {
+  display: none;
+}
+
+.btn--sortie {
+  flex: 1 1 auto;
+  min-width: max-content;
+}
+
+/* ==================================================================
+   LA COUPURE — decision n°4, rendue visible
+
+   « Une coupure n'est pas une defaite » etait vrai dans le serveur et
+   invisible a l'ecran : le joueur lisait « RECONNEXION… » en petit dans le
+   bandeau, la scene figee derriere. Le panneau dit les trois choses que le
+   serveur GARANTIT et que personne ne peut deviner : la place est gardee,
+   aucune manche ne se joue, il reste tant de secondes.
+
+   ⚠️ HORS FLUX, comme l'aide du tutoriel et le piege dejoue : il ne prend pas
+   un pixel au terrain, et la taille du champ EST du gameplay (n°10).
+   ================================================================== */
+
+.coupure {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  padding: var(--sp-4);
+  background: color-mix(in srgb, var(--ink) 82%, transparent);
+  z-index: 4;
+}
+
+.coupure.hidden {
+  display: none;
+}
+
+.coupure__panel {
+  max-width: 46ch;
+  padding: 20px;
+  border: 2px solid var(--ambre);
+  background: var(--ink-2);
+  text-align: center;
+}
+
+.coupure__titre {
+  margin: 0;
+  font-family: var(--display);
+  font-weight: 600;
+  font-size: 24px;
+  line-height: 1.1;
+  color: var(--paper);
+}
+
+.coupure__quoi {
+  margin: 10px 0 0;
+  font-size: var(--t-lire);
+  letter-spacing: var(--ls-lire);
+  line-height: 1.55;
+  color: var(--paper-dim);
+}
+
+/*
+ * ⚠️ La jauge est DECORATIVE, et c'est ce qui la rend honnete : le sursis
+ * appartient au serveur, qui decide seul quand la place est perdue. Elle
+ * montre ce qu'il promet, elle ne le decide pas. `transform` seul est anime —
+ * la meme regle que `--heat`.
+ */
+.coupure__jauge {
+  margin-top: 16px;
+  height: 6px;
+  background: var(--line);
+  overflow: hidden;
+}
+
+.coupure__jauge i {
+  display: block;
+  height: 100%;
+  background: var(--ambre);
+  transform-origin: left center;
+}
+
+.coupure__etat {
+  margin: 10px 0 0;
+  font-family: var(--mono);
+  font-size: var(--t-micro);
+  letter-spacing: var(--ls-intitule);
+  color: var(--ambre);
+}
+
+/* ==================================================================
+   CE QUI RESTE A FAIRE AUJOURD'HUI
+
+   Un joueur qui a boucle son run du jour lisait « FAIT » et rien d'autre :
+   un cul-de-sac, sur l'ecran meme qui existe pour donner envie de rejouer.
+   Le bloc ne parait que quand la journee est close.
+   ================================================================== */
+
+.reste {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 13px 15px;
+  border: var(--bd-hair) solid var(--line);
+  border-left: 3px solid var(--jade, #40f7c0);
+  background: var(--ink-2);
+  text-align: left;
+}
+
+.reste.hidden {
+  display: none;
+}
+
+.reste__fait {
+  margin: 0;
+  font-size: var(--t-lire);
+  letter-spacing: var(--ls-lire);
+  line-height: 1.5;
+  color: var(--paper);
+}
+
+.reste__act.hidden {
+  display: none;
+}
+
+.reste__demain {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin: 0;
+  padding-top: 8px;
+  border-top: var(--bd-hair) solid var(--line);
+}
+
+.reste__kicker {
+  font-family: var(--mono);
+  font-size: var(--t-intitule);
+  letter-spacing: var(--ls-intitule);
+  color: var(--ambre);
+}
+
+.reste__demain b {
+  font-family: var(--display);
+  font-weight: 600;
+  font-size: 15px;
+  color: var(--paper);
+}
+
+/* ==================================================================
+   LE MUR DES RECORDS
+
+   ⚠️ Rien d'invente : le record a battre vient de `vueBut`, le chiffre du
+   joueur de `recordDeSonAllure`, le podium de la meme route que l'ecran de
+   fin. L'ecran ne montre que ce qui existe, et se tait pour le reste.
+   ================================================================== */
+
+#classement .screen__scroll {
+  text-align: left;
+}
+
+#classement .eyebrow,
+#classement .rulename {
+  text-align: left;
+}
+
+.mur__mien {
+  margin: 4px 0 0;
+  font-family: var(--display);
+  font-weight: 600;
+  font-size: 30px;
+  line-height: 1;
+  color: var(--signal);
+  font-variant-numeric: tabular-nums;
+}
+
+/* La jauge est DECORATIVE : la phrase dit le meme fait en chiffres, donc rien
+   ne se perd quand le mouvement est coupe. Seul `transform` est anime. */
+#murPodium {
+  margin-top: 14px;
+}
+
+/*
+ * LES TROIS CHIFFRES DU RUN DU JOUR, sur le brief.
+ *
+ * Ils REMPLACENT la ligne « 40 manches » plutot que de s'y ajouter : le brief
+ * est une annonce, pas un tableau de bord. Base nulle plus plancher
+ * `max-content` — la meme recette que toutes les barres segmentees du site,
+ * trois essais mesures avant d'y arriver.
+ */
+/*
+ * ⚠️ `min-width: max-content` sur trois cellules dépasse la largeur d'un petit
+ * téléphone : mesuré à 320 px, la troisième finissait à 324. C'est la
+ * quatrième fois que ce dépôt paie une barre segmentée trop longue — et le
+ * remède reste le même, sauf qu'ici les mots sont déjà courts : on laisse la
+ * barre passer à la ligne plutôt qu'écraser un chiffre.
+ */
+.briefstats {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px;
+  margin-top: 12px;
+  width: 100%;
+}
+
+.briefstats.hidden {
+  display: none;
+}
+
+.briefstats__cel {
+  flex: 1 1 0;
+  min-width: max-content;
+  padding: 10px 12px;
+  background: var(--ink-2);
+  border: var(--bd-hair) solid var(--line);
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  align-items: center;
+}
+
+.briefstats__val {
+  font-family: var(--display);
+  font-weight: 600;
+  font-size: 20px;
+  line-height: 1;
+  color: var(--paper);
+  font-variant-numeric: tabular-nums;
+}
+
+.briefstats__lab {
+  font-family: var(--mono);
+  font-size: var(--t-micro);
+  letter-spacing: var(--ls-micro);
+  color: var(--paper-dim);
+  white-space: nowrap;
+}
+
+/* ==================================================================
+   LE CODE DE SALON EN QUATRE CASES
+
+   C'est l'objet le plus utilise du multijoueur : on le dicte a voix haute,
+   caractere par caractere. Quatre cases disent « quatre caracteres » sans
+   l'ecrire, et montrent ou l'on en est.
+
+   ⚠️ UN SEUL CHAMP, transparent PAR-DESSUS les cases. Quatre `<input>`
+   demanderaient de gerer le focus, le collage, le retour arriere et les
+   claviers mobiles a la main — quatre occasions de casser la seule entree
+   obligatoire du jeu. Ici le collage, la selection et le clavier restent ceux
+   du navigateur, et `#multiCode` garde son identifiant.
+   ================================================================== */
+
+/*
+ * ⚠️ `width: 100%` ET `align-self: stretch`. Le panneau est une colonne flex
+ * centree : sans les deux, le conteneur se reduit a son contenu et les quatre
+ * cases retombent a leur taille naturelle — mesure a 8 px de large chacune.
+ * C'est ce que faisait `.fieldrow`, que ce bloc remplace.
+ */
+.codein {
+  position: relative;
+  width: 100%;
+  align-self: stretch;
+  margin-top: var(--sp-3);
+}
+
+.codein__cases {
+  display: flex;
+  gap: 6px;
+}
+
+.codein__cases i {
+  flex: 1 1 0;
+  /* Hauteur fixe, largeur libre : `aspect-ratio` avec un plancher imposerait
+     la dimension croisee et ferait deborder la rangee — piege deja paye sur
+     les cases du code du salon. */
+  height: 62px;
+  display: grid;
+  place-items: center;
+  border: var(--bd-hair) solid var(--line);
+  background: var(--ink-2);
+  font-family: var(--display);
+  font-weight: 600;
+  font-size: 28px;
+  font-style: normal;
+  color: var(--paper);
+}
+
+.codein__cases i.is-plein {
+  border-color: var(--signal);
+}
+
+/* Le CURSEUR : la case qu'on va remplir. Le champ etant transparent, c'est la
+   seule chose qui dise ou l'on en est. */
+.codein__cases i.is-actif {
+  border-color: var(--signal);
+  box-shadow: inset 0 0 0 1px var(--signal);
+}
+
+/*
+ * ⚠️ Le champ est TRANSPARENT, pas `display: none` ni `visibility: hidden` :
+ * il doit rester focusable, recevoir le collage et ouvrir le clavier mobile.
+ * `color: transparent` cache aussi le texte natif, et `caret-color` le
+ * curseur — les cases les rejouent toutes les deux.
+ */
+.codein__champ {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: transparent;
+  caret-color: transparent;
+  text-align: center;
+  font-size: 28px;
+  letter-spacing: 0.6em;
+}
+
+.codein__champ::placeholder {
+  color: transparent;
+}
+
+.codein__champ:focus,
+.codein__champ:focus-visible {
+  outline: none;
+}
+
+/* L'intitule du choix de signe respire : colle a « 14 CARACTERES MAX », les
+   deux lignes se lisaient comme une seule. */
+#idChoisis {
+  margin-top: var(--sp-4);
+}
+

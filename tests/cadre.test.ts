@@ -11,6 +11,7 @@ import { readFileSync } from "node:fs";
 import { FIELD_H, FIELD_W } from "../src/engine/types";
 import { FIELD_GUTTER, poseCadre } from "../src/render/scene";
 import { sourceClient } from "./helpers/client";
+import { feuille } from "./helpers/styles";
 
 describe("poseCadre", () => {
   it("zoom 1 reproduit le letterbox centré", () => {
@@ -55,7 +56,7 @@ describe("poseCadre", () => {
 
 describe("lot C — sources", () => {
   const main = sourceClient();
-  const css = readFileSync("src/style.css", "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
+  const css = feuille("style").replace(/\/\*[\s\S]*?\*\//g, "");
   const scene = readFileSync("src/render/scene.ts", "utf8");
 
   it("la vitrine de l'arrivée se fige sous le mouvement réduit", () => {

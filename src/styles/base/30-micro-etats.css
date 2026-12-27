@@ -1,0 +1,286 @@
+/* ==================================================================
+   MICRO-ÉTATS, TOAST, PASTILLE, FIN RECORD
+
+   Hors flux. Seuls `transform` et `opacity` sont animés. La maîtrise
+   (`is-stop`) est le seul calque qui interrompt — elle couvre l'écran
+   de fin, jamais une manche en cours.
+   ================================================================== */
+
+.micro {
+  position: absolute;
+  top: var(--field-top, 120px);
+  left: 0;
+  right: 0;
+  height: var(--field-h, 60%);
+  z-index: 8;
+  display: grid;
+  place-items: center;
+  padding: var(--sp-4);
+  pointer-events: none;
+  background: color-mix(in srgb, var(--signal) 22%, var(--ink) 78%);
+  text-align: center;
+}
+
+.micro.hidden {
+  display: none;
+}
+
+.micro.is-stop {
+  inset: 0;
+  height: auto;
+  z-index: 25;
+  pointer-events: auto;
+  cursor: pointer;
+  background: color-mix(in srgb, var(--signal) 28%, var(--ink) 72%);
+}
+
+.micro.is-echauffement,
+.micro.is-allure {
+  background: color-mix(in srgb, var(--ambre) 18%, var(--ink) 82%);
+}
+
+.micro.is-maitrise {
+  background: color-mix(in srgb, var(--signal) 32%, var(--ink) 68%);
+}
+
+.micro.is-vu {
+  animation: microIn 420ms var(--e-punch);
+}
+
+.micro__eyebrow {
+  margin: 0;
+  font-family: var(--mono);
+  font-size: var(--t-etiquette);
+  letter-spacing: var(--ls-etiquette);
+  color: var(--signal-pale);
+}
+
+.micro.is-echauffement .micro__eyebrow,
+.micro.is-allure .micro__eyebrow {
+  color: var(--ambre);
+}
+
+.micro__nom {
+  margin: 10px 0 0;
+  font-family: var(--display);
+  font-weight: 600;
+  font-size: clamp(28px, 6vw, 52px);
+  line-height: 1;
+  letter-spacing: -0.03em;
+  color: var(--paper);
+}
+
+.micro__quoi {
+  margin: 12px 0 0;
+  max-width: 36ch;
+  font-size: var(--t-lire);
+  letter-spacing: var(--ls-lire);
+  line-height: 1.45;
+  color: var(--paper-dim);
+  white-space: pre-line;
+}
+
+@keyframes microIn {
+  0% {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  100% {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+.toast {
+  position: absolute;
+  left: 50%;
+  bottom: calc(var(--sp-5) + env(safe-area-inset-bottom));
+  transform: translateX(-50%);
+  z-index: 30;
+  min-width: min(72vw, 320px);
+  max-width: min(92vw, 440px);
+  padding: 14px 18px;
+  background: var(--ink-2);
+  border: var(--bd-thin) solid var(--paper);
+  box-shadow: 4px 4px 0 color-mix(in srgb, var(--ink) 80%, transparent);
+  text-align: center;
+  pointer-events: none;
+}
+
+.toast.hidden {
+  display: none;
+}
+
+#app.has-topbar .toast {
+  bottom: calc(96px + env(safe-area-inset-bottom));
+}
+
+/*
+ * ⚠️ EN PARTIE, LE TOAST S'ARRETE AU-DESSUS DU PIED.
+ *
+ * Le pied porte le score, le record et le mode — ce qu'on consulte justement
+ * en pleine manche. Un toast pose dessus cacherait l'information pendant les
+ * deux secondes ou l'on vient d'apprendre qu'une erreur coute une vie.
+ *
+ * ⚠️ IL NE S'ACCROCHE PAS A `--field-top` / `--field-h`, ET C'EST MESURE : en
+ * solo a 375, ces deux reperes valaient 398 et 137 alors que le terrain etait
+ * a 174 sur 584. Ils ne sont tenus a jour que pour les GOUTTIERES, qui
+ * n'existent qu'en large — s'y fier ici posait le toast en plein milieu du
+ * champ (mesure : y=483, soit exactement 398 + 137 - 52).
+ *
+ * `--foot-h` est en revanche pose sur le pied LUI-MEME : les deux ne peuvent
+ * pas diverger.
+ */
+#app:not(.has-topbar) .toast {
+  bottom: calc(var(--foot-h) + var(--sp-2) + env(safe-area-inset-bottom));
+}
+
+.toast.is-vu {
+  animation: toastIn 260ms var(--e-out);
+}
+
+.toast__titre {
+  margin: 0;
+  font-family: var(--display);
+  font-weight: 600;
+  font-size: 15px;
+  letter-spacing: 0.08em;
+  color: var(--paper);
+}
+
+.toast__quoi {
+  margin: 6px 0 0;
+  font-size: var(--t-micro);
+  letter-spacing: var(--ls-micro);
+  color: var(--paper-dim);
+  word-break: break-all;
+}
+
+.toast__quoi.hidden {
+  display: none;
+}
+
+@keyframes toastIn {
+  0% {
+    opacity: 0;
+    transform: translateX(-50%) translateY(8px);
+  }
+  100% {
+    opacity: 1;
+    transform: translateX(-50%);
+  }
+}
+
+.pastille {
+  position: absolute;
+  left: 50%;
+  bottom: 72px;
+  transform: translateX(-50%);
+  z-index: 8;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  padding: 8px 14px;
+  background: var(--ink-2);
+  border: var(--bd-thin) solid var(--ambre);
+  pointer-events: none;
+}
+
+.pastille.hidden {
+  display: none;
+}
+
+.pastille.is-vu {
+  animation: pastilleIn 280ms var(--e-punch);
+}
+
+#app.has-gutters .pastille {
+  left: auto;
+  right: 8px;
+  bottom: auto;
+  top: calc(var(--field-top) + 12px);
+  transform: none;
+}
+
+.pastille b {
+  font-family: var(--display);
+  font-weight: 600;
+  font-size: 22px;
+  line-height: 1;
+  color: var(--ambre);
+}
+
+.pastille span {
+  font-family: var(--mono);
+  font-size: var(--t-etiquette);
+  letter-spacing: 0.16em;
+  color: var(--ambre);
+}
+
+@keyframes pastilleIn {
+  0% {
+    opacity: 0;
+    transform: translateX(-50%) translateY(8px);
+  }
+  100% {
+    opacity: 1;
+    transform: translateX(-50%);
+  }
+}
+
+#app.has-gutters .pastille.is-vu {
+  animation-name: pastilleInGout;
+}
+
+@keyframes pastilleInGout {
+  0% {
+    opacity: 0;
+    transform: translateY(-8px);
+  }
+  100% {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+.drama__old {
+  margin: 0 0 6px;
+  font-family: var(--display);
+  font-weight: 600;
+  font-size: clamp(18px, 3.2vw, 28px);
+  letter-spacing: -0.02em;
+  color: var(--paper-dim);
+  text-decoration: line-through;
+  text-decoration-thickness: 2px;
+}
+
+.drama__old.hidden {
+  display: none;
+}
+
+.joinmort {
+  display: flex;
+  gap: 7px;
+  justify-content: center;
+  margin: 0 0 12px;
+}
+
+.joinmort.hidden {
+  display: none;
+}
+
+.joinmort i {
+  width: 44px;
+  height: 56px;
+  display: grid;
+  place-items: center;
+  background: var(--ink);
+  border: 2px solid var(--dead);
+  font-family: var(--display);
+  font-weight: 600;
+  font-style: normal;
+  font-size: 24px;
+  color: var(--dead);
+}
+

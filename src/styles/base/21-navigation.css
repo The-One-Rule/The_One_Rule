@@ -1,0 +1,239 @@
+/* ==================================================================
+   L'ACCUEIL EN LARGE — la marque et l'action cote a cote
+
+   Mesure a 1280x860 : la faille finissait a y=906 pour 860 de haut, soit
+   46 px sous la ligne de flottaison. Le desktop manque de HAUTEUR, pas de
+   largeur — et il en avait de reste, l'enseigne et le bouton s'empilant sur
+   toute la colonne.
+
+   La maquette repond par « une colonne de droite qui porte l'etat du joueur,
+   qui n'a pas la place d'exister sur telephone ». Ici c'est l'ACTION qui y
+   passe : l'etat du joueur vit deja sur l'ecran SOLO, et le dupliquer ferait
+   deux endroits a tenir d'accord pour une seule information.
+
+   La fissure, elle, reste PLEINE LARGEUR : c'est le sujet de la page.
+   ================================================================== */
+
+@media (min-width: 900px) {
+  #home .screen__scroll {
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: 18px;
+  }
+
+  /*
+   * ⚠️ UNE SEULE COLONNE, finalement.
+   *
+   * La premiere version mettait l'enseigne a gauche et le bouton JOUER a
+   * droite, pour reprendre 46 px de hauteur. La barre de navigation porte
+   * desormais JOUER, donc la colonne de droite n'a plus rien a tenir — et
+   * la disparition du bouton rend a elle seule plus de hauteur que le
+   * partage n'en gagnait.
+   *
+   * Ce qui reste de la lecon : le desktop manque de HAUTEUR, pas de largeur.
+   */
+  #home .home__brand,
+  #home .coupe {
+    grid-column: 1 / -1;
+  }
+
+  /*
+   * ⚠️ PAS DE HAUTEUR FORCEE EN LARGE — la barre haute est deja passee par la.
+   *
+   * `min-height: 100%` vaut 100 % de `.screen`, mais le conteneur commence
+   * SOUS la barre : il valait donc toute la hauteur de l'ecran, posee 74 px
+   * plus bas. Mesure a 1676 x 972 : contenu 767 px, conteneur 972,
+   * `scrollHeight` 1046 pour un `clientHeight` de 972. Deux defauts d'un coup —
+   * 131 px de vide noir sous le pied, et 74 px de defilement qui ne menent
+   * nulle part, sur un ecran qui tient largement.
+   *
+   * On rend la hauteur au CONTENU, et c'est `margin: auto` qui place le bloc —
+   * le remede que la decision n°6 documente depuis longtemps : il centre quand
+   * il y a la place, et laisse le contenu commencer en haut quand il n'y en a
+   * pas. Rien n'est jamais rendu inatteignable.
+   *
+   * ⚠️ Le mobile n'est PAS touche : sous 900 px le contenu deborde deja, la
+   * hauteur y est reglee et mesuree, et c'est la que vit la faute des 76 %
+   * d'entrees. Cette regle ne descend pas sous 900.
+   */
+  #home .screen__scroll {
+    min-height: 0;
+  }
+}
+
+/* ==================================================================
+   LA BARRE DE NAVIGATION
+
+   Cinq destinations, et JOUER surelevee au milieu : c'est la reponse par
+   defaut, elle ne doit pas se chercher.
+
+   ⚠️ EN ABSOLU DANS `#app`, DONC HORS FLUX. Tout ce qui prend de la hauteur
+   dans le flux, le terrain le perd — et la taille du champ EST du gameplay
+   (decision n°10). Elle ne parait que sur les ecrans de menu, exactement
+   comme la barre haute, et `fieldRect()` est mesure avant/apres.
+
+   Les icones sont des SVG PIXEL en `crispEdges`, pas une police d'icones :
+   la maquette generique proposait Phosphor, mais un jeu dont l'identite est
+   faite d'angles droits ne charge pas une police entiere pour cinq formes de
+   quatre rectangles.
+   ================================================================== */
+
+.nav {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 10;
+  display: grid;
+  grid-template-columns: 1fr 1fr 82px 1fr 1fr;
+  align-items: end;
+  padding: 8px 6px 10px;
+  background: var(--ink);
+  border-top: var(--bd-hair) solid var(--line);
+}
+
+.nav.hidden {
+  display: none;
+}
+
+.nav__item {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  min-height: var(--tap);
+  padding: 6px 0;
+  background: none;
+  border: 0;
+  color: var(--paper-dim);
+  font-family: var(--mono);
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.nav__item:hover,
+.nav__item:focus-visible {
+  color: var(--paper);
+}
+
+.nav__item:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.nav__ico {
+  width: 19px;
+  height: 19px;
+  display: block;
+}
+
+.nav__lab {
+  font-size: var(--t-etiquette);
+  letter-spacing: 0.12em;
+  line-height: 1;
+  white-space: nowrap;
+}
+
+/* ------------------------------------------------------------------
+   JOUER — surelevee, et le seul cadre d'accent de la barre
+
+   Elle sort de la barre par le haut (`margin-top` negatif) : c'est ce qui la
+   distingue des quatre autres sans avoir besoin d'une couleur de plus.
+   ------------------------------------------------------------------ */
+
+.nav__centre {
+  text-align: center;
+  margin-top: -26px;
+}
+
+.nav__jouer {
+  width: 78px;
+  height: 62px;
+  background: var(--paper);
+  border: 4px solid var(--signal);
+  box-shadow: 4px 4px 0 color-mix(in srgb, var(--signal) 50%, transparent);
+  color: var(--ink);
+  font-family: var(--display);
+  font-weight: 600;
+  font-size: 17px;
+  letter-spacing: -0.01em;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.nav__jouer:hover,
+.nav__jouer:focus-visible {
+  background: var(--signal-pale);
+}
+
+.nav__jouer:active {
+  box-shadow: none;
+  transform: translate(4px, 4px);
+}
+
+/*
+ * ⚠️ PAS DE `nowrap` ICI.
+ *
+ * La colonne du centre fait 82 px et « TA RÈGLE T'ATTEND » en demande ~90 :
+ * en `nowrap` la BOITE restait dans sa colonne — mesure, 149 a 231, aucun
+ * chevauchement — mais le TEXTE peignait par-dessus les libelles voisins.
+ * Une mesure de boites ne suffit donc pas a voir ce defaut-la ; il faut
+ * regarder, ou comparer la largeur du texte a celle de sa colonne.
+ */
+.nav__attend {
+  display: block;
+  margin-top: 5px;
+  font-family: var(--mono);
+  font-size: var(--t-etiquette);
+  letter-spacing: 0.12em;
+  line-height: 1.35;
+  color: var(--signal-pale);
+}
+
+.nav__attend:empty {
+  display: none;
+}
+
+/* La pastille du run du jour : il reste quelque chose a y faire. */
+.nav__item {
+  position: relative;
+}
+
+/*
+ * LA PLACE QU'ELLE OCCUPE, RENDUE AU CONTENU.
+ *
+ * Sans ce `padding-bottom`, le bas des ecrans de menu passerait DERRIERE la
+ * barre — et c'est precisement la ou vivent les boutons d'action. Mesure :
+ * la barre occupe 740-812 sur un ecran de 812, et la faille finissait a 822.
+ */
+#app.has-topbar .screen__scroll {
+  padding-bottom: 92px;
+}
+
+/*
+ * ⚠️ UN SEUL JOUER, et c'est celui de la BARRE.
+ *
+ * L'accueil en portait un au milieu de la page ; la barre en pose un
+ * surleve juste en dessous. Deux boutons du meme nom a 300 px l'un de
+ * l'autre, ce n'est pas une insistance, c'est une hesitation — et le
+ * second rendait le premier suspect.
+ *
+ * Celui de la barre gagne parce qu'il est PARTOUT : la ou celui de la page
+ * n'existait que sur l'accueil, il suit le joueur sur la collection, la
+ * fiche et les reglages. Sa disparition rend en prime 74 px de hauteur a
+ * l'accueil, qui en manquait.
+ */
+@media (min-width: 900px) {
+  /* En large, la barre reste centree sur la colonne du contenu plutot que de
+     s'etirer sur toute la fenetre : cinq destinations etalees sur 1280 px
+     forceraient l'oeil a traverser l'ecran pour aller de CARTES a MULTI. */
+  .nav {
+    left: 50%;
+    right: auto;
+    transform: translateX(-50%);
+    width: min(560px, 100%);
+    border-left: var(--bd-hair) solid var(--line);
+    border-right: var(--bd-hair) solid var(--line);
+  }
+}
+

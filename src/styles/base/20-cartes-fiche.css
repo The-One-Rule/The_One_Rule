@@ -1,0 +1,407 @@
+/* ==================================================================
+   LA CARTE — l'illustration devient une IMAGE
+
+   Les emblemes etaient ENGENDRES depuis les primitives du jeu. Les seize
+   illustrations pixel art de la maquette les remplacent : 64x64 dessinees au
+   pixel, 132 Ko pour tout le catalogue.
+
+   ⚠️ Ce que ca coute, et qui doit rester ecrit : une 17e regle demandera
+   desormais une commande graphique, la ou elle demandait quatre lignes de
+   donnees. Le point d'accroche `Apparence.carte` ne bouge pas.
+   ================================================================== */
+
+.carte__img {
+  width: 100%;
+  height: 100%;
+  display: block;
+  object-fit: contain;
+  /* Du pixel art se rend AU PIXEL : lisse, il devient une bouillie a 96 px. */
+  image-rendering: pixelated;
+}
+
+/* ⚠️ La censure REMPLACE la scene, elle ne la couvre pas — et maintenant elle
+   evite aussi la REQUETE. Un emblEme cache sous un voile se lirait dans
+   l'inspecteur ; une image chargee se lirait dans l'onglet reseau. */
+.carte__censure {
+  width: 100%;
+  height: 100%;
+  background: repeating-linear-gradient(
+    -45deg,
+    color-mix(in srgb, var(--signal) 55%, transparent) 0 3px,
+    transparent 3px 8px
+  );
+}
+
+/* PARFAITE — les six cases. Le seul etat qui gagne un cadre d'accent plein :
+   il doit se voir de loin dans une grille de seize. */
+.carte.is-parfaite {
+  border-color: var(--signal);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--signal) 40%, transparent);
+}
+
+.carte.is-parfaite .carte__etat {
+  color: var(--signal-pale);
+}
+
+/* ==================================================================
+   LA FICHE D'UNE CARTE
+
+   Elle existe pour rendre la maitrise ACTIONNABLE. « 3 / 6 » dit ou l'on en
+   est ; « il te manque 4 manches a l'allure normale » dit quoi faire, et le
+   bouton l'ouvre. C'est toute la difference entre un thermometre et une liste
+   de courses.
+   ================================================================== */
+
+#fiche.hidden {
+  display: none;
+}
+
+.fiche {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.fiche__tete {
+  display: flex;
+  gap: 14px;
+  align-items: flex-start;
+}
+
+.fiche__vue {
+  flex: none;
+  width: 96px;
+  height: 96px;
+  background: var(--ink-2);
+  border: var(--bd-hair) solid var(--line);
+  display: grid;
+  place-items: center;
+}
+
+.fiche__img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  image-rendering: pixelated;
+  display: block;
+}
+
+.fiche__ident {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.fiche__nom {
+  margin: 0;
+  font-family: var(--display);
+  font-weight: 600;
+  font-size: 26px;
+  line-height: 1.05;
+  letter-spacing: -0.02em;
+  color: var(--paper);
+}
+
+/*
+ * Trois faits, pas trois jugements.
+ *
+ * ⚠️ Libelles COURTS et repli autorise. Mesure : avec « MEILLEURE SERIE » et
+ * « PIEGES DEJOUES », les trois cellules reclamaient 396 px pour 325
+ * disponibles a 375 px — la troisieme sortait de 74 px. C'est la meme lecon que
+ * le sommaire de l'entrainement, et le meme remede que la barre des allures :
+ * base nulle pour la part egale, plancher `max-content` pour ne jamais ecraser
+ * un mot, et `wrap` pour se replier plutot que deborder.
+ */
+.fiche__chiffres {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px;
+}
+
+.fiche__cel {
+  flex: 1 1 0;
+  min-width: max-content;
+  padding: 10px 12px;
+  background: var(--ink-2);
+  border: var(--bd-hair) solid var(--line);
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.fiche__val {
+  font-family: var(--display);
+  font-weight: 600;
+  font-size: 21px;
+  line-height: 1;
+  color: var(--paper);
+  font-variant-numeric: tabular-nums;
+}
+
+.fiche__lab {
+  font-family: var(--mono);
+  font-size: var(--t-micro);
+  letter-spacing: var(--ls-intitule);
+  color: var(--paper-dim);
+}
+
+/* ------------------------------------------------------------------
+   LES SIX CASES
+
+   Une case FAITE porte une pastille pleine, la PROCHAINE porte l'accent, les
+   suivantes un cercle vide. Trois etats qui se lisent sans lire un mot — et
+   l'accent ne sert qu'a UNE ligne, celle qu'on peut faire maintenant.
+   ------------------------------------------------------------------ */
+
+.fiche__cases {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  border: var(--bd-hair) solid var(--line);
+}
+
+.cas {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  align-items: center;
+  gap: 10px;
+  padding: 11px 13px;
+  border-bottom: var(--bd-hair) solid var(--line);
+  font-size: var(--t-base);
+  letter-spacing: var(--ls-base);
+  color: var(--paper-dim);
+}
+
+.cas:last-child {
+  border-bottom: 0;
+}
+
+.cas__puce {
+  width: 10px;
+  height: 10px;
+  border: 1px solid var(--line);
+}
+
+.cas.is-faite {
+  color: var(--paper);
+}
+
+.cas.is-faite .cas__puce {
+  background: var(--signal);
+  border-color: var(--signal);
+}
+
+.cas.is-encours {
+  background: color-mix(in srgb, var(--signal) 9%, transparent);
+  color: var(--paper);
+}
+
+.cas.is-encours .cas__puce {
+  border-color: var(--signal);
+  border-width: 2px;
+}
+
+/* Ce qu'il reste, en chiffre, a droite : « 4 » se lit plus vite que
+   « il te manque 4 manches ». La phrase est en dessous, une seule fois. */
+.cas__reste {
+  font-family: var(--mono);
+  font-size: var(--t-petit);
+  color: var(--signal-pale);
+  font-variant-numeric: tabular-nums;
+}
+
+/* UNE SEULE phrase, jamais la liste de tout ce qui manque : six choses a
+   faire ne se retiennent pas, une seule se fait. */
+.fiche__manque {
+  margin: 0;
+  font-size: var(--t-lire);
+  letter-spacing: var(--ls-lire);
+  line-height: 1.5;
+  color: var(--signal-pale);
+}
+
+/* La carte devient un objet qu'on OUVRE. */
+.carte.is-ouvrable {
+  cursor: pointer;
+}
+
+.carte.is-ouvrable:hover,
+.carte.is-ouvrable:focus-visible {
+  border-color: var(--signal);
+}
+
+/* L'etat pauvre de la collection — voir index.html. */
+.codexvide {
+  margin: var(--sp-3) 0 0;
+  font-size: var(--t-lire);
+  letter-spacing: var(--ls-lire);
+  line-height: 1.5;
+  color: var(--signal-pale);
+  max-width: 46ch;
+}
+
+.codexvide.hidden {
+  display: none;
+}
+
+/* ==================================================================
+   LA COLLECTION EN LARGE — quatre par rangee
+
+   `.screen__scroll` plafonne a une colonne de LECTURE, ce qui est juste
+   partout ailleurs : au-dela de ~70 caracteres, une ligne se relit mal. Mais
+   une collection n'est pas un texte, c'est une grille — et a 1280 elle
+   n'affichait que trois cartes par rangee dans 560 px, avec le reste de
+   l'ecran vide.
+
+   Mesure a 1280x860 : 560 px de colonne, 3 cartes de 164. A 780, la grille
+   `auto-fill minmax(150px, 1fr)` en pose quatre.
+
+   Seule la collection est debridee : la fiche reste une colonne de lecture,
+   parce qu'elle se lit.
+   ================================================================== */
+
+@media (min-width: 900px) {
+  #codex .screen__scroll {
+    max-width: 780px;
+  }
+}
+
+/* ==================================================================
+   LA COLLECTION DEVIENT UNE SALLE DE TRAVAIL
+
+   ⚠️ UNE SEULE GRILLE, PAS UN FILTRE PLUS UNE GRILLE. La maquette dessinait un
+   ecran TRAINING separe avec sa propre liste de regles — mais la collection en
+   a deja une, et deux facons de repondre a « quelle regle travailler ? »
+   finissent par se contredire. Les filtres se posent donc SUR la grille
+   existante : c'est le meme objet qu'on regarde autrement.
+   ================================================================== */
+
+.codexjamais,
+.codexrien {
+  margin: var(--sp-2) 0 0;
+  font-size: var(--t-base);
+  letter-spacing: var(--ls-base);
+  line-height: 1.5;
+  color: var(--paper-dim);
+  max-width: 46ch;
+}
+
+.codexjamais.hidden,
+.codexrien.hidden {
+  display: none;
+}
+
+/* ------------------------------------------------------------------
+   CELLE QUI TE RESISTE
+
+   La seule ligne de l'ecran qui DESIGNE un exercice au lieu d'en proposer
+   seize. Elle porte donc le filet d'accent, et rien d'autre sur cet ecran ne
+   le porte : deux accents ne designent plus rien.
+   ------------------------------------------------------------------ */
+
+.resiste {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-top: var(--sp-3);
+  padding: 14px 16px;
+  background: var(--ink-2);
+  border: var(--bd-hair) solid var(--line);
+  border-left: 3px solid var(--signal);
+  text-align: left;
+}
+
+.resiste.hidden {
+  display: none;
+}
+
+.resiste__corps {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+}
+
+.resiste__img {
+  flex: none;
+  width: 56px;
+  height: 56px;
+  object-fit: contain;
+  image-rendering: pixelated;
+  display: block;
+}
+
+.resiste__txt {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.resiste__nom {
+  margin: 0;
+  font-family: var(--display);
+  font-weight: 600;
+  font-size: 19px;
+  line-height: 1.05;
+  letter-spacing: -0.02em;
+  color: var(--paper);
+}
+
+.resiste__note {
+  margin: 0;
+  font-size: var(--t-base);
+  letter-spacing: var(--ls-base);
+  line-height: 1.4;
+  color: var(--paper-dim);
+}
+
+/* ------------------------------------------------------------------
+   LES FILTRES
+
+   Ils portent leur COMPTE : « A MATER · 3 » repond deja a la question qu'on
+   venait poser, meme sans cliquer. Base nulle pour la part egale, plancher
+   `max-content` pour ne jamais ecraser un mot, `wrap` pour se replier — la
+   meme regle que la barre des allures et que les chiffres de la fiche.
+   ------------------------------------------------------------------ */
+
+.filtres {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px;
+  margin-top: var(--sp-3);
+}
+
+.filtres.hidden {
+  display: none;
+}
+
+.filtre {
+  flex: 1 1 0;
+  min-width: max-content;
+  min-height: var(--tap);
+  padding: 10px 14px;
+  font-family: var(--mono);
+  font-size: var(--t-petit);
+  letter-spacing: var(--ls-petit);
+  color: var(--paper-dim);
+  background: var(--ink-2);
+  border: var(--bd-hair) solid var(--line);
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.filtre:hover,
+.filtre:focus-visible {
+  color: var(--paper);
+  border-color: var(--signal);
+}
+
+.filtre.is-on {
+  color: var(--ink);
+  background: var(--paper);
+  border-color: var(--paper);
+}
+

@@ -1,0 +1,226 @@
+/* ------------------------------------------------------------------
+   Boutons — l'objet qu'on presse
+   ------------------------------------------------------------------ */
+.btn {
+  font-family: var(--display);
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  color: var(--encre);
+  background: var(--surface);
+  border: var(--trait) solid var(--encre);
+  border-radius: var(--r-m);
+  box-shadow: var(--ombre);
+  transition:
+    transform var(--d-snap) var(--e-out),
+    box-shadow var(--d-snap) var(--e-out),
+    background var(--d-fast) linear;
+}
+
+.btn:hover,
+.btn:focus-visible {
+  background: var(--lilas);
+  border-color: var(--encre);
+  color: var(--encre);
+  transform: translateY(-2px);
+  box-shadow: var(--ombre-haute);
+}
+
+.btn:active {
+  background: var(--lilas);
+  transform: translateY(3px);
+  box-shadow: var(--ombre-basse);
+}
+
+.btn--primary,
+.btn--launch {
+  background: var(--signal);
+  border-color: var(--encre);
+  color: #fff;
+  box-shadow: var(--ombre);
+}
+
+.btn--primary:hover,
+.btn--primary:focus-visible,
+.btn--launch:hover,
+.btn--launch:focus-visible {
+  background: #7d55ff;
+  border-color: var(--encre);
+  color: #fff;
+}
+
+.btn--primary:active,
+.btn--launch:active {
+  background: #5a2de6;
+  color: #fff;
+  transform: translateY(3px);
+  box-shadow: var(--ombre-basse);
+}
+
+.btn--lecture,
+.btn--lecture:disabled {
+  background: var(--ambre);
+  border-color: var(--encre);
+  color: var(--encre);
+}
+
+.btn--ghost {
+  border-color: transparent;
+  box-shadow: none;
+  background: none;
+}
+
+.btn:disabled,
+.btn:disabled:hover {
+  opacity: 0.45;
+  transform: none;
+  box-shadow: var(--ombre-basse);
+  background: var(--surface);
+  color: var(--paper-dim);
+  border-color: var(--encre);
+}
+
+.btn--gros {
+  min-height: 60px;
+  padding: 14px 26px;
+  font-size: 20px;
+  letter-spacing: 0.06em;
+  border-radius: var(--r-l);
+  background: var(--signal);
+  color: #fff;
+  box-shadow: 0 6px 0 var(--ombre-c);
+}
+
+.btn--gros:hover,
+.btn--gros:focus-visible {
+  background: #7d55ff;
+  color: #fff;
+  box-shadow: 0 9px 0 var(--ombre-c);
+}
+
+.btn--gros:active {
+  background: #5a2de6;
+  color: #fff;
+  box-shadow: 0 2px 0 var(--ombre-c);
+  transform: translateY(4px);
+}
+
+/* Le grand bouton de la première arrivée. */
+.play {
+  width: min(380px, 82vw);
+  min-height: clamp(70px, 11vh, 104px);
+  background: var(--signal);
+  border: 4px solid var(--encre);
+  border-radius: 28px;
+  box-shadow: 0 8px 0 var(--ombre-c);
+  color: #fff;
+  font-family: var(--display);
+  font-weight: 700;
+  font-size: clamp(30px, 6vw, 52px);
+  letter-spacing: 0.08em;
+  animation: tor-respire 2.4s ease-in-out infinite;
+}
+
+.play:hover {
+  background: #7d55ff;
+  border-color: var(--encre);
+  transform: translateY(-3px);
+  box-shadow: 0 11px 0 var(--ombre-c);
+}
+
+.play:active {
+  transform: translateY(6px);
+  box-shadow: 0 2px 0 var(--ombre-c);
+}
+
+@keyframes tor-respire {
+  0%, 100% { transform: scale(1); }
+  50% { transform: scale(1.035); }
+}
+
+/* ------------------------------------------------------------------
+   Cartes, panneaux, puces
+   ------------------------------------------------------------------ */
+.card,
+.prof,
+.chip,
+.quest,
+.panel,
+.aide,
+.pick {
+  border-radius: var(--r-m);
+}
+
+.card {
+  background: var(--surface);
+  border: var(--trait) solid var(--encre);
+  box-shadow: var(--ombre);
+}
+
+.chip {
+  background: var(--surface);
+  border: 2px solid var(--encre);
+  color: var(--encre);
+}
+
+.eyebrow {
+  color: var(--signal);
+  font-weight: 800;
+}
+
+/* ------------------------------------------------------------------
+   Barre du haut et barre du bas
+   ------------------------------------------------------------------ */
+.topbar button,
+#btnTopReglages,
+#btnTopCompte {
+  border-radius: 999px;
+}
+
+.nav {
+  background: var(--surface);
+  border-top: var(--trait) solid var(--encre);
+  border-radius: 22px 22px 0 0;
+  box-shadow: 0 -4px 0 rgba(36, 27, 58, 0.06);
+}
+
+.nav__item {
+  color: var(--paper-dim);
+  font-family: var(--display);
+  font-weight: 600;
+}
+
+.nav__item.is-on,
+.nav__item:hover {
+  color: var(--signal);
+}
+
+.nav__ico {
+  width: 24px;
+  height: 24px;
+}
+
+.nav__jouer {
+  background: var(--signal);
+  color: #fff;
+  border: var(--trait) solid var(--encre);
+  border-radius: 999px;
+  box-shadow: var(--ombre);
+  font-family: var(--display);
+  font-weight: 700;
+  letter-spacing: 0.06em;
+}
+
+.nav__jouer:hover {
+  background: #7d55ff;
+  color: #fff;
+}
+
+.nav__jouer:active {
+  transform: translateY(3px);
+  box-shadow: var(--ombre-basse);
+}
+
+.nav__compte {
+  color: var(--ambre);
+}
+

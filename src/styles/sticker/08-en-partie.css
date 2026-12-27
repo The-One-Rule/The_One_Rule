@@ -1,0 +1,74 @@
+/* ==================================================================
+   EN PARTIE
+   ================================================================== */
+
+/* L'annonce du piège (niveaux d'apprentissage) : la consigne se barre et
+   porte une pastille. Jamais ailleurs que sur le parcours. */
+#app.piege-annonce #instr {
+  text-decoration: line-through;
+  text-decoration-color: var(--rouge);
+  text-decoration-thickness: 0.12em;
+}
+
+#app.piege-annonce #instr::after {
+  content: attr(data-piege);
+  display: inline-block;
+  vertical-align: middle;
+  margin-left: 0.4em;
+  padding: 0.18em 0.5em 0.12em;
+  font-size: 0.45em;
+  letter-spacing: 0.08em;
+  color: #fff;
+  background: var(--rouge);
+  border: 2px solid var(--encre);
+  border-radius: 999px;
+  box-shadow: 0 2px 0 var(--ombre-c);
+  text-decoration: none;
+  animation: tor-piege 700ms ease-in-out infinite alternate;
+}
+
+@keyframes tor-piege {
+  from { transform: rotate(-4deg) scale(1); }
+  to { transform: rotate(4deg) scale(1.08); }
+}
+
+/* L'INSOUMIS (salon) : la consigne en rouge dit le contraire. L'encre est
+   posée par le HUD ; l'ondulation est le SECOND canal, pour un daltonien
+   d'abord — la couleur seule ne dirait rien. Aucune hauteur ajoutée : un
+   soulignement se peint dans la ligne, la bande garde sa taille (n°17). */
+#instr.is-insoumise {
+  text-decoration: underline wavy;
+  text-decoration-thickness: 0.07em;
+  text-underline-offset: 0.14em;
+}
+
+/* Le score saute à chaque manche tenue. */
+#fScore.a-monte {
+  animation: tor-monte-score 320ms var(--e-punch);
+  display: inline-block;
+}
+
+@keyframes tor-monte-score {
+  0% { transform: scale(1); color: var(--encre); }
+  35% { transform: scale(1.45) translateY(-3px); color: var(--signal); }
+  100% { transform: scale(1); }
+}
+
+#instr {
+  color: var(--encre);
+}
+
+/*
+ * LA CONSIGNE CLAQUE — seulement quand l'intensité l'a gagné (voir
+ * `render/intensite.ts`). `transform` seul : la bande ne bouge pas d'un pixel
+ * (décision n°17), c'est le texte qui arrive en force.
+ */
+#instr.a-claque {
+  animation: tor-claque 180ms cubic-bezier(0.2, 1.6, 0.4, 1);
+}
+
+@keyframes tor-claque {
+  0% { transform: scale(1.22); opacity: 0.4; }
+  100% { transform: scale(1); opacity: 1; }
+}
+

@@ -23,8 +23,9 @@ import {
   policeMono,
 } from "../src/render/polices";
 import { FICHIERS_CLIENT } from "./helpers/client";
+import { feuille } from "./helpers/styles";
 
-const css = readFileSync("src/style.css", "utf8");
+const css = feuille("style");
 
 /**
  * La valeur d'une variable de police déclarée à la racine.

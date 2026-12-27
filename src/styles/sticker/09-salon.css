@@ -1,0 +1,404 @@
+/* ==================================================================
+   LE SALON — entrée, salle d'attente, partie, fin de match
+
+   La refonte STICKER n'avait touché AUCUN sélecteur du multijoueur : vu pour
+   la première fois avec un vrai serveur et deux navigateurs, le salon était à
+   moitié dans l'ancien monde — filets de 1 px, cases carrées, ombres pensées
+   pour le noir — et trois défauts ne se voyaient qu'en jouant :
+
+     · « COPIER LE LIEN » invisible quand on est seul : le bouton porte alors
+       `btn--primary` (texte blanc) ET `btn--ghost` (sans fond) ;
+     · les hachures de flanc de `.screen::before` tombaient SUR les réglages
+       et le classement, parce qu'un écran à dock commence à 24 px du bord ;
+     · « 1RE PARTIE » restait en français sur les plaques anglaises : le mot
+       vit dans un `content:` CSS, que l'i18n ne voit pas.
+
+   ⚠️ AUCUNE DIMENSION DES PLAQUES NE BOUGE. `.plate` garde `min-width` et ses
+   marges : `render/layout.ts` lit 150 px, et les bandes réservées au HUD
+   multi sont des constantes (n°16, n°17). On ne change ici que la matière.
+   ================================================================== */
+
+/* Le lien d'invitation qui devient l'action principale reste lisible. */
+.btn--primary.btn--ghost {
+  background: var(--signal);
+  border-color: var(--encre);
+  color: #fff;
+  box-shadow: var(--ombre);
+}
+
+/* Un écran n'est plus signé par des hachures de flanc : la trame suffit, et
+   elle ne rencontre jamais un contenu. */
+.screen::before {
+  background-image: radial-gradient(
+    circle at center,
+    color-mix(in srgb, var(--encre) 9%, transparent) 1.3px,
+    transparent 1.7px
+  );
+  background-repeat: repeat;
+  background-position: 0 0;
+  background-size: 24px 24px;
+}
+
+/* Les équerres et l'arête gauche des panneaux étaient le gabarit de découpe
+   de l'identité Nocturne. En autocollant, le contour suffit. */
+.panel::before,
+.panel::after,
+.card::before,
+.card::after {
+  display: none;
+}
+
+.panel {
+  padding: var(--sp-4);
+}
+
+.panel:hover,
+.panel:focus-within {
+  border-color: var(--encre);
+}
+
+.panel__title {
+  font-family: var(--display);
+  font-weight: 700;
+  color: var(--encre);
+}
+
+/* ---- Les cases du code : celles qu'on tape, celles qu'on dicte ---- */
+.codein__cases i,
+.roomcode__char {
+  background: var(--surface);
+  background-image: none;
+  border: var(--trait) solid var(--encre);
+  border-radius: var(--r-s);
+  box-shadow: var(--ombre);
+  color: var(--encre);
+  font-family: var(--display);
+  font-weight: 700;
+}
+
+.codein__cases i.is-plein {
+  background: var(--lilas);
+  border-color: var(--encre);
+}
+
+.codein__cases i.is-actif {
+  border-color: var(--signal);
+  box-shadow: 0 4px 0 var(--signal);
+}
+
+/* ---- Les réglages de l'hôte : des pastilles, pas des cases ---- */
+.opt {
+  background: var(--surface);
+  border: 2px solid var(--encre);
+  border-radius: var(--r-s);
+  box-shadow: none;
+  color: var(--encre);
+  font-family: var(--display);
+  font-weight: 600;
+}
+
+.opt:hover:not(:disabled) {
+  background: var(--lilas);
+}
+
+.opt.is-on,
+.opt.is-on:hover {
+  background: var(--encre);
+  border-color: var(--encre);
+  color: var(--surface);
+}
+
+.opt.is-on .opt__hint {
+  color: var(--surface);
+}
+
+.settings__label,
+.settings__who {
+  color: var(--paper-dim);
+  font-weight: 700;
+}
+
+/* L'intitulé du bloc se collait au premier libellé (« RÉGLAGES · HÔTE »
+   puis « VITESSE » sans respiration) : deux étages, deux lignes. */
+.settings__who {
+  margin-bottom: var(--sp-3);
+}
+
+/*
+ * La barre segmentée devient UNE pastille : le conteneur porte le contour, et
+ * ses gouttières de 2 px laissent voir l'encre entre les segments. Même
+ * mécanique que l'origine (voir le commentaire de `.settings--seg
+ * .settings__opts` dans `style.css`) — elle reste juste quand la barre se
+ * replie, là où des bordures partagées ne voudraient plus rien dire.
+ */
+.settings--seg .settings__opts {
+  gap: 2px;
+  background: var(--encre);
+  border: 2px solid var(--encre);
+  border-radius: var(--r-s);
+  box-shadow: 0 3px 0 var(--ombre-c);
+  overflow: hidden;
+}
+
+.settings--seg .opt {
+  border-radius: 0;
+}
+
+.settings--seg .opt.is-on,
+.settings--seg .opt.is-on:hover {
+  background: var(--signal);
+  color: #fff;
+}
+
+.settings--seg .opt.is-on .opt__hint {
+  color: #fff;
+}
+
+/* LA phrase du jeu — « si une consigne enfreint ta règle, ne fais rien » :
+   une étiquette collée, pas une note de bas de page. */
+.piege {
+  background: var(--lilas);
+  border: 2px solid var(--encre);
+  border-left-width: 6px;
+  border-radius: var(--r-s);
+  color: var(--encre);
+  font-weight: 700;
+}
+
+/* ---- Les sièges ---- */
+.seat {
+  background: var(--surface);
+  border: 2px solid var(--encre);
+  border-radius: var(--r-m);
+  box-shadow: 0 3px 0 var(--ombre-c);
+}
+
+.seat.is-me {
+  background: var(--lilas);
+  border-color: var(--encre);
+}
+
+.seat--libre {
+  background: transparent;
+  border: 2px dashed var(--line);
+  box-shadow: none;
+}
+
+.seat__name {
+  font-family: var(--display);
+  font-weight: 700;
+  color: var(--encre);
+}
+
+/* `--signal-pale` et non `--signal` : la nuit, le violet vif sur la surface
+   sombre du siège tombait à 2,76:1 (mesuré) ; le pâle y est lisible, et le
+   jour il vaut un violet profond. */
+.seat.is-host .seat__status,
+.seat.is-rookie .seat__status {
+  color: var(--signal-pale);
+  font-weight: 700;
+}
+
+/* L'explication du piège dans « COMMENT ÇA MARCHE » portait un corail en dur
+   de l'identité nocturne : 2,30:1 sur le crème (mesuré). */
+.demo__verdict--piege {
+  color: var(--rouge);
+}
+
+/* ---- La bande de discussion : une pièce à côté, pas un renfoncement ---- */
+.chatdock {
+  background: var(--surface);
+  border-left: var(--trait) solid var(--encre);
+  box-shadow: none;
+}
+
+.chatdock::before {
+  color: var(--signal);
+  font-weight: 800;
+  border-bottom: 2px solid var(--encre);
+}
+
+.chat__input {
+  background: var(--surface);
+  border: 2px solid var(--encre);
+  border-radius: var(--r-s);
+  color: var(--encre);
+}
+
+.chat__input:focus {
+  border-color: var(--signal);
+}
+
+/* ---- Les plaques, en partie ---- */
+.plate {
+  background: var(--surface);
+  border: 2px solid var(--encre);
+  border-radius: var(--r-s);
+  color: var(--encre);
+}
+
+/*
+ * L'ÉMOTE SE POSE SUR LA PLAQUE, plus au-dessus d'elle (carte « Émotes : les
+ * afficher sous la scène de jeu »). Mesurée au bureau (1280 × 800, animation
+ * active) : la bulle posée au-dessus de la plaque occupait y 602 à 634 pour un
+ * terrain qui finit à 620 — 796 px² sur la rangée du bas, pendant 900 ms.
+ * Centrée sur la plaque, elle reste SOUS la scène (ou dans la gouttière en
+ * colonnes) dans tous les formats, et ne peut ni mordre le terrain (§6 n°10)
+ * ni sortir de l'écran. Elle couvre le nom le temps de l'animation : c'est le
+ * joueur qui parle, on sait de qui elle vient.
+ */
+.plate__emote {
+  top: 50%;
+  bottom: auto;
+  transform: translate(-50%, -50%);
+  background: var(--surface);
+  border: 2px solid var(--encre);
+  border-radius: var(--r-s);
+  box-shadow: 0 3px 0 var(--ombre-c);
+  color: var(--encre);
+  z-index: 3;
+}
+
+.plate__emote.is-on {
+  animation-name: emoteSurPlaque;
+}
+
+@keyframes emoteSurPlaque {
+  0% {
+    opacity: 0;
+    transform: translate(-50%, -50%) scale(0.6);
+  }
+  18% {
+    opacity: 1;
+    transform: translate(-50%, -50%) scale(1.1);
+  }
+  30% {
+    opacity: 1;
+    transform: translate(-50%, -50%) scale(1);
+  }
+  70% {
+    opacity: 1;
+    transform: translate(-50%, -50%) scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(-50%, -50%) scale(0.92);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .plate__emote.is-on {
+    animation: none;
+    opacity: 1;
+    transform: translate(-50%, -50%);
+  }
+}
+
+.plate--me {
+  background: var(--lilas);
+  border-color: var(--encre);
+  border-left-width: 6px;
+  color: var(--encre);
+}
+
+.plate--rookie {
+  border-color: var(--signal);
+}
+
+.plate--rookie::before {
+  color: #fff;
+  font-family: var(--display);
+  font-weight: 700;
+  border-radius: 0 var(--r-s) 0 var(--r-s);
+}
+
+/* Le mot vit dans le CSS : il se traduit ici, comme `.chap.is-fini`. */
+:root[lang="en"] .plate--rookie::before {
+  content: "1ST GAME";
+}
+
+:root[lang="en"] .plates--compact .plate--rookie::before,
+:root[lang="en"] #app:not(.has-gutters) .plates .plate--rookie::before {
+  content: "1ST";
+}
+
+/* La case META du bandeau est une structure à deux enfants : elle n'est donc
+   jamais `:empty`, et son cadre se peignait vide sous les vies du multi. */
+.band__meta:not(.is-on) {
+  border: none;
+  padding: 0;
+}
+
+/* ---- La fin de match ---- */
+.lobbyrow {
+  background: var(--surface);
+  border: 2px solid var(--encre);
+  border-radius: var(--r-s);
+  margin-bottom: 6px;
+  color: var(--encre);
+}
+
+.lobbyrow.is-winner {
+  background: var(--miel);
+  border-color: var(--encre);
+  box-shadow: var(--ombre);
+}
+
+.lobbyrow.is-host {
+  border-color: var(--encre);
+}
+
+.lobbyrow.is-off {
+  border-style: dashed;
+}
+
+.lobbyrow__name {
+  font-family: var(--display);
+  font-weight: 700;
+}
+
+/*
+ * ⚠️ SUR TÉLÉPHONE, UNE RANGÉE ÉLIMINÉE DÉBORDAIT DE SA BOÎTE. Mesuré à
+ * 375 px : 369 px de contenu pour 291 — « 1 MANCHE » coupé au bord de
+ * l'écran. Ses trois cœurs vides ne disent rien que « ÉLIMINÉ » ne dise déjà
+ * à côté : ils partent, et les gouttières se resserrent.
+ */
+@media (max-width: 560px) {
+  #multiPodium .lobbyrow {
+    gap: 10px;
+  }
+
+  #multiPodium .lobbyrow.is-off .lifedots {
+    display: none;
+  }
+
+  /* Un joueur ENCORE EN VIE débordait à son tour : quatre cœurs de 16 px et
+     « 60 MANCHES » sur une ligne finissaient à 422 px pour un écran de 375
+     (mesuré, match à trois joué jusqu'au bout). Vies au-dessus, manches
+     dessous, en cœurs de 10 px. */
+  #multiPodium .lobbyrow__meta {
+    flex-direction: column;
+    align-items: flex-end;
+    gap: 2px;
+    flex: none;
+  }
+
+  #multiPodium .lifedots i {
+    width: 10px;
+    height: 9px;
+  }
+}
+
+.titles__row {
+  background: var(--surface);
+  border: 2px solid var(--encre);
+  border-radius: var(--r-s);
+  box-shadow: 0 3px 0 var(--ombre-c);
+}
+
+.titles__who {
+  font-family: var(--display);
+  font-weight: 700;
+  color: var(--encre);
+}
+

@@ -9,8 +9,9 @@
 import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
 import { pageHtml } from "./helpers/page";
+import { feuille } from "./helpers/styles";
 
-const css = readFileSync("src/style.css", "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
+const css = feuille("style").replace(/\/\*[\s\S]*?\*\//g, "");
 const html = pageHtml();
 const scene = readFileSync("src/render/scene.ts", "utf8");
 

@@ -227,6 +227,9 @@ src/
                `etat` (l'objet partagé `jeu`), `socle` (DOM, terrain, HUD),
                `navigation` (`show`), `partie`, `boucle` (la seule),
                `entrees`, `fin`, puis les écrans
+  style.css, theme.css   deux SOMMAIRES d'`@import`, dans l'ordre de la cascade
+  styles/      les règles : `base/` (style.css) et `sticker/` (theme.css), en
+               tranches CONTIGUËS et numérotées
   main.ts      le DÉMARRAGE seulement, dans l'ordre ; ses imports « inutiles »
                posent les écouteurs
   multi.ts     les salons côté client
@@ -439,6 +442,14 @@ sur deux passages.
 >   ne change QUE le terrain du style maison (`terrainDe`) et l'encre du cadre
 >   de temps, qui vit hors du champ, sur la page. Les teintes des pièces ne
 >   bougent pas d'un chiffre.
+
+> **LES FEUILLES SONT DÉCOUPÉES (27/12/2026).** « Dans `theme.css` » veut dire
+> dans une tranche de `src/styles/sticker/`, « dans `style.css` » dans
+> `src/styles/base/`. CSS construit identique à l'octet près. ⚠️ Un même écran
+> revient dans plusieurs tranches (`09-salon`, `22-salon-lot-d`) : les
+> regrouper changerait la cascade. ⚠️ Un test lit une feuille par
+> `feuille("style")` (`tests/helpers/styles.ts`), jamais le sommaire : un test
+> qui REFUSE un motif y passerait toujours.
 
 ### Échelle typographique
 

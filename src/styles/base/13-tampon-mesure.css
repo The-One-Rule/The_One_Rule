@@ -1,0 +1,286 @@
+/* ------------------------------------------------------------------
+   Tampon d'infraction
+   ------------------------------------------------------------------ */
+#stamp {
+  position: absolute;
+  inset: 0;
+  z-index: 9;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: color-mix(in srgb, var(--signal) 18%, transparent);
+  opacity: 0;
+  pointer-events: none;
+}
+
+#stampText {
+  font-family: var(--display);
+  font-weight: 600;
+  font-size: clamp(48px, 12vw, 96px);
+  letter-spacing: -0.03em;
+  color: var(--signal-pale);
+  border: 7px solid var(--signal);
+  padding: 14px 32px;
+  transform: rotate(-7deg);
+}
+
+#stamp.is-on {
+  animation: stampBg 0.48s cubic-bezier(0.2, 0.9, 0.3, 1) forwards;
+}
+
+#stamp.is-on #stampText {
+  animation: stampIn 0.48s cubic-bezier(0.2, 0.9, 0.3, 1) forwards;
+}
+
+@keyframes stampBg {
+  0% {
+    opacity: 0;
+  }
+  14%,
+  100% {
+    opacity: 1;
+  }
+}
+
+@keyframes stampIn {
+  0% {
+    opacity: 0;
+    transform: rotate(-12deg) scale(1.28);
+  }
+  55% {
+    opacity: 1;
+    transform: rotate(-6deg) scale(0.97);
+  }
+  100% {
+    opacity: 1;
+    transform: rotate(-7deg) scale(1);
+  }
+}
+
+/* ------------------------------------------------------------------
+   Bandeau de mesure
+   ------------------------------------------------------------------ */
+.notice {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 20;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 14px;
+  padding: var(--sp-3) var(--gap);
+  background: var(--ink-2);
+  border-top: var(--bd-frame) solid color-mix(in srgb, var(--signal) 40%, transparent);
+  box-shadow: 0 -18px 40px rgba(0, 0, 0, 0.5);
+}
+
+.notice.hidden {
+  display: none;
+}
+
+.notice p {
+  flex: 1 1 260px;
+  font-size: var(--t-base);
+  letter-spacing: var(--ls-base);
+  line-height: 1.65;
+  color: var(--paper-dim);
+}
+
+.notice__btns {
+  display: flex;
+  gap: 8px;
+}
+
+.notice .btn {
+  padding: 9px 14px;
+}
+
+/*
+ * Sur téléphone, le HUD rend au terrain ce qu'il lui prend.
+ *
+ * Mesuré sur un 375×667 : barre de règle 64 px, consigne 99, pied 54 — il
+ * restait 450 px de scène. Sur un écran d'ordinateur, quarante pixels de HUD
+ * en plus ne se sentent pas ; ici, ils sortent du champ de jeu.
+ *
+ * ⚠️ DEUX @media (max-width: 680px) se contredisaient : le premier masquait
+ * `.band__brief`, le second le rallumait en `-webkit-line-clamp: 2`. Le
+ * second gagnait. Fusionnés ici. Le brief et l'intitulé « ONE RULE »
+ * disparaissent : le bandeau tient sur une ligne (nom + vies). `.band__meta`
+ * (échauffement / exercice) reste trop dense pour le téléphone.
+ *
+ * En JEU portrait, `#head` quitte le flux : sur portrait le scale est plafonné
+ * par la LARGEUR, donc rendre de la hauteur au canvas n'agrandit PAS les
+ * pièces — ça allonge le letterbox et descend le champ vers le pouce. Hors
+ * jeu (`has-topbar`), `#head` REVIENT dans le flux : le retirer aussi là
+ * changerait la taille du canvas d'un show() à l'autre.
+ */
+@media (max-width: 680px) {
+  #band {
+    padding: var(--sp-1) var(--sp-2) var(--sp-1) 0;
+  }
+
+  .band__tag,
+  .band__brief,
+  .band__meta {
+    display: none;
+  }
+
+  .band__mark {
+    width: 9px;
+  }
+
+  #head {
+    padding-top: 16px;
+  }
+
+  #head #instr {
+    font-size: 34px;
+    line-height: 1.02;
+  }
+
+  #foot {
+    padding: var(--sp-1) var(--sp-2);
+  }
+
+  .foot__value {
+    font-size: 17px;
+  }
+
+  .foot__value.lifedots i {
+    width: 9px;
+    height: 9px;
+  }
+
+  /* Le fil des chutes : même plafond qu'ailleurs, plus de 70 vw. */
+  .feed {
+    right: var(--sp-1);
+  }
+
+  /*
+   * Consigne dans le letterbox, UNIQUEMENT en jeu portrait.
+   *
+   * Pas `position: absolute` : un flex item abspos calcule sa position
+   * statique « comme s'il était le seul item » — donc en haut de `#app`,
+   * par-dessus le bandeau. `#head` reste entre `#band` et `#stage` ; une
+   * hauteur nulle le sort du flux sans quitter le document. `overflow:
+   * visible` laisse la consigne se peindre dans le letterbox AU-DESSUS de
+   * fieldRect(). Le champ reste centré dans `#cv` : dans le viewport il
+   * MONTE d'environ une demi-hauteur de consigne (le canvas mange l'espace
+   * vers le haut, pas vers le pouce). En paysage le letterbox est LATÉRAL
+   * (fieldRect().y ≈ 0) : on garde `#head` dans le flux, ce n'est pas un
+   * oubli.
+   *
+   * z-index 1 : `#head` est un frère de `#stage`, pas un enfant. Un z-index
+   * sur l'item flex le pose au-dessus de TOUT `#stage` (canvas, équerres,
+   * curseurs, HUD coop). C'est le prix de ne pas déménager le HTML — le
+   * bureau garderait sinon la consigne SUR les pièces. pointer-events:
+   * none : les clics percent jusqu'à `#cv`. En classique `#coophud` est
+   * masqué ; en coop les deux visent le letterbox, et la consigne passe
+   * devant.
+   */
+  @media (orientation: portrait) {
+    #app:not(.has-topbar) #head {
+      flex: 0 0 0;
+      height: 0;
+      min-height: 0;
+      padding: 0;
+      overflow: visible;
+      pointer-events: none;
+      z-index: 1;
+    }
+
+    #app:not(.has-topbar) #head #instr {
+      margin-top: 8px;
+    }
+
+    /*
+     * ⚠️ MAIS SON TEXTE ABSORBE LES TOUCHERS. Le conteneur est à hauteur
+     * nulle et laisse passer ; la consigne et la ligne des gestes, elles, se
+     * peignent SUR le canvas. Un doigt qui visait la consigne — pour la
+     * relire, par réflexe — traversait jusqu'au canvas, qui le jugeait comme
+     * un clic dans le VIDE : toucher le texte TUAIT. C'est la même décision
+     * que le paysage serré (« la bande absorbe les touchers »), prise ici
+     * aussi : un doigt posé sur un texte ne voulait pas jouer.
+     */
+    #app:not(.has-topbar) #head > * {
+      pointer-events: auto;
+    }
+  }
+}
+
+/*
+ * Mouvement réduit.
+ *
+ * Tout ce que la refonte ajoute est là pour informer ou pour faire monter la
+ * pression — jamais pour porter une information à lui seul. On peut donc
+ * couper l'intégralité du mouvement sans qu'aucune donnée ne disparaisse : le
+ * nom de la règle reste écrit, la barre de temps reste une longueur, la chute
+ * reste nommée dans le fil, la dernière vie reste rouge.
+ *
+ * Seule la CHALEUR est ramenée à zéro plutôt que figée : un voile immobile à
+ * mi-course assombrirait l'écran en permanence sans rien annoncer.
+ */
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --heat: 0;
+  }
+
+  #app.is-critical .heat__frame,
+  #band.is-armed .band__mark,
+  #band.is-new,
+  #band.is-new .band__rule,
+  #timerFill.is-urgent,
+  .foot__value.lifedots.is-last,
+  .feed__line,
+  .cards .card,
+  .room__list .lobbyrow,
+  .drama__panel,
+  .rulename--hero,
+  .drama--rule .drama__extra.is-tick,
+  #multi-end.is-victory .verdict,
+  .verdict,
+  .over__result .tally,
+  .screen:not(.hidden),
+  .screen:not(.hidden) > *,
+  #stamp.is-on,
+  #stamp.is-on #stampText,
+  .plate--dead,
+  .plate--dead .plate__glyph svg,
+  .plate__emote.is-on {
+    animation: none;
+  }
+
+  /* Sans mouvement, l'état critique se dit par la couleur seule. */
+  #app.is-critical .heat__frame {
+    opacity: 0.75;
+  }
+
+  #stamp.is-on {
+    opacity: 1;
+  }
+  #stamp.is-on #stampText {
+    transform: rotate(-7deg);
+  }
+  .plate__emote.is-on {
+    opacity: 1;
+    transform: translateX(-50%);
+  }
+
+  /* Les cartes ne se posent plus : elles sont là. `backwards` les laisserait
+     invisibles si l'animation était seulement neutralisée — même piège pour
+     le compte de l'écran de fin. */
+  .cards .card,
+  .over__result .tally {
+    opacity: 1;
+    transform: none;
+  }
+
+  .card:hover:not(:disabled),
+  .card:active:not(:disabled),
+  .emotes .chip:active:not(:disabled) {
+    transform: none;
+  }
+}
+

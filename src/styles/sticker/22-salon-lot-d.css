@@ -1,0 +1,333 @@
+/* ==================================================================
+   LE SALON — maquette 8 (lot D)
+   ================================================================== */
+
+/* Le code se DICTE : des tuiles qu'on lit depuis le canapé. Hauteur fixe,
+   largeur libre — jamais `aspect-ratio` avec un plancher (§7). */
+#multi-lobby .roomcode {
+  gap: 10px;
+}
+
+#multi-lobby .roomcode span {
+  height: 76px;
+  font-size: 46px;
+  border-radius: var(--r-m);
+  box-shadow: var(--ombre-haute);
+}
+
+/*
+ * ⚠️ AU BUREAU, LE QR POUSSAIT LANCER SOUS LA LIGNE DE FLOTTAISON : 881-943
+ * pour un écran de 900 (mesuré, hôte à 1440 × 900). La colonne de gauche
+ * porte code, QR, rappel, réglages ET la rangée d'actions. On compacte le QR,
+ * et la rangée colle au bas de l'écran, comme au téléphone : LANCER reste
+ * atteignable quelle que soit la hauteur de la colonne.
+ */
+@media (min-width: 900px) {
+  #multi-lobby .roomcode span {
+    height: 80px;
+    font-size: 52px;
+  }
+
+  #multi-lobby .roomqr {
+    padding: 6px 10px;
+  }
+
+  #multi-lobby .roomqr__img {
+    width: 72px;
+    height: 72px;
+  }
+
+  #multi-lobby .room__acts {
+    position: sticky;
+    bottom: 0;
+    z-index: 5;
+    padding: 10px 0 12px;
+    background: var(--ink);
+    box-shadow: 0 -10px 12px -8px var(--ink);
+  }
+}
+
+.roomqr {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin-top: 12px;
+  padding: 10px;
+  background: var(--surface);
+  border: var(--trait) solid var(--encre);
+  border-radius: var(--r-m);
+  box-shadow: var(--ombre);
+  /* Le QR se lit sur du clair, de jour comme de nuit : un QR inversé échoue
+     sur une bonne part des lecteurs de téléphone. */
+  --qr-fond: var(--pancarte-clair);
+  --qr-encre: var(--pancarte-encre);
+}
+
+.roomqr.hidden {
+  display: none;
+}
+
+.roomqr__img {
+  flex: none;
+  width: 104px;
+  height: 104px;
+  line-height: 0;
+  border-radius: var(--r-s);
+  overflow: hidden;
+}
+
+.roomqr__img svg {
+  width: 100%;
+  height: 100%;
+}
+
+.roomqr__quoi {
+  margin: 0;
+  font-family: var(--display);
+  font-size: 16px;
+  font-weight: 700;
+  line-height: 1.15;
+  color: var(--encre);
+}
+
+@media (max-width: 680px) and (orientation: portrait) {
+  /* ⚠️ QUITTER touchait LANCER bord à bord (636 = 636, mesuré à 390 × 844),
+     sous son ombre ; et la rangée collée laissait 22 px de jour au-dessus de
+     la barre de discussion, où les réglages défilaient à vue. */
+  #multi-lobby #btnMultiLeave {
+    margin-top: 10px;
+  }
+
+  #multi-lobby .room__acts {
+    box-shadow:
+      0 -10px 12px -8px var(--ink),
+      0 30px 0 var(--ink);
+  }
+}
+
+/* ---- « SAM A CRAQUÉ » (lot D, maquette 9.2) ----
+   Ancrée sur `#app`, centrée sur la bande du pied : poser `position:
+   relative` sur `#foot` écraserait son `absolute` du paysage serré (theme.css
+   est chargée après). Hors flux, le pied ne bouge pas d'un pixel (n°17). */
+.craque {
+  position: absolute;
+  left: 50%;
+  bottom: calc(var(--foot-h, 54px) / 2);
+  z-index: 8;
+  margin: 0;
+  padding: 5px 14px 5px 30px;
+  max-width: calc(100% - 32px);
+  overflow: hidden;
+  font-family: var(--display);
+  font-size: 14px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  color: var(--pancarte-encre);
+  background: var(--rouge);
+  border: var(--trait) solid var(--pancarte-encre);
+  border-radius: 999px;
+  box-shadow: 0 3px 0 var(--ombre-c);
+  pointer-events: none;
+  transform: translate(-50%, 50%);
+}
+
+.craque::before {
+  content: "";
+  position: absolute;
+  left: 10px;
+  top: 50%;
+  width: 12px;
+  height: 12px;
+  margin-top: -6px;
+  background: currentColor;
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M6 6l12 12M18 6L6 18' stroke='black' stroke-width='4' stroke-linecap='round'/%3E%3C/svg%3E") center / contain no-repeat;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M6 6l12 12M18 6L6 18' stroke='black' stroke-width='4' stroke-linecap='round'/%3E%3C/svg%3E") center / contain no-repeat;
+}
+
+.craque.hidden {
+  display: none;
+}
+
+.craque.is-on {
+  animation: craque-entre 240ms cubic-bezier(0.2, 1.4, 0.4, 1) both;
+}
+
+@keyframes craque-entre {
+  from {
+    opacity: 0;
+    transform: translate(-50%, 50%) scale(0.7);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .craque.is-on {
+    animation: none;
+  }
+}
+
+/* Couché, le pied fait 30 px : la pastille de 33 débordait sous l'écran
+   (377 pour 375, mesuré à 812 × 375). */
+@media (orientation: landscape) and (max-height: 500px) {
+  .craque {
+    padding: 2px 12px 2px 26px;
+    font-size: 12px;
+    border-width: 2px;
+  }
+}
+
+/* ---- LA BARRE DU BUREAU NE BOUGE PLUS D'UN ÉCRAN À L'AUTRE ----
+   Le groupe de droite pousse la navigation, et PROFIL suivait la longueur du
+   nom affiché (124 px pour « PROFIL », 115 pour « ALICE ») : la navigation
+   glissait de 9 px selon l'écran (mesuré à 1440). Largeur fixe, le nom en
+   ellipse. */
+@media (min-width: 900px) {
+  #app.barre-haute #btnTopCompte {
+    width: 150px;
+    justify-content: flex-start;
+  }
+
+  #app.barre-haute #btnTopCompte .topprofil__nom {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+}
+
+/* Les réglages sont des CARTES depuis la refonte : le filet haut des barres
+   segmentées (APPARENCE, ALLURE) était l'ancien séparateur de liste, et il
+   flottait seul entre l'intitulé et sa barre (vu à 390). */
+#reglages .settings--seg {
+  border-top: 0;
+}
+
+/* LA LANGUE, en barre segmentée autocollant comme APPARENCE juste au-dessus :
+   elle était restée dans l'ancien style (aplat sombre, sans cadre). `#lang`
+   par son identifiant : `#reglages .lang` de `style.css` gagnait sur une
+   classe (déjà payé, §12). */
+#reglages #lang {
+  gap: 2px;
+  padding: 0;
+  background: var(--encre);
+  border: var(--trait) solid var(--encre);
+  border-radius: var(--r-m);
+  box-shadow: var(--ombre);
+  overflow: hidden;
+}
+
+#reglages #lang .lang__btn {
+  min-height: var(--tap);
+  font-size: 13px;
+  border: 0;
+  border-radius: 0;
+  font-family: var(--display);
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  color: var(--encre);
+  background: var(--surface);
+}
+
+#reglages #lang .lang__btn.is-on {
+  color: #fff;
+  background: var(--signal);
+}
+
+/* ⚠️ LA BARRE DU BAS AU-DESSUS DE TOUT ÉCRAN DE MENU. Écrans et barre
+   partagent `z-index: 10`, donc l'ordre du DOCUMENT tranchait : les écrans
+   du multi, déclarés APRÈS la barre, passaient devant elle — sur l'entrée
+   MULTI, la barre était visible mais inerte (un `<p>` du panneau recevait
+   l'appui à sa place, vu en jouant à 390 × 844). */
+#app > .nav {
+  z-index: 11;
+}
+
+/* ==================================================================
+   INVITER UN AMI (kanban) — la liste du salon, et le bandeau reçu.
+   ================================================================== */
+
+.lobbyamis {
+  margin-top: 12px;
+  text-align: left;
+}
+
+.lobbyamis.hidden {
+  display: none;
+}
+
+.lobbyamis__titre {
+  margin: 0 0 6px;
+  font-size: var(--t-intitule);
+  letter-spacing: 0.18em;
+  color: var(--encre);
+}
+
+.lobbyamis__liste {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 6px;
+}
+
+.lobbyamis__ami {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.lobbyamis__nom {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 700;
+  color: var(--encre);
+}
+
+.lobbyamis__btn {
+  flex: 0 0 auto;
+  min-height: var(--tap);
+  font-size: var(--t-petit);
+}
+
+/* Le bandeau : en haut, hors flux, au-dessus de la navigation (z 11) et des
+   toasts (30), sous les pleins cadres suspendus (60). Il n'arrive jamais
+   pendant une manche : le serveur ne le remet pas à un joueur en partie. */
+.invitami {
+  position: fixed;
+  top: calc(12px + env(safe-area-inset-top));
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 40;
+  width: min(92vw, 440px);
+  padding: 12px 14px;
+  display: grid;
+  gap: 10px;
+  background: var(--surface);
+  border: 2px solid var(--encre);
+  border-radius: var(--r-s);
+  box-shadow: 0 4px 0 var(--ombre-c);
+  color: var(--encre);
+}
+
+.invitami.hidden {
+  display: none;
+}
+
+.invitami__texte {
+  margin: 0;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  text-align: center;
+}
+
+.invitami__actions {
+  display: flex;
+  gap: 8px;
+  justify-content: center;
+  flex-wrap: wrap;
+}

@@ -1,0 +1,409 @@
+.verdict {
+  font-family: var(--display);
+  font-weight: 600;
+  font-size: clamp(28px, 5.6vw, 50px);
+  line-height: 1;
+  letter-spacing: -0.03em;
+  color: var(--signal-pale);
+}
+
+.verdict.is-win {
+  color: var(--paper);
+}
+
+.because {
+  margin-top: 14px;
+  font-size: var(--t-petit);
+  letter-spacing: var(--ls-petit);
+  color: var(--paper);
+}
+
+.tally {
+  margin-top: 24px;
+  font-family: var(--display);
+  font-weight: 600;
+  font-size: clamp(52px, 10vw, 86px);
+  line-height: 1;
+  letter-spacing: -0.05em;
+  font-variant-numeric: tabular-nums;
+}
+
+/*
+ * La frise du run.
+ *
+ * Chaque manche a laissé une marque : réussite, piège déjoué, échauffement,
+ * chute. C'est le seul récit que l'écran de fin raconte — on y relit sa partie
+ * — et c'était une ligne de texte de 15 px perdue sous un chiffre de 86.
+ * Encadrée et respirée, elle se lit comme une bande de pellicule.
+ */
+/*
+ * LES DEUX BLOCS QUI PARLENT D'UNE REGLE — carte a gauche, texte a droite.
+ *
+ * `minmax(0, 1fr)` sur la colonne de texte : sans lui, une phrase longue
+ * pousserait la carte hors du bloc. Le depot a paye cette faute assez de fois.
+ */
+.avance__corps {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: var(--sp-3);
+  align-items: start;
+  margin-top: var(--sp-2);
+  text-align: left;
+}
+
+.avance__carte {
+  width: 56px;
+  flex: 0 0 auto;
+}
+
+.vignette {
+  display: block;
+  width: 100%;
+  height: auto;
+  /* La meme trame que partout : une carte de 64 px agrandie garde ses pixels
+     francs. */
+  image-rendering: pixelated;
+  border: var(--bd-hair) solid var(--line);
+  background: var(--ink);
+}
+
+.avance__texte {
+  min-width: 0;
+}
+
+/*
+ * LES SIX CASES DE L'ECHELLE, et la ou les deux que ce run vient de gagner.
+ *
+ * Une case NEUVE prend l'accent : c'est la seule chose que cet ecran ait a
+ * celebrer, et un compteur qui passe de 2 a 3 ne la montre pas. Les cases
+ * acquises restent pleines mais sourdes, les vides gardent leur place — on
+ * doit voir le chemin restant autant que celui fait.
+ */
+.avance__jauge {
+  display: flex;
+  gap: 3px;
+  margin: 6px 0;
+}
+
+.avance__jauge i {
+  width: 100%;
+  height: 5px;
+}
+
+.avance__jauge i.est-vide {
+  background: var(--line);
+}
+
+.avance__jauge i.est-faite {
+  background: var(--paper-dim);
+}
+
+.avance__jauge i.est-neuve {
+  background: var(--signal);
+}
+
+/*
+ * LE BILAN EN TROIS TUILES — quetes, serie, carnet.
+ *
+ * Trois parts egales et un filet entre elles, comme la barre de verification
+ * du brief : c'est la meme nature d'objet — des grandeurs qu'on lit d'un coup
+ * d'oeil, jamais qu'on compare entre elles.
+ *
+ * `flex: 1 1 0` + `min-width: max-content` : la base nulle donne la part egale,
+ * le plancher interdit d'ecraser un mot. La feuille a paye trois essais avant
+ * d'arriver a cette combinaison pour la barre des vitesses ; on ne la refait
+ * pas.
+ */
+.bilan {
+  display: flex;
+  margin-top: var(--sp-3);
+  border: var(--bd-hair) solid var(--line);
+  background: color-mix(in srgb, var(--ink-2) 70%, transparent);
+}
+
+.bilan__cel {
+  flex: 1 1 0;
+  min-width: max-content;
+  padding: var(--sp-2) var(--sp-3);
+  border-right: var(--bd-hair) solid var(--line);
+  text-align: center;
+}
+
+.bilan__cel:last-child {
+  border-right: 0;
+}
+
+.bilan__val {
+  display: block;
+  font-family: var(--display);
+  font-weight: 600;
+  font-size: 17px;
+  letter-spacing: -0.01em;
+  color: var(--paper);
+  font-variant-numeric: tabular-nums;
+}
+
+.bilan__lab {
+  display: block;
+  margin-top: 2px;
+  font-family: var(--mono);
+  font-size: var(--t-intitule);
+  letter-spacing: var(--ls-intitule);
+  color: var(--paper-dim);
+}
+
+/*
+ * LES TROIS REPERES, sous le score.
+ *
+ * En `--mono` et en chiffres tabulaires : ce sont trois grandeurs qu'on compare
+ * du regard, et des chiffres qui ne s'alignent pas se comparent mal. En
+ * `--paper-dim` : ils SITUENT le score, ils ne le concurrencent pas — le grand
+ * nombre au-dessus reste le sujet.
+ */
+.reperes {
+  margin: 6px 0 0;
+  font-family: var(--mono);
+  font-size: var(--t-micro);
+  letter-spacing: 0.1em;
+  color: var(--paper-dim);
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+}
+
+/* La legende de la frise : elle NOMME ce que la frise montre. */
+.marks__legende {
+  margin: 6px auto 0;
+  max-width: 26ch;
+  font-family: var(--mono);
+  font-size: var(--t-micro);
+  letter-spacing: 0.08em;
+  color: var(--paper-dim);
+  text-align: center;
+}
+
+.marks__legende:empty {
+  display: none;
+}
+
+.marks {
+  margin: var(--sp-4) auto 0;
+  max-width: 22ch;
+  padding: var(--sp-3) var(--sp-2);
+  background:
+    /* Les perforations d'une bande de pellicule, haut et bas. Purement
+       décoratives : elles ne disent rien que le contenu ne dise déjà, elles
+       donnent seulement à la frise la forme de ce qu'elle est. */
+    repeating-linear-gradient(90deg, rgba(0, 0, 0, 0.45) 0 4px, transparent 4px 12px) 0 3px / 100% 4px no-repeat,
+    repeating-linear-gradient(90deg, rgba(0, 0, 0, 0.45) 0 4px, transparent 4px 12px) 0 calc(100% - 3px) / 100% 4px no-repeat,
+    var(--ink-2);
+  border: var(--bd-hair) solid var(--line);
+  box-shadow: inset 0 0 24px rgba(0, 0, 0, 0.4);
+  font-size: 17px;
+  line-height: 1.6;
+  letter-spacing: 2px;
+  word-break: break-all;
+}
+
+/* Rien à encadrer tant qu'aucune manche n'a été jouée. */
+.marks:empty {
+  display: none;
+}
+
+/*
+ * La frise en mode motifs.
+ *
+ * Quatre carrés de couleur sont la seule chose du jeu qui ne dise son affaire
+ * QUE par la teinte — et 🟩 contre 🟥 est justement la paire rouge-vert. En
+ * mode motifs, chaque manche porte une silhouette : un rond tenu, un losange
+ * pour un piège déjoué, un triangle pour l'échauffement, une croix pour la
+ * chute. La couleur reste : elle informe encore qui la perçoit.
+ */
+.mark {
+  display: inline-block;
+  width: 1.15em;
+  text-align: center;
+  font-size: 15px;
+  line-height: 1.5;
+}
+
+.mark--ok {
+  color: var(--ok);
+}
+.mark--trap {
+  color: #237ef6;
+}
+.mark--grace {
+  color: #f5b214;
+}
+.mark--dead {
+  color: var(--dead);
+}
+
+/*
+ * L'issue, portée par la tête entière.
+ *
+ * `.verdict.is-win` ne changeait qu'une couleur de texte : « TENU » et
+ * « ÉLIMINÉ » se ressemblaient trop pour qu'on sache en un regard comment le
+ * run s'est fini. Le filet dit l'issue avant le mot.
+ */
+.over__head {
+  padding-bottom: var(--sp-3);
+  border-bottom: var(--bd-thin) solid var(--dead);
+}
+
+#over.is-win .over__head {
+  border-bottom-color: var(--ok);
+}
+
+/*
+ * Pas de halo sous le filet.
+ *
+ * Il en portait un, coloré comme l'issue. Une ombre part de la BOÎTE, pas du
+ * texte : la tête fait toute la largeur de la colonne, le mot n'en occupe que
+ * le milieu, donc la lueur débordait des deux côtés et paraissait décalée sous
+ * l'écriture. Rapporté comme tel. Le filet coloré suffit à dire l'issue ; il
+ * n'a pas besoin d'être éclairé pour se voir.
+ */
+
+.verdict {
+  animation: verdictIn var(--d-slow) var(--e-punch);
+}
+
+/* Le compte arrive après le verdict : on apprend d'abord si l'on a tenu,
+   ensuite combien de temps. */
+.over__result .tally {
+  animation: tallyIn var(--d-slow) var(--e-punch) 120ms backwards;
+}
+
+@keyframes verdictIn {
+  0% {
+    opacity: 0;
+    transform: scale(1.12);
+    letter-spacing: 0.12em;
+  }
+  100% {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes tallyIn {
+  0% {
+    opacity: 0;
+    transform: translateY(14px);
+  }
+  100% {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+.reward {
+  margin-top: 18px;
+  font-size: var(--t-micro);
+  letter-spacing: var(--ls-micro);
+  color: var(--signal-pale);
+}
+
+/* Elle n'existait pas : la ligne était vidée de son texte mais gardait ses
+   18 px de marge. Voir la note sur `.settings.hidden`. */
+.reward.hidden {
+  display: none;
+}
+
+/*
+ * Le gain de rang, après une partie multi.
+ *
+ * C'est la seule récompense chiffrée du jeu, et elle s'affichait dans un cadre
+ * de la même épaisseur que tout le reste. Fond teinté, liseré gauche épais : la
+ * boîte se lit comme un ticket, pas comme un paragraphe encadré.
+ */
+.rank {
+  margin-top: var(--sp-4);
+  padding: var(--sp-3) var(--sp-4);
+  background: color-mix(in srgb, var(--signal) 10%, var(--ink-2));
+  border: var(--bd-hair) solid color-mix(in srgb, var(--signal) 45%, transparent);
+  border-left-width: var(--bd-alert);
+  border-left-color: var(--signal);
+  font-size: var(--t-petit);
+  letter-spacing: var(--ls-petit);
+  color: var(--signal-pale);
+  line-height: 1.9;
+}
+
+.rank.hidden {
+  display: none;
+}
+
+.rank b {
+  color: var(--paper);
+  font-weight: 400;
+}
+
+.rank__delta {
+  font-family: var(--display);
+  font-weight: 600;
+  font-size: 32px;
+  letter-spacing: -0.02em;
+  display: block;
+  margin-bottom: var(--sp-1);
+  color: var(--paper);
+  text-shadow: 0 0 24px rgba(207, 201, 242, 0.35);
+}
+
+/*
+ * Ce qui attend demain. C'est la seule raison de revenir que l'écran de fin
+ * avance : elle mérite mieux qu'un filet gris. Un liseré à gauche, comme les
+ * fiches du carnet — même famille, même promesse.
+ */
+.teaser {
+  margin-top: var(--sp-4);
+  padding: var(--sp-3) var(--sp-3);
+  border: none;
+  border-left: var(--bd-frame) solid color-mix(in srgb, var(--signal) 60%, transparent);
+  background: color-mix(in srgb, var(--ink-2) 70%, transparent);
+  font-size: var(--t-intitule);
+  letter-spacing: var(--ls-intitule);
+  color: var(--paper-dim);
+  text-align: left;
+}
+
+/* Chaque composant declare son propre masquage — il n'y a pas de `.hidden`
+   generique dans cette feuille. Le teaser se tait desormais en entrainement,
+   ou la tuile SERIE dit la meme chose : sans cette regle il gardait ses 32 px
+   et son filet, vides. */
+.teaser.hidden {
+  display: none;
+}
+
+.teaser b {
+  display: block;
+  margin-top: 9px;
+  font-family: var(--display);
+  font-weight: 600;
+  font-size: clamp(22px, 4vw, 30px);
+  letter-spacing: -0.02em;
+  color: var(--paper);
+}
+
+/* Carnet */
+/*
+ * Le carnet : un tableau de chasse, pas un index.
+ *
+ * Douze entrées séparées par un filet, toutes identiques : rien ne disait au
+ * premier regard combien de règles restaient à découvrir, ni lesquelles
+ * avaient été tenues jusqu'au bout. Or c'est exactement ce qu'on vient y
+ * chercher — le carnet est le seul endroit du jeu qui garde une trace de ce
+ * qu'on a traversé.
+ *
+ * Chaque règle devient une fiche, et son état se voit avant de se lire :
+ * verrouillée en creux, rencontrée en plein, tenue avec l'accent.
+ */
+.codexprogress {
+  margin-top: var(--sp-2);
+  font-size: var(--t-petit);
+  letter-spacing: var(--ls-petit);
+  color: var(--signal-pale);
+  font-variant-numeric: tabular-nums;
+}
+

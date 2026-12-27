@@ -38,6 +38,7 @@ import { colorHex, NEED_BADGE } from "../src/render/scene";
 import { GLYPH_COLORS } from "../src/net/glyph";
 import type { Action, Entity, OneRule } from "../src/engine/types";
 import { pageHtml } from "./helpers/page";
+import { feuille } from "./helpers/styles";
 
 const QUATRE = ["a", "b", "c", "d"];
 
@@ -366,7 +367,7 @@ describe("HUD hors flux", () => {
     expect(iCv).toBeGreaterThan(0);
     expect(iHud).toBeGreaterThan(iCv);
     expect(iStage).toBeGreaterThan(iHud);
-    const css = readFileSync("src/style.css", "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
+    const css = feuille("style").replace(/\/\*[\s\S]*?\*\//g, "");
     expect(css).toMatch(/\.coophud\s*\{[^}]*position:\s*absolute/);
     expect(css).toMatch(/\.coophud\s*\{[^}]*pointer-events:\s*none/);
     expect(css).toMatch(/\.coophud\.hidden/);
@@ -543,7 +544,7 @@ describe("curseurs — canal hors verdict", () => {
     expect(iCur).toBeGreaterThan(iCv);
     expect(iStage).toBeGreaterThan(iCur);
     expect((html.match(/class="curseur"/g) ?? []).length).toBe(6);
-    const css = readFileSync("src/style.css", "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
+    const css = feuille("style").replace(/\/\*[\s\S]*?\*\//g, "");
     expect(css).toMatch(/\.cursors\s*\{[^}]*position:\s*absolute/);
     expect(css).toMatch(/\.cursors\s*\{[^}]*pointer-events:\s*none/);
     expect(css).toMatch(/\.cursors\.hidden/);

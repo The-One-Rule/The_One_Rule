@@ -1,0 +1,147 @@
+/* ==================================================================
+   THE ONE RULE — identité « STICKER »
+
+   Chargée APRÈS `style.css` : elle gagne la cascade à spécificité égale.
+
+   Le jeu quitte le terminal sombre et carré pour un monde CLAIR et chaud :
+   fond sable, encre prune, contours épais, ombres franches, arrondis
+   généreux. Le reproche constant des joueurs était « ça fait prototype » et
+   « pas intuitif » ; une interface qui ressemble à un outil se lit comme un
+   outil. Celle-ci doit se lire comme un jeu, dès le premier coup d'œil.
+
+   Ce qui NE change pas, et ne doit jamais changer :
+     · les quatre teintes des pièces (calibrées pour le daltonisme) ;
+     · la géométrie du champ — la taille du terrain est du gameplay (n°10) ;
+     · `prefers-reduced-motion` : tout ce qui bouge est décoratif.
+
+   L'ancien jeton `--ink` (le fond) et `--paper` (le texte) gardent leurs NOMS
+   et échangent leurs valeurs : toute la feuille d'origine bascule d'un coup,
+   sans réécrire ses 15 000 lignes. `--encre` est le trait FORT de l'identité ;
+   `--line` reste le filet discret.
+   ================================================================== */
+
+:root {
+  --ink: #f4e9d6;
+  --ink-2: #fffbf3;
+  --line: #dccdb4;
+  --paper: #241b3a;
+  --paper-dim: #7b6f86;
+  --signal: #6b3cff;
+  /* Le lilas pâle servait de TEXTE sur fond sombre (68 déclarations). Sur
+     fond clair il devient un violet profond : lisible partout d'un coup. */
+  --signal-pale: #5a2de6;
+  --ambre: #f5b214;
+  --rouge: #e0243e;
+  --ok: #10a87a;
+  --dead: #e0243e;
+
+  --encre: #241b3a;
+  --surface: #fffbf3;
+  --creme: #fff4e0;
+  --rose: #ffd9e4;
+  --menthe: #d4f7ea;
+  --ciel: #d9e9ff;
+  --miel: #ffeec2;
+  --lilas: #e6ddff;
+
+  /* La couleur des OMBRES PORTÉES, séparée de `--encre` : le jour elles se
+     confondent, la nuit l'encre s'éclaircit (texte, contours) et l'ombre
+     doit rester une ombre. */
+  --ombre-c: #241b3a;
+  /* L'or : un texte sur fond miel, et le fond miel d'une réussite. */
+  --or: #b5820c;
+  --or-fond: #fff1b8;
+  /* pancartes du tutoriel : mêmes valeurs partout, posées sur leur propre fond */
+  --pancarte: #b6a8ff;
+  --pancarte-encre: #241b3a;
+  --pancarte-clair: #fffbf3;
+
+  --r-s: 10px;
+  --r-m: 16px;
+  --r-l: 24px;
+  --trait: 3px;
+  --ombre: 0 4px 0 var(--ombre-c);
+  --ombre-haute: 0 7px 0 var(--ombre-c);
+  --ombre-basse: 0 1px 0 var(--ombre-c);
+  --grain: none;
+}
+
+/* ==================================================================
+   LA NUIT — le même autocollant, retourné
+
+   ⚠️ UN SEUL JEU DE VALEURS, DEUX PORTES. `[data-theme="sombre"]` quand le
+   joueur le force ; `prefers-color-scheme: dark` quand il laisse AUTO — c'est
+   `:not([data-theme="clair"])` qui laisse CLAIR gagner contre le système. Les
+   deux blocs doivent rester identiques : un test les compare.
+
+   `--encre` passe au crème : c'est le texte ET le contour, donc les pièces
+   d'interface deviennent des autocollants découpés à bord clair — le geste
+   d'un vrai sticker. L'ombre portée, elle, reste une ombre (`--ombre-c`).
+
+   Les quatre teintes des PIÈCES ne bougent pas d'un chiffre (calibrage
+   daltonien) ; le terrain de nuit est choisi par `render/skins.ts`.
+   ================================================================== */
+:root[data-theme="sombre"] {
+  color-scheme: dark;
+  --ink: #16111f;
+  --ink-2: #1f182c;
+  --line: #3a3050;
+  --paper: #f1e8d8;
+  --paper-dim: #a597b6;
+  --signal: #7c52ff;
+  --signal-pale: #b8a3ff;
+  --ambre: #f5b214;
+  --rouge: #ff4d63;
+  --ok: #2fd39f;
+  --dead: #ff4d63;
+
+  --encre: #f1e8d8;
+  --ombre-c: #07050c;
+  --surface: #251d38;
+  --creme: #2b2242;
+  --rose: #45233a;
+  --menthe: #173d33;
+  --ciel: #1b2c4a;
+  --miel: #3d3217;
+  --lilas: #342a5c;
+  --or: #f5c542;
+  --or-fond: #3d3217;
+  /* pancartes du tutoriel : mêmes valeurs partout, posées sur leur propre fond */
+  --pancarte: #b6a8ff;
+  --pancarte-encre: #241b3a;
+  --pancarte-clair: #fffbf3;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="clair"]) {
+    color-scheme: dark;
+    --ink: #16111f;
+    --ink-2: #1f182c;
+    --line: #3a3050;
+    --paper: #f1e8d8;
+    --paper-dim: #a597b6;
+    --signal: #7c52ff;
+    --signal-pale: #b8a3ff;
+    --ambre: #f5b214;
+    --rouge: #ff4d63;
+    --ok: #2fd39f;
+    --dead: #ff4d63;
+
+    --encre: #f1e8d8;
+    --ombre-c: #07050c;
+    --surface: #251d38;
+    --creme: #2b2242;
+    --rose: #45233a;
+    --menthe: #173d33;
+    --ciel: #1b2c4a;
+    --miel: #3d3217;
+    --lilas: #342a5c;
+    --or: #f5c542;
+    --or-fond: #3d3217;
+    /* pancartes du tutoriel : mêmes valeurs partout, posées sur leur propre fond */
+    --pancarte: #b6a8ff;
+    --pancarte-encre: #241b3a;
+    --pancarte-clair: #fffbf3;
+  }
+}
+
