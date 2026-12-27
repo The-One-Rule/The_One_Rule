@@ -216,7 +216,9 @@ export class MatchCoop {
 
   setAway(playerId: string, away: boolean): void {
     if (away) this.actifs.delete(playerId);
-    else this.actifs.add(playerId);
+    // Un SPECTATEUR qui se reconnecte passe aussi par ici : sans siège, il ne
+    // devient pas actif, sinon son curseur se peignait parmi ceux des joueurs.
+    else if (this.rules.has(playerId)) this.actifs.add(playerId);
   }
 
   estActif(playerId: string): boolean {

@@ -4,6 +4,7 @@
  * de douteux ne lève — absent vaut non.
  */
 import { describe, expect, it } from "vitest";
+import { ONE_RULES } from "../src/engine/rules";
 import { carteValide, litProfil, photoValide, PHOTO_MAX } from "../shared/profil";
 import { recadrageCarre } from "../src/render/photo";
 import { normaliseSave } from "../src/game/progress";
@@ -17,6 +18,10 @@ describe("la carte de visite", () => {
     for (const v of ["", "a", "SANG", "sang+pointe", "../etc", "sang.png", 3, null, undefined, {}]) {
       expect(carteValide(v), String(v)).toBeUndefined();
     }
+  });
+
+  it("⚠️ TOUTE règle du catalogue peut servir de carte de visite", () => {
+    for (const r of ONE_RULES) expect(carteValide(r.id), r.id).toBe(r.id);
   });
 
   it("⚠️ ne peut pas s'échapper d'une url() CSS", () => {

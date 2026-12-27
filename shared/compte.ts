@@ -95,12 +95,20 @@ export const PSEUDO_MAX = 14;
  */
 export function normalisePseudo(brut: unknown): string {
   if (typeof brut !== "string") return "";
-  return brut
-    .slice(0, PSEUDO_MAX * 2)
-    .replace(/[^\p{L}\p{N} _.-]/gu, "")
-    .trim()
-    .slice(0, PSEUDO_MAX)
-    .toUpperCase();
+  return (
+    brut
+      .slice(0, PSEUDO_MAX * 2)
+      .replace(/[^\p{L}\p{N} _.-]/gu, "")
+      .trim()
+      // ⚠️ Les majuscules AVANT la coupe : « ß » en donne deux (« SS »), et un
+      // nom de quatorze lettres en faisait quinze, que la base refuse — le
+      // compte ne pouvait pas être créé.
+      .toUpperCase()
+      .slice(0, PSEUDO_MAX)
+      // La coupe peut tomber au milieu d'une lettre codée sur deux unités.
+      .replace(/\p{Cs}/gu, "")
+      .trim()
+  );
 }
 
 /**

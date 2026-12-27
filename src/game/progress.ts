@@ -101,7 +101,8 @@ export interface Save {
    * qui jouent après.
    */
   daily: { day: number; played: boolean; score: number; cleared: boolean; essais?: number };
-  quests: { day: number; state: Record<string, number>; claimed: string[] };
+  /** `cible` : le seuil de la quête de performance, figé pour la journée. */
+  quests: { day: number; state: Record<string, number>; claimed: string[]; cible?: number };
   coins: number;
   /**
    * Les GAINS DE PARTIE (classement, manches jouées) : reliquat de quarts et
@@ -265,6 +266,8 @@ export interface Save {
    */
   compte: {
     revendiquePar: string | null;
+    /** Nom ou signe changé ici, pas encore reçu par le compte. */
+    identiteEnAttente?: boolean;
     /**
      * Signe du COMPTE, en index canonique (voir `net/glyph.ts`).
      *
@@ -279,9 +282,17 @@ export interface Save {
   };
 }
 
+/**
+ * L'identifiant d'appareil. ⚠️ C'est aussi la CLÉ DU SIÈGE en multijoueur : qui
+ * la connaît reprend la place, même encore occupée (`rejoindre`, serveur). Elle
+ * se tire donc comme une clé, pas comme un dé.
+ */
+const nouvelleCle = (): string =>
+  Array.from(crypto.getRandomValues(new Uint8Array(10)), (o) => (o % 36).toString(36)).join("");
+
 const fresh = (): Save => ({
   v: 1,
-  anonId: Math.random().toString(36).slice(2, 12),
+  anonId: nouvelleCle(),
   encountered: {},
   streak: { count: 0, lastDay: -99, graceWeek: -1, graceLeft: 1 },
   recent: [],
@@ -439,6 +450,7 @@ export function normaliseSave(brut: unknown): Save {
       day: nombre(qu.day, d.quests.day),
       state: estObjet(qu.state) ? (qu.state as Record<string, number>) : {},
       claimed: Array.isArray(qu.claimed) ? qu.claimed.filter((x): x is string => typeof x === "string") : [],
+      ...(typeof qu.cible === "number" && Number.isFinite(qu.cible) ? { cible: qu.cible } : {}),
     },
     coins: nombre(brut.coins, d.coins),
     bourse: (() => {
@@ -488,6 +500,7 @@ export function normaliseSave(brut: unknown): Save {
        */
       revendiquePar: typeof cp.revendiquePar === "string" ? idCompte(cp.revendiquePar) : null,
       glyphe: typeof cp.glyphe === "number" && Number.isFinite(cp.glyphe) ? cp.glyphe : null,
+      ...(cp.identiteEnAttente === true ? { identiteEnAttente: true } : {}),
     },
   };
   // Les deux drapeaux « déjà vu » : absent vaut NON, et c'est voulu (voir leur
@@ -527,6 +540,19 @@ if (typeof window !== "undefined") {
   }
 }
 
+/**
+ * Une sauvegarde qu'on ne sait pas lire est COPIÉE avant d'être remplacée : la
+ * première écriture l'effaçait pour de bon, carnet et série compris. La copie
+ * ne sert pas au jeu, elle rend une réparation possible.
+ */
+function metDeCote(brut: string): void {
+  try {
+    localStorage.setItem(`${KEY}.illisible`, brut);
+  } catch {
+    /* plus de place : on joue quand même */
+  }
+}
+
 export function load(): Save {
   if (cache) return cache;
   try {
@@ -537,9 +563,16 @@ export function load(): Save {
         cache = normaliseSave(parsed);
         return cache;
       }
+      metDeCote(raw);
     }
   } catch {
     /* stockage indisponible (navigation privée) : on joue quand même, sans mémoire */
+    try {
+      const raw = localStorage.getItem(KEY);
+      if (raw) metDeCote(raw); // JSON illisible
+    } catch {
+      /* rien à garder */
+    }
   }
   cache = fresh();
   return cache;
@@ -577,7 +610,8 @@ export function touchStreak(s: Save, day: number): { kept: boolean; graceUsed: b
     s.streak.graceLeft = 1;
   }
   const gap = day - s.streak.lastDay;
-  if (gap === 0) return { kept: true, graceUsed: false };
+  // Une horloge qui recule (fuseau, réglage à la main) n'est pas un jour manqué.
+  if (gap <= 0) return { kept: true, graceUsed: false };
   if (gap === 1) {
     s.streak.count += 1;
     s.streak.lastDay = day;
@@ -592,6 +626,19 @@ export function touchStreak(s: Save, day: number): { kept: boolean; graceUsed: b
   s.streak.count = 1;
   s.streak.lastDay = day;
   return { kept: false, graceUsed: false };
+}
+
+/**
+ * La série à AFFICHER : celle que `touchStreak` prolongerait en jouant
+ * aujourd'hui, zéro si elle est déjà perdue. Le compteur brut ne bouge qu'en
+ * jouant : douze jours après le dernier run, l'accueil annonçait encore
+ * « 30 jours », et le run suivant la ramenait à 1 sans prévenir.
+ */
+export function serieVivante(s: Save, day: number): number {
+  const gap = day - s.streak.lastDay;
+  if (gap <= 1) return s.streak.count;
+  const grace = s.streak.graceWeek !== Math.floor(day / 7) || s.streak.graceLeft > 0;
+  return gap === 2 && grace ? s.streak.count : 0;
 }
 
 /* ------------------------------------------------------------------ *
@@ -681,19 +728,6 @@ export function majCarnet(
     ...(serie ? { serie } : {}),
     ...(sansFaute ? { sansFaute } : {}),
   };
-}
-
-export function recordRun(
-  ruleId: string,
-  score: number,
-  cleared: boolean,
-  pieges = 0,
-  run?: { allure: number; serie: number; sansFaute: boolean },
-): Save {
-  return mutate((s) => {
-    s.encountered[ruleId] = majCarnet(s.encountered[ruleId], score, cleared, pieges, run);
-    s.recent = [...s.recent, score].slice(-5);
-  });
 }
 
 /**
@@ -796,8 +830,6 @@ export function majJour(
     ),
   };
 }
-
-export const isEncountered = (s: Save, ruleId: string): boolean => !!s.encountered[ruleId];
 
 /** Moyenne des 5 derniers runs — base de la quête de performance. */
 export function recentAverage(s: Save): number {

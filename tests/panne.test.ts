@@ -145,6 +145,13 @@ describe("le quota passe AVANT la base", () => {
     ["boutique (écriture)", "boutique?a=porte", "POST", boutique],
     ["perf (envoi d'un run)", "perf", "POST", perf],
     ["auth (renouvellement du jeton)", "auth?a=refresh", "POST", auth],
+    ["auth (se déconnecter partout)", "auth?a=revoke", "POST", auth],
+    // L'action vient du client : celles-ci n'ont pas de quota à elles, et
+    // passaient donc sans limite, en lisant le compte à chaque fois.
+    ["moi (action inventée)", "moi?a=nimporte", "POST", moi],
+    ["moi (profil en POST)", "moi?a=profil", "POST", moi],
+    ["moi (POST sans action)", "moi", "POST", moi],
+    ["moi (nom hérité d'Object)", "moi?a=constructor", "POST", moi],
   ] as const)("%s : 429 + Retry-After, et AUCUNE lecture en base", async (_nom, chemin, methode, traite) => {
     const { d, parId } = await depotEspion();
     quotasEpuises();

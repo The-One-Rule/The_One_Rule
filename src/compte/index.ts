@@ -19,11 +19,11 @@
  * jamais rendu en `innerHTML`.
  */
 
-import { decoupe, fraicheur, renouvelable } from "../../shared/jeton";
+import { decoupe, fraicheur, renouvelable, TEMOIN_CONNEXION } from "../../shared/jeton";
 import type { Agregats } from "../../shared/compte";
+import { APPAREIL } from "../appareil";
 import { cleanEnv } from "../env";
-import { glyphFromIndex } from "../net/glyph";
-import type { Glyph } from "../../shared/protocol";
+import { avecDelai } from "../reseau";
 
 const CLE = "oneRule.compte.v1";
 const POINT = cleanEnv(import.meta.env.VITE_AUTH_URL as string | undefined) ?? "/api/auth";
@@ -132,11 +132,34 @@ export const estConnecte = (maintenant?: number): boolean => compte(maintenant) 
 /** Le jeton à mettre dans le `hello`, ou `undefined`. Ne lève jamais. */
 export const jetonPourSalon = (): string | undefined => compte()?.jeton;
 
-/** Le signe du compte, prêt à afficher. */
-export const glypheDuCompte = (): Glyph | null => {
-  const c = compte();
-  return c ? glyphFromIndex(c.glyphe) : null;
-};
+/**
+ * Le numéro de la session, changé à chaque déconnexion.
+ *
+ * ⚠️ Un appel parti AVANT de se déconnecter revient APRÈS avec un jeton neuf :
+ * l'écrire reconnectait le joueur à son insu, sur un ordinateur qu'il venait
+ * justement de quitter. Chaque réponse compare donc ce numéro au sien.
+ */
+let session = 0;
+
+function finDeSession(): void {
+  session++;
+  etat = null;
+  charge = true;
+  ecrit(null);
+}
+
+/*
+ * L'AUTRE ONGLET suit, comme pour la sauvegarde (`game/progress.ts`) : sans ça
+ * il gardait le jeton d'une session fermée ici, et l'envoyait aux salons.
+ */
+if (typeof window !== "undefined") {
+  window.addEventListener("storage", (e) => {
+    if (e.key !== CLE && e.key !== null) return;
+    session++;
+    etat = null;
+    charge = false;
+  });
+}
 
 /* ------------------------------------------------------------------ *
  * Retour de connexion
@@ -147,34 +170,64 @@ export type RetourConnexion =
   | { quoi: "connecte"; etat: EtatCompte }
   | { quoi: "refus"; code: string };
 
+/** Un paramètre du fragment. `null` s'il est absent, vide s'il est illisible. */
+function duFragment(nom: string): string | null {
+  const m = new RegExp(`[#&]${nom}=([^&]*)`).exec(location.hash);
+  if (!m) return null;
+  try {
+    return decodeURIComponent(m[1]!);
+  } catch {
+    return ""; // `%` isolé : un lien abîmé ne doit pas empêcher le jeu de démarrer
+  }
+}
+
+/** Le témoin posé par `api/auth.ts` au départ — lu une fois, puis effacé. */
+function prendTemoin(): string | null {
+  try {
+    const m = new RegExp(`(?:^|;\\s*)${TEMOIN_CONNEXION}=([^;]+)`).exec(document.cookie);
+    if (m) document.cookie = `${TEMOIN_CONNEXION}=; Max-Age=0; Path=/; Secure; SameSite=Lax`;
+    return m?.[1] ?? null;
+  } catch {
+    return null; // cookies interdits : la connexion échoue, le jeu tourne
+  }
+}
+
 /**
  * Lit le fragment posé par `api/auth.ts` au retour du fournisseur.
  *
  * Le jeton arrive dans le FRAGMENT et jamais dans la query : un fragment ne
  * quitte pas le navigateur — ni journaux serveur, ni `Referer`, ni proxy.
  *
- * On n'efface QUE notre paramètre, pas tout le fragment : un lien
+ * ⚠️ UN JETON DANS L'URL NE PROUVE PAS QU'ON S'EST CONNECTÉ. Sans le témoin
+ * (`cn`, comparé au cookie posé au départ dans CE navigateur), n'importe quel
+ * lien `#compte=<jeton>` connectait celui qui l'ouvrait au compte de
+ * l'expéditeur, et sa progression y montait. Voir `api/auth.ts`.
+ *
+ * On n'efface QUE nos paramètres, pas tout le fragment : un lien
  * d'invitation (`#j=CODE`) peut cohabiter, et `readInvite()` doit encore le
  * trouver. Effacer le hash entier reviendrait à avaler l'invitation d'un ami.
  */
 export function litRetourConnexion(maintenant: number = Date.now()): RetourConnexion {
   if (typeof location === "undefined") return { quoi: "aucun" };
-  const m = /[#&]compte=([^&]+)/.exec(location.hash);
-  if (!m) return { quoi: "aucun" };
+  const valeur = duFragment("compte");
+  if (valeur === null) return { quoi: "aucun" };
+  const cn = duFragment("cn");
 
-  const valeur = decodeURIComponent(m[1]!);
   try {
-    const reste = location.hash.replace(/([#&])compte=[^&]*/, (_t, d: string) =>
-      d === "#" ? "#" : "",
-    );
-    const propre = reste === "#" || reste === "" ? "" : reste;
+    const reste = location.hash
+      .slice(1)
+      .split("&")
+      .filter((p) => p && !p.startsWith("compte=") && !p.startsWith("cn="))
+      .join("&");
+    const propre = reste ? `#${reste}` : "";
     history.replaceState(null, "", location.pathname + location.search + propre);
   } catch {
     /* environnement sans history */
   }
 
   const lu = litJetonLocal(valeur, maintenant);
-  if (!lu) return { quoi: "refus", code: valeur.slice(0, 24) };
+  if (!lu) return { quoi: "refus", code: valeur.slice(0, 24) || "etat_invalide" };
+  if (!cn || cn !== prendTemoin()) return { quoi: "refus", code: "etat_invalide" };
 
   etat = lu;
   charge = true;
@@ -190,6 +243,7 @@ async function appel<T>(chemin: string, init: RequestInit = {}): Promise<T | nul
   try {
     const jeton = compte()?.jeton;
     const res = await fetch(`${POINT}${chemin}`, {
+      ...avecDelai(),
       ...init,
       headers: {
         ...(init.headers ?? {}),
@@ -265,15 +319,18 @@ async function renouvelle(maintenant: number): Promise<void> {
     jeton = r;
   }
 
+  const aMoi = session;
   let res: Response;
   try {
     res = await fetch(`${POINT}?a=refresh`, {
       method: "POST",
       headers: { Authorization: `Bearer ${jeton}` },
+      ...avecDelai(),
     });
   } catch {
     return; // hors ligne : on réessaiera, le jeton reste où il est
   }
+  if (aMoi !== session) return;
   if (res.status === 401 || res.status === 403) {
     // Révoqué, supprimé, banni ou trop vieux : c'est une vraie déconnexion.
     // On ne jette que si le jeton n'est plus frais — un frais reste valable
@@ -286,7 +343,7 @@ async function renouvelle(maintenant: number): Promise<void> {
   }
   if (!res.ok) return;
   const j = (await res.json().catch(() => ({}))) as { jeton?: string };
-  if (!j.jeton) return;
+  if (!j.jeton || aMoi !== session) return;
   const lu = litJetonLocal(j.jeton, Date.now());
   if (!lu) return;
   etat = lu;
@@ -295,7 +352,8 @@ async function renouvelle(maintenant: number): Promise<void> {
 }
 
 /**
- * Se déconnecter sur CET appareil.
+ * Se déconnecter PARTOUT : `revoke` périme tous les jetons du compte, sur tous
+ * les appareils. Le bouton le dit.
  *
  * On efface d'abord, on prévient le serveur ensuite : si le réseau tombe, le
  * joueur doit tout de même être déconnecté ici. L'inverse laisserait quelqu'un
@@ -303,9 +361,7 @@ async function renouvelle(maintenant: number): Promise<void> {
  */
 export function deconnexion(): void {
   void appel("?a=revoke", { method: "POST" });
-  etat = null;
-  charge = true;
-  ecrit(null);
+  finDeSession();
 }
 
 /** Remplace l'état après une écriture serveur (fusion, renommage). */
@@ -343,6 +399,7 @@ async function appelMoi<T>(chemin: string, init: RequestInit = {}): Promise<T | 
     const jeton = compte()?.jeton;
     if (!jeton) return null;
     const res = await fetch(`${POINT_MOI}${chemin}`, {
+      ...avecDelai(),
       ...init,
       headers: {
         "Content-Type": "application/json",
@@ -376,11 +433,12 @@ export async function revendique(payload: {
   pseudo: string;
   glyphe: number;
 }): Promise<Moi | null> {
+  const aMoi = session;
   const r = await appelMoi<{ moi?: Moi; jeton?: string }>("?a=fusion", {
     method: "POST",
     body: JSON.stringify(payload),
   });
-  if (!r?.moi) return null;
+  if (!r?.moi || aMoi !== session) return null;
   // Le jeton porte le pseudo et le signe : sans le remplacer, le salon
   // continuerait d'annoncer l'ancien nom jusqu'à la péremption.
   if (r.jeton) poseJeton(r.jeton);
@@ -438,6 +496,7 @@ async function appelPerf<T>(suffixe: string): Promise<T | null> {
   try {
     const r = await fetch(`${POINT_PERF}${suffixe}`, {
       headers: j ? { Authorization: `Bearer ${j}` } : {},
+      ...avecDelai(),
     });
     if (!r.ok) return null;
     return (await r.json()) as T;
@@ -466,7 +525,7 @@ export interface Classement {
 }
 
 /**
- * Le podium du jour.
+ * Le podium du jour, parmi ceux qui jouent sur le même genre d'appareil.
  *
  * Le jeton part s'il existe, mais il n'est pas exigé : le podium se regarde
  * sans compte, comme le jeu se joue sans compte. Un jeton valide ajoute
@@ -477,7 +536,7 @@ export interface Classement {
  * n'est pas une panne à signaler au joueur, c'est un écran de moins.
  */
 export async function classementDuJour(jour: number): Promise<Classement | null> {
-  return appelPerf<Classement>(`?a=top&jour=${jour}`);
+  return appelPerf<Classement>(`?a=top&jour=${jour}&appareil=${APPAREIL}`);
 }
 
 /**
@@ -486,7 +545,7 @@ export async function classementDuJour(jour: number): Promise<Classement | null>
  * le rival se tait alors, il ne devine rien.
  */
 export async function scoresDuJour(jour: number): Promise<number[] | null> {
-  const r = await appelPerf<{ scores?: unknown }>(`?a=repartition&jour=${jour}`);
+  const r = await appelPerf<{ scores?: unknown }>(`?a=repartition&jour=${jour}&appareil=${APPAREIL}`);
   if (!r || !Array.isArray(r.scores)) return null;
   return r.scores.filter((v): v is number => typeof v === "number" && Number.isFinite(v));
 }
@@ -502,9 +561,7 @@ export async function scoresDuJour(jour: number): Promise<number[] | null> {
 export async function supprimeCompte(): Promise<boolean> {
   const r = await appelMoi<{ supprime?: boolean }>("?a=suppression", { method: "POST" });
   if (!r?.supprime) return false;
-  etat = null;
-  charge = true;
-  ecrit(null);
+  finDeSession();
   return true;
 }
 
@@ -515,11 +572,12 @@ export async function changeIdentite(
   /** La carte de visite : ce que les AMIS voient. `null` la retire. */
   carte: string | null = null,
 ): Promise<Moi | null> {
+  const aMoi = session;
   const r = await appelMoi<{ moi?: Moi; jeton?: string }>("?a=identite", {
     method: "POST",
     body: JSON.stringify({ pseudo, glyphe, carte }),
   });
-  if (!r?.moi) return null;
+  if (!r?.moi || aMoi !== session) return null;
   if (r.jeton) poseJeton(r.jeton);
   return r.moi;
 }

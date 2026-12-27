@@ -9,9 +9,7 @@ export function Brief() {
          règle est la seule chose que le joueur doit emporter en partie.
       */}
       <div className="screen__scroll brief">
-        <p className="brief__meme hidden" id="briefMeme" data-i18n="brief.meme">
-          SAME RUN FOR EVERYONE
-        </p>
+        <p className="brief__meme hidden" id="briefMeme" />
         <p className="eyebrow" id="briefEyebrow">YOUR ONE RULE</p>
         <h2 className="rulename rulename--hero" id="briefName" />
         <p className="lede" id="briefText" />

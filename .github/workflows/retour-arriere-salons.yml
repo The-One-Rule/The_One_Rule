@@ -62,7 +62,18 @@ jobs:
 
       - name: installer flyctl
         run: |
-          curl -fsSL https://fly.io/install.sh | sh
+          # Version et empreinte ÉPINGLÉES : ce binaire reçoit FLY_API_TOKEN deux
+          # étapes plus bas, un script distant relu à chaque passage non. Pour
+          # monter : l'empreinte « sha256 » de l'archive sur la page de la version
+          # (github.com/superfly/flyctl/releases), dans les DEUX flux.
+          version=0.5.42
+          empreinte=d6f84b79fc986403c0f569b55164e59348d80d2a6645ca618a507b7e3c658493
+          archive="$RUNNER_TEMP/flyctl.tar.gz"
+          curl -fsSL -o "$archive" "https://github.com/superfly/flyctl/releases/download/v${version}/flyctl_${version}_Linux_x86_64.tar.gz"
+          echo "$empreinte  $archive" | sha256sum --check
+          mkdir -p "$HOME/.fly/bin"
+          tar -xzf "$archive" -C "$HOME/.fly/bin" flyctl
+          "$HOME/.fly/bin/flyctl" version
           echo "$HOME/.fly/bin" >> "$GITHUB_PATH"
 
       - name: fly deploy --image

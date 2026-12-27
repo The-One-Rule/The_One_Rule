@@ -272,6 +272,22 @@ describe.each(FABRIQUES)("le dépôt (%s)", (nom, fabrique) => {
       expect((await d.collection(D)).meilleurs).toEqual([]);
     });
 
+    it("⚠️ un run douteux, même meilleur, n'efface pas la performance humaine du jour", async () => {
+      const cle = "daily|v|j:300";
+      await cree(A, B);
+      await d.posePerf(perf(A, 9, 500));
+      expect(await d.posePerf(perf(A, 40, 1, { verdictBot: "douteux" }))).toBe(false);
+      expect(await d.posePerf(perf(A, 39, 1, { verdictBot: "automatisé" }))).toBe(false);
+      expect((await d.classement(cle, 10)).map((e) => e.valeur)).toEqual([9]);
+      // Un run humain reprend la place d'un douteux, même s'il fait moins bien.
+      await d.posePerf(perf(B, 40, 1, { verdictBot: "douteux" }));
+      expect(await d.posePerf(perf(B, 6, 500))).toBe(true);
+      expect((await d.classement(cle, 10)).map((e) => e.valeur)).toEqual([9, 6]);
+      expect((await d.collection(B)).meilleurs).toEqual([{ mode: "daily", valeur: 6, valeur2: 500 }]);
+      // Tout est compté, rien ne compte un jour deux fois.
+      expect((await d.collection(A)).statistique).toEqual({ runsVerifies: 3, joursClasses: 1 });
+    });
+
     it("les performances des amis : le run du jour, humain, depuis un jour", async () => {
       await cree(A, B);
       await d.posePerf(perf(A, 5, 1, { jour: 290, cle: "daily|v|j:290" }));
@@ -604,17 +620,13 @@ describe.each(FABRIQUES)("le dépôt (%s)", (nom, fabrique) => {
         await expect(c.query("update utilisateur set pieces = 0")).rejects.toThrow(/read-only/);
         await c.query("rollback");
 
-        // ⚠️ CONNU, et produit par le dépôt lui-même : un run MEILLEUR mais
-        // douteux écrase la performance humaine du jour (une ligne par jour),
-        // le record garde la valeur humaine, sans plus rien pour la prouver —
-        // et le compte sort du podium de ce jour. Le jour où c'est corrigé,
-        // cette assertion tombe : c'est voulu.
+        // Un run MEILLEUR mais douteux n'écrase pas la performance humaine du
+        // jour : le record garde sa preuve et C garde sa place au podium.
         await cree(C);
         await d.posePerf(perf(C, 9, 9));
-        await d.posePerf(perf(C, 15, 9, { verdictBot: "douteux" }));
-        expect(await ecarts()).toEqual(["projection_manquante", "record_sans_preuve"]);
-        // Le podium du jour : A (12) et B (3) ; le 9 humain de C a disparu.
-        expect((await d.classement("daily|v|j:300", 10)).map((x) => x.valeur)).toEqual([12, 3]);
+        expect(await d.posePerf(perf(C, 15, 9, { verdictBot: "douteux" }))).toBe(false);
+        expect(await ecarts()).toEqual(["projection_manquante"]);
+        expect((await d.classement("daily|v|j:300", 10)).map((x) => x.valeur)).toEqual([12, 9, 3]);
 
         // Le bilan public ne contient AUCUN identifiant de compte.
         await c.query("update utilisateur set pieces = pieces + 1 where id = $1", [A]);
@@ -703,11 +715,17 @@ describe.each(FABRIQUES)("le dépôt (%s)", (nom, fabrique) => {
         expect(second.bilan.reduce((n, b) => n + b.nouvelles, 0)).toBe(0);
 
         // Un passage plus tard, le 16 est écoulé ; une ligne illisible est
-        // comptée sans empêcher les autres.
+        // comptée sans empêcher les autres. ⚠️ Un avis coupé au milieu d'un
+        // emoji et un caractère nul, eux, arrêtaient TOUTE la recopie.
+        redis.set("ev:2026-12-13", [
+          ligne("avis_mot", "e", Date.UTC(2026, 11, 13, 8), { texte: "super \ud83d" }),
+          ligne("avis_mot", "f\u0000", Date.UTC(2026, 11, 13, 9), { texte: "a\u0000b" }),
+        ]);
         redis.set("ev:2026-12-14", ["pas du json", ligne("visit_end", "d", Date.UTC(2026, 11, 14, 8))]);
         const lendemain = await archive({ lireListes, client, maintenant: maintenant + 86_400_000 });
         expect(lendemain.illisibles).toBe(1);
         expect(lendemain.bilan.filter((b) => b.nouvelles > 0)).toEqual([
+          { jour: "2026-12-13", lues: 2, nouvelles: 2 },
           { jour: "2026-12-14", lues: 2, nouvelles: 1 },
           { jour: "2026-12-16", lues: 1, nouvelles: 1 },
         ]);
@@ -717,6 +735,8 @@ describe.each(FABRIQUES)("le dépôt (%s)", (nom, fabrique) => {
         );
         expect(rangees).toEqual([
           { jour: "2026-11-06", rang: 0, ev: "first_open", appareil: "c", regle: null },
+          { jour: "2026-12-13", rang: 0, ev: "avis_mot", appareil: "e", regle: null },
+          { jour: "2026-12-13", rang: 1, ev: "avis_mot", appareil: "f", regle: null },
           { jour: "2026-12-14", rang: 1, ev: "visit_end", appareil: "d", regle: null },
           { jour: "2026-12-15", rang: 0, ev: "first_open", appareil: "a", regle: null },
           { jour: "2026-12-15", rang: 1, ev: "run_start", appareil: "a", regle: "sang" },

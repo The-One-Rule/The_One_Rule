@@ -65,10 +65,16 @@ const EXPLORATION: Array<(rng: () => number) => Quest> = [
  * Un seuil fixe ("atteindre 30") est un mur infranchissable pour un débutant
  * et une formalité de 70 secondes pour un bon joueur. Le seuil suit donc la
  * moyenne des 5 derniers runs : toujours à portée, jamais offert.
+ *
+ * ⚠️ ELLE SE FIGE AU MATIN (`ensureDay`). Recalculée à chaque lecture, elle
+ * suivait le run qu'on venait de finir : « Dépasse 5 » affiché, 12 manches
+ * tenues, et la cible passait à 14 avant qu'on la compare. Au premier run d'un
+ * joueur, AUCUN score ne pouvait la valider.
  */
+const cibleDuJour = (s: Save): number => Math.max(5, Math.round(recentAverage(s) * 1.12) + 1);
+
 function performanceQuest(s: Save): Quest {
-  const avg = recentAverage(s);
-  const target = Math.max(5, Math.round(avg * 1.12) + 1);
+  const target = s.quests.cible ?? cibleDuJour(s);
   return {
     id: "x_beat",
     label: `Dépasse ${target} manches dans une partie`,
@@ -88,6 +94,7 @@ export function ensureDay(s: Save, day: number): void {
   if (s.quests.day !== day) {
     s.quests = { day, state: {}, claimed: [] };
   }
+  s.quests.cible ??= cibleDuJour(s);
   if (s.daily.day !== day) {
     s.daily = { day, played: false, score: 0, cleared: false, essais: 0 };
   }
@@ -96,12 +103,8 @@ export function ensureDay(s: Save, day: number): void {
 export function viewQuests(s: Save, day: number): QuestView[] {
   return questsOfDay(day, s).map((q) => {
     const value = s.quests.state[q.metric] ?? 0;
-    return {
-      ...q,
-      value,
-      done: value >= q.target,
-      claimed: s.quests.claimed.includes(q.id),
-    };
+    const claimed = s.quests.claimed.includes(q.id);
+    return { ...q, value, done: claimed || value >= q.target, claimed };
   });
 }
 

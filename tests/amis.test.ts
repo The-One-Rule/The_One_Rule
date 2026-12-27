@@ -15,7 +15,7 @@ import { traite } from "../api/amis";
 import { DepotMemoire, nouvelId, utilisateurNeuf } from "../api/_depot";
 import type { Perf } from "../api/_depot";
 import { signeJeton } from "../server/jeton";
-import { cleDuJour } from "../src/game/perfs";
+import { cleDuJour, clesDuJour } from "../src/game/perfs";
 import { VERSION_CONTENU } from "../src/engine/version";
 import {
   classementDesAmis,
@@ -66,6 +66,7 @@ const p = (pseudo: string, auj: [number, number] | null, moi = false): Participa
   carte: null,
   moi,
   aujourdhui: auj ? { valeur: auj[0], valeur2: auj[1] } : null,
+  ailleurs: null,
   semaine: [],
   meilleur: null,
 });
@@ -92,15 +93,15 @@ describe("le classement des amis", () => {
 describe("la semaine", () => {
   it("un trou est un jour sans run, et l'ordre va du plus ancien au plus récent", () => {
     const perfs = [
-      { jour: JOUR, cle: cleDuJour(JOUR), valeur: 12 },
-      { jour: JOUR - 2, cle: cleDuJour(JOUR - 2), valeur: 7 },
+      { jour: JOUR, cle: cleDuJour(JOUR, "clavier"), valeur: 12 },
+      { jour: JOUR - 2, cle: cleDuJour(JOUR - 2, "clavier"), valeur: 7 },
     ];
-    expect(semaineDe(perfs, JOUR, cleDuJour, 4)).toEqual([null, 7, null, 12]);
+    expect(semaineDe(perfs, JOUR, clesDuJour, 4)).toEqual([null, 7, null, 12]);
   });
 
   it("⚠️ un run d'une AUTRE version de contenu ne se compare pas", () => {
     const perfs = [{ jour: JOUR, cle: "daily|autre-version|" + JOUR, valeur: 40 }];
-    expect(semaineDe(perfs, JOUR, cleDuJour, 1)).toEqual([null]);
+    expect(semaineDe(perfs, JOUR, clesDuJour, 1)).toEqual([null]);
   });
 });
 
@@ -133,7 +134,7 @@ async function run(id: string, jour: number, valeur: number, extra: Partial<Perf
   await depot.posePerf({
     utilisateurId: id,
     mode: "daily",
-    cle: cleDuJour(jour),
+    cle: cleDuJour(jour, "clavier"),
     versionContenu: VERSION_CONTENU,
     jour,
     graine: 1,
@@ -149,9 +150,10 @@ async function run(id: string, jour: number, valeur: number, extra: Partial<Perf
 const jetonDe = (id: string): string =>
   signeJeton({ sub: id, psd: "", gly: 0, vj: 0 }, ENV.TOR_AUTH_SECRET, MAINTENANT);
 
-async function appel(id: string | null, methode = "GET", action?: string, corps?: unknown) {
+async function appel(id: string | null, methode = "GET", action?: string, corps?: unknown, appareil?: string) {
   const u = new URL("https://www.theonerule.party/api/amis");
   if (action) u.searchParams.set("a", action);
+  if (appareil) u.searchParams.set("appareil", appareil);
   const res = await traite(
     new Request(u, {
       method: methode,
@@ -320,6 +322,27 @@ describe("la route des amis", () => {
     expect(l[0]!.meilleur).toBe(30);
   });
 
+  it("⚠️ ne classe que l'appareil demandé, sans dire « pas joué » à qui a joué sur l'autre", async () => {
+    const a = await compte("ALICE");
+    const b = await compte("BOB");
+    await deviennentAmis(a, b);
+    await run(a, JOUR, 12);
+    await run(b, JOUR, 30, { cle: cleDuJour(JOUR, "doigt") });
+    await run(b, JOUR - 1, 8);
+    await run(b, JOUR - 1, 5, { cle: cleDuJour(JOUR - 1, "doigt") });
+    const vu = async (appareil?: string) =>
+      Object.fromEntries((await appel(a, "GET", undefined, undefined, appareil)).corps.amis.map(
+        (x: { pseudo: string; rang: number | null; aujourdhui: { valeur: number } | null; ailleurs: number | null }) =>
+          [x.pseudo, [x.rang, x.aujourdhui?.valeur ?? null, x.ailleurs]],
+      ));
+    expect(await vu()).toEqual({ ALICE: [1, 12, null], BOB: [null, null, 30] });
+    expect(await vu("doigt")).toEqual({ ALICE: [null, null, 12], BOB: [1, 30, null] });
+    // La semaine est sa régularité : le meilleur du jour, quel que soit l'appareil.
+    const bob = (await appel(a)).corps.amis.find((x: { pseudo: string }) => x.pseudo === "BOB");
+    expect(bob.semaine.slice(-2)).toEqual([8, 30]);
+    expect(bob.meilleur).toBe(30);
+  });
+
   it("⚠️ un run jugé DOUTEUX ne compte pas, même entre amis", async () => {
     const a = await compte("ALICE");
     const b = await compte("BOB");
@@ -355,7 +378,7 @@ describe("la route des amis", () => {
     // la liste EXACTE des clés publiées : une clé ajoutée doit l'être exprès
     for (const ligne of r.corps.amis) {
       expect(Object.keys(ligne).sort()).toEqual(
-        ["aujourdhui", "carte", "code", "glyphe", "meilleur", "moi", "pseudo", "rang", "semaine"],
+        ["ailleurs", "aujourdhui", "carte", "code", "glyphe", "meilleur", "moi", "pseudo", "rang", "semaine"],
       );
     }
   });

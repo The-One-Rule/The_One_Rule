@@ -115,9 +115,9 @@ export const CONTROLES = [
     code: "record_sans_preuve",
     gravite: "avertissement",
     titre: "record qu'aucune performance humaine ne justifie plus",
-    pourquoi: "Une performance n'a qu'UNE ligne par compte et par jour : un run meilleur "
-      + "mais jugé douteux l'écrase, et le record garde la valeur humaine d'avant, "
-      + "dont la preuve a disparu. Connu, non corrigé (décision à prendre).",
+    pourquoi: "Jusqu'au 27/12/2026, un run meilleur mais jugé douteux écrasait la "
+      + "performance humaine du jour, et le record gardait une valeur sans preuve. Le dépôt "
+      + "ne le fait plus : seuls des écarts d'AVANT cette date sont attendus ici.",
     sql: `
       select ms.utilisateur_id, m.code as mode, ms.valeur as record, b.valeur as meilleure_humaine
       from meilleur_score ms join mode_jeu m on m.id = ms.mode_jeu_id
@@ -138,7 +138,8 @@ export const CONTROLES = [
     code: "statistique",
     gravite: "erreur",
     titre: "jours classés ≠ nombre de performances",
-    pourquoi: "Un jour classé = une performance (runs ≥ jours, lui, est un CHECK de la base).",
+    pourquoi: "Un jour classé = une performance, donc deux quand le même jour est joué au téléphone "
+      + "et au clavier (runs ≥ jours, lui, est un CHECK de la base).",
     sql: `
       select s.utilisateur_id, s.jours_classes, s.runs_verifies, count(p.id)::int as performances
       from statistique s left join performance p on p.utilisateur_id = s.utilisateur_id

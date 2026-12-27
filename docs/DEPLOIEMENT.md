@@ -121,7 +121,7 @@ les changer après exige un redéploiement :
 
 | variable | valeur | note |
 |---|---|---|
-| `VITE_WS_URL` | `wss://ton-app.fly.dev` | **`wss://`**, jamais `ws://` |
+| `VITE_WS_URL` | `wss://ton-app.fly.dev` | **`wss://`**, jamais `ws://` — et la même adresse dans `connect-src` de `vercel.json`, sinon le navigateur refuse la connexion |
 | `VITE_COLLECT_URL` | `/api/collect` | inutile sans le stockage du §5 |
 | `VITE_RANKED_URL` | *(vide)* | classé hors routage (`api/_ranked.ts`) et non authentifié — à laisser éteint |
 

@@ -203,12 +203,12 @@ describe("le nom du joueur", () => {
   });
 
   it("⚠️ un nom validé REJOINT le compte", () => {
-    // `changeIdentite` a existé des mois sans appelant. Ce test refuse qu'elle
-    // y retourne : sans lui, un joueur connecté se renomme pour lui seul et le
+    // `changeIdentite` a existé des mois sans appelant. `envoieIdentite`, qui
+    // la porte (et la retient hors ligne), ne doit pas y retourner : sans lui, un joueur connecté se renomme pour lui seul et le
     // classement garde l'ancien nom, en silence.
     const src = lit("src/main.ts");
     expect(src).toMatch(/onIdentite\(/);
-    expect(src).toMatch(/changeIdentite\(/);
+    expect(src).toMatch(/envoieIdentite\(/);
   });
 
   it("le renommage passe par le crochet, PAS par le seul bouton du compte", () => {
@@ -218,14 +218,14 @@ describe("le nom du joueur", () => {
      * nom changé avant d'entrer dans un salon sans jamais rejoindre le compte —
      * un chemin qui marche, un autre qui ne marche pas, pour le même geste.
      *
-     * On le vérifie par la structure : `changeIdentite` doit être appelée dans
+     * On le vérifie par la structure : `envoieIdentite` doit être appelée dans
      * le corps de `onIdentite`, pas dans celui du gestionnaire du bouton.
      */
     const src = lit("src/main.ts");
     const i = src.indexOf("onIdentite(");
-    const j = src.indexOf("changeIdentite(", i);
+    const j = src.indexOf("envoieIdentite(", i);
     expect(i, "onIdentite doit être posé").toBeGreaterThan(-1);
-    expect(j, "changeIdentite doit suivre onIdentite").toBeGreaterThan(i);
+    expect(j, "envoieIdentite doit suivre onIdentite").toBeGreaterThan(i);
     // Dans la même lampeée de code, pas trois écrans plus loin.
     expect(j - i).toBeLessThan(1200);
   });
@@ -240,9 +240,9 @@ describe("le nom du joueur", () => {
      * d'identité n'a aucune raison de le savoir.
      */
     const src = lit("src/main.ts");
-    expect(src).toMatch(/void changeIdentite\(/);
+    expect(src).toMatch(/void envoieIdentite\(/);
     expect(lit("src/multi.ts"), "le multi ne connaît pas le compte").not.toMatch(
-      /changeIdentite/,
+      /envoieIdentite|changeIdentite/,
     );
   });
 });

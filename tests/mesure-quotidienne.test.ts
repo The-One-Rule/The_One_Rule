@@ -63,7 +63,7 @@ describe("la sonde traverse la vraie collecte", () => {
   it("le rapport ne compte pas le témoin comme un joueur", () => {
     const lignes = [
       JSON.stringify({ id: "sonde", day: 0, ev: "sonde", at: 1, jeton: "x" }),
-      JSON.stringify({ id: "vrai", day: 0, ev: "first_open", at: 1 }),
+      JSON.stringify({ id: "vrai", day: 0, ev: "first_open", at: Date.UTC(2026, 0, 1, 9) }),
     ].join("\n");
     const sortie = execFileSync("node", [join(__dirname, "..", "scripts", "report.mjs")], { input: lignes, encoding: "utf8" });
     expect(sortie).toMatch(/joueurs uniques : 1\b/);
@@ -113,6 +113,13 @@ describe("l'archive : quels jours, quelles lignes", () => {
       appareil: "abc",
       donnees: ligne,
     });
+  });
+
+  it("⚠️ une ligne que `jsonb` refuserait est assainie, un instant impossible est écarté sans lever", () => {
+    const r = rangee("j", 0, JSON.stringify({ id: "a\u0000b", ev: "avis_mot", at: 1, texte: "fin \ud83d", "k\u0000": ["x\u0000"] }))!;
+    expect(r.appareil).toBe("ab");
+    expect(JSON.parse(r.donnees)).toEqual({ id: "ab", ev: "avis_mot", at: 1, texte: "fin ", k: ["x"] });
+    expect(rangee("j", 0, '{"id":"a","ev":"x","at":1e300}')).toBeNull();
   });
 
   it("refuse ce que la collecte n'écrit jamais, plutôt que d'archiver une forme fausse", () => {

@@ -104,6 +104,3 @@ export function trainingRule(
 
   return final[Math.floor(opts.rng() * final.length)] ?? final[0]!;
 }
-
-/** Le run quotidien : même seed, même règle, même suite de manches pour tous. */
-export const dailyRng = (day: number) => mulberry32(dailySeed(day));

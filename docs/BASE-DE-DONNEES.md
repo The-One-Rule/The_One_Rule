@@ -285,7 +285,11 @@ Deux familles, qui ne se mélangent jamais (décision n°14) :
 
 - **opposable** — `meilleur_score`, `statistique` : nourris par la seule
   `performance`, donc par des runs rejoués. Un run jugé douteux reste dans
-  `performance`, il ne devient jamais un record ;
+  `performance`, il ne devient jamais un record. Une ligne par compte et par
+  CLÉ : la clé du run du jour porte le jour, la version de contenu et, au doigt,
+  `doigt:1` — les téléphones ne reçoivent pas les manches des claviers. Qui joue
+  sur les deux le même jour a donc deux lignes, et `jours_classes` en compte
+  deux ;
 - **affirmé** — `carte_utilisateur`, `progression_chapitre`, `pieces` :
   ce que le client a déclaré. La projection (`api/_projection.ts`) range le
   carnet déjà fusionné ; la maîtrise est jugée par `estMaitrisee`, la même
@@ -312,12 +316,11 @@ achat, `runs_verifies ≥ jours_classes`. Chaque contrôle est éprouvé dans
 `tests/depot-contrat.test.ts` : muet sur des écritures du dépôt, il tombe
 sous SON code quand on fausse sa copie à la main.
 
-⚠️ **Le record sans preuve est produit par le dépôt lui-même.** `performance`
-n'a qu'une ligne par compte et par jour : un run MEILLEUR mais jugé douteux
-l'écrase. Le record garde la valeur humaine d'avant, dont plus rien ne
-témoigne, et le compte SORT du podium de ce jour (le classement ne lit que
-l'humain). À trancher : garder la meilleure performance humaine à part, ou
-ne pas écraser une humaine par une douteuse.
+**Le record sans preuve ne peut plus naître du dépôt** (décision du
+27/12/2026). Un run douteux, même meilleur, ne remplace plus la performance
+humaine rangée sous la même clé, et une humaine remplace toujours une douteuse
+(`prendLaPlace`, `api/_depot.ts`, écrite une fois pour les deux dépôts). Le
+contrôle reste : il peut encore trouver des écarts d'AVANT cette date.
 
 ---
 

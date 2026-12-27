@@ -64,18 +64,24 @@ export function actionsDeFin(e: EtatFin): VueActionsFin {
     return { principale: "revanche", bloquee: false, partage: true, duel: false };
   }
 
+  /*
+   * LA PILE ne se défie pas : un lien de défi porte UNE règle du catalogue, et
+   * elle en tient jusqu'à quatre. Le bouton fabriquait un lien que le jeu de
+   * l'ami refusait en silence — il arrivait sur l'accueil.
+   */
+  const duel = e.duelPossible && e.mode !== "escalade";
+
   // 3. Le run du jour, une fois ses trois essais consommés. Le bouton reste
   //    VISIBLE et bloqué plutôt que de disparaître : un bouton qui s'efface se
   //    lit comme une panne, un bouton qui dit « reviens demain » est une règle.
   if (e.mode === "daily" && e.essaisRestants <= 0) {
-    return { principale: "demain", bloquee: true, partage: true, duel: e.duelPossible };
+    return { principale: "demain", bloquee: true, partage: true, duel };
   }
 
   return {
     principale: "rejouer",
     bloquee: false,
-   
     partage: true,
-    duel: e.duelPossible,
+    duel,
   };
 }

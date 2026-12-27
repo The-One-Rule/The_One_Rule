@@ -141,6 +141,15 @@ describe("l'authentification refuse sans lever", () => {
 });
 
 describe("les paramètres d'URL hostiles", () => {
+  it("⚠️ un jour futur ou négatif est refusé avant toute lecture de la base", async () => {
+    for (const a of ["top", "repartition"]) {
+      for (const jour of ["1e9", "-1", "99999999999999999999"]) {
+        const r = await perf(new Request(`https://x/api/perf?a=${a}&jour=${jour}`), ENV, depot, MAINTENANT);
+        expect(r.status, `${a} ${jour}`).toBe(400);
+      }
+    }
+  });
+
   for (const jour of ["abc", "1e9", "-1", "NaN", "0x10", "1.5", "99999999999999999999"]) {
     it(`classement du jour « ${jour} »`, async () => {
       await tenir("perf top", () =>

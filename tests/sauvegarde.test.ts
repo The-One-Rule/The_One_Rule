@@ -26,6 +26,11 @@ const jouable = (s: ReturnType<typeof normaliseSave>): void => {
 };
 
 describe("relire une sauvegarde bricolée", () => {
+  it("la cible du jour survit à la relecture, l'illisible est écartée", () => {
+    expect(normaliseSave({ v: 1, quests: { day: 3, state: {}, claimed: [], cible: 14 } }).quests.cible).toBe(14);
+    expect(normaliseSave({ v: 1, quests: { day: 3, state: {}, claimed: [], cible: "14" } }).quests.cible).toBeUndefined();
+  });
+
   it("⚠️ un champ du mauvais type ne tue plus le jeu", () => {
     const s = normaliseSave({
       v: 1,

@@ -25,7 +25,7 @@
 
 import * as P from "../game/progress";
 import { glyphIndex, glyphVariant, glyphFromIndex } from "../net/glyph";
-import { compte, profil, revendique } from "./index";
+import { changeIdentite, compte, revendique } from "./index";
 import type { Moi } from "./index";
 import type { Glyph } from "../../shared/protocol";
 
@@ -99,6 +99,9 @@ export function appliqueMoi(moi: Moi, idCompte: string): void {
   P.mutate((s) => {
     P.appliqueAgregats(s, moi.agregats);
     s.compte.revendiquePar = idCompte;
+    // Un nom ou un signe choisi hors ligne attend encore de monter : ce que le
+    // compte répond est l'ANCIEN, et le poser défaisait le choix du joueur.
+    if (s.compte.identiteEnAttente) return;
     s.compte.glyphe = moi.glyphe;
     // Le nom du compte fait autorité : c'est celui que les salons annoncent,
     // puisque le serveur le lit dans le jeton.
@@ -107,15 +110,29 @@ export function appliqueMoi(moi: Moi, idCompte: string): void {
 }
 
 /**
- * Applique un profil serveur reçu par ailleurs.
+ * Le nom et le signe choisis ICI rejoignent le compte.
  *
- * Sert quand on a déjà le profil sous la main et qu'on ne veut pas dépenser un
- * second aller-retour.
+ * Marqués AVANT l'envoi : hors ligne, ils attendent la synchro suivante au
+ * lieu d'être remplacés par ceux que le compte portait.
  */
-export function appliqueSiConnu(moi: Moi): void {
+export async function envoieIdentite(): Promise<Moi | null> {
+  P.mutate((s) => {
+    s.compte.identiteEnAttente = true;
+  });
+  const s = P.load();
+  const moi = await changeIdentite(s.ranked.name, glypheLocal(s), s.profil.carte ?? null);
+  if (moi) {
+    P.mutate((st) => {
+      delete st.compte.identiteEnAttente;
+    });
+  }
+  return moi;
+}
+
+/** La sauvegarde d'ici appartient-elle à CE compte ? Faux sur le téléphone d'un ami. */
+export function appareilAMoi(): boolean {
   const c = compte();
-  if (!c) return;
-  appliqueMoi(moi, c.id);
+  return !!c && P.load().compte.revendiquePar === c.id;
 }
 
 /**
@@ -144,7 +161,9 @@ export function appliqueSiConnu(moi: Moi): void {
  *   · `revendiquePar` = un AUTRE  → RIEN ne monte. C'est le garde du téléphone
  *     prêté : la sauvegarde locale contient la progression de l'ami, et la
  *     faire remonter dans mon compte à chaque partie serait pire que le bug
- *     d'origine. On ne fait alors que descendre.
+ *     d'origine. ⚠️ ET RIEN NE DESCEND NON PLUS : descendre ÉCRIVAIT ma
+ *     progression dans la sauvegarde de l'ami, qui la montait dans SON compte à
+ *     sa connexion suivante. La fusion étant un maximum, c'était irréversible.
  */
 export async function synchronise(): Promise<void> {
   const c = compte();
@@ -152,18 +171,15 @@ export async function synchronise(): Promise<void> {
 
   const s = P.load();
   if (s.compte.revendiquePar && s.compte.revendiquePar !== c.id) {
-    // Appareil d'un autre : on descend, on ne monte pas.
-    const moi = await profil();
-    if (moi) {
-      P.mutate((st) => P.appliqueAgregats(st, moi.agregats));
-    }
-    return;
+    return; // appareil d'un autre : ni montée, ni descente
   }
 
+  if (s.compte.identiteEnAttente) await envoieIdentite();
+  const a = P.load();
   const moi = await revendique({
-    agregats: P.agregatsDe(s),
-    pseudo: s.ranked.name,
-    glyphe: glypheLocal(s),
+    agregats: P.agregatsDe(a),
+    pseudo: a.ranked.name,
+    glyphe: glypheLocal(a),
   });
   if (moi) appliqueMoi(moi, c.id);
 }

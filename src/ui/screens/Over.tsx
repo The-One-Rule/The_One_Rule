@@ -73,7 +73,7 @@ export function Over() {
              lirait comme un chargement rate.
           */}
           <div className="podium hidden" id="podium">
-            <p className="eyebrow" data-i18n="podium.titre">TODAY'S BEST</p>
+            <p className="eyebrow" id="podiumTitre" />
             <ol className="podium__liste" id="podiumListe" />
             <p className="podium__moi" id="podiumMoi" />
           </div>

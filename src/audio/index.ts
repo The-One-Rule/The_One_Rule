@@ -46,6 +46,18 @@ export function unlock(): void {
   if (ac?.state === "suspended") void ac.resume();
 }
 
+/*
+ * UN ONGLET MASQUÉ SE TAIT. Le navigateur y ralentit les minuteries à une par
+ * seconde, bien plus que l'avance de la musique : elle continuait par à-coups
+ * derrière l'appel ou la vidéo que le joueur était parti écouter.
+ */
+if (typeof document !== "undefined") {
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "hidden") void ac?.suspend?.();
+    else void ac?.resume?.();
+  });
+}
+
 export function setEnabled(on: boolean): void {
   sfxOn = on;
   if (sfxBus && ac) sfxBus.gain.setTargetAtTime(on ? 1 : 0, ac.currentTime, 0.02);
@@ -58,7 +70,6 @@ export function setMusicEnabled(on: boolean): void {
 }
 
 export const isEnabled = (): boolean => sfxOn;
-export const isMusicEnabled = (): boolean => musicOn;
 
 /* ------------------------------------------------------------------ *
  * Briques de synthèse

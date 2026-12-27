@@ -354,8 +354,10 @@ sur deux passages.
     rendu ailleurs. Corollaire : un habillage latéral doit vivre **hors flux**
     (comme `#app.has-gutters .plates`), jamais dans le flux.
 11. **Le run du jour reste identique pour tout le monde** — c'est ce qui donne
-    un sens aux scores et aux liens de défi. Seule exception admise : une règle
-    matériellement injouable sur l'appareil (voir `withoutHold`).
+    un sens aux scores et aux liens de défi. Seule exception admise : ce qui est
+    matériellement injouable sur l'appareil (règle à maintien, consignes
+    clavier). **Téléphones et claviers ne reçoivent donc pas les mêmes manches,
+    et ont chacun leur classement** (`cleDuJour(jour, appareil)`, §12).
 12. **Aucune fonctionnalité de jeu ne dépend du compte.** Le compte est une
     couche AU-DESSUS de l'identité d'appareil, jamais un remplacement, jamais
     un préalable. Personne ne décide jamais de rendre un compte obligatoire :
@@ -721,7 +723,8 @@ provisionne 2 par défaut, ce qui donne « SALON INTROUVABLE » entre amis. À
 revérifier après chaque `fly deploy`.
 
 ⚠️ `VITE_*` sont lues **à la compilation** : les changer sans redéployer ne
-fait rien.
+fait rien. Et changer `VITE_WS_URL` demande de changer AUSSI `connect-src` dans
+`vercel.json`, sinon le navigateur refuse la connexion.
 
 `report.mjs` porte une règle de décision écrite avant les chiffres, muette sous
 30 joueurs. Upstash accepte `KV_REST_API_*` ou `UPSTASH_REDIS_REST_*` ;
@@ -787,6 +790,63 @@ Deux façons propres de s'en passer, toutes deux en place :
 **Branche** `master`, travail en branches et PR. **Vérification** : la
 liste du §2, toute reprise par la CI.
 
+### Audit complet du dépôt (27/12/2026) — branche `correctif/audit-complet`, jamais vu par un joueur
+
+Directive de Pierre : analyser, corriger et optimiser tout le dépôt. Un commit
+par point, avec ses chiffres. `VERSION_CONTENU` inchangée (`bi44iq`). Ce qui ne
+se déduit pas du code :
+
+- ⚠️ **LE REJEU SERVEUR NE RETROUVAIT PAS LE SCORE AFFICHÉ**, et aucun test ne
+  comparait les deux. Le client jugeait sur une horloge absolue, le serveur sur
+  des instants arrondis : 12 au serveur pour 14 à l'écran, 10 pour 40 après un
+  onglet masqué. `Session` compte maintenant en temps RELATIF, et
+  `tests/rejeu-client.test.ts` joue une vraie partie puis la fait rejouer. Toute
+  évolution de `Session` passe par ce test.
+- ⚠️ **UNE SEULE LIGNE ARRÊTAIT L'ARCHIVE DES MESURES.** `jsonb` refuse le
+  caractère nul et une moitié d'emoji, et `slice(0, 280)` fabrique la seconde.
+  **Couper un texte, puis le nettoyer (`\p{Cs}`), jamais l'inverse.** Même
+  famille : majuscules AVANT la coupe, « ß » en donne deux et la base refusait
+  le pseudo — le compte ne pouvait pas naître.
+- **Le téléphone d'un autre** : connecté sur l'appareil de quelqu'un, rien ne
+  monte ni ne descend, et on n'y voit plus sa propre progression. L'afficher
+  serait une fonctionnalité, à décider.
+- **Le retour de connexion porte un témoin** : un cookie technique de dix
+  minutes, posé seulement quand on part se connecter. Une connexion commencée
+  dans un navigateur et finie dans un autre est refusée. L'écran de connexion
+  annonce ce cookie ; les textes MESURE ne parlent plus que de la mesure.
+- **Téléphones et claviers ont chacun leur classement du jour** (décision de
+  Pierre, 27/12) : podium, répartition, rival, amis. Le serveur range un run
+  d'après le drapeau `clavier` qui a servi à le rejouer ; la lecture demande le
+  sien (`?appareil=doigt`, absent = clavier). ⚠️ La clé du clavier n'a pas
+  bougé : les runs de téléphone d'AVANT y restent, donc le jour du déploiement
+  mélange encore les deux. ⚠️ Un joueur peut avoir DEUX performances le même
+  jour : `jours_classes` les compte toutes les deux. Chez les amis, qui a joué
+  sur l'autre appareil s'affiche avec son score mais sans rang (`ailleurs`) :
+  « PAS JOUÉ » serait faux. La semaine reste tous appareils confondus.
+- **Un run douteux n'efface plus un run humain** (`prendLaPlace`, écrite une
+  fois pour les deux dépôts) ; un run humain, même moins bon, reprend sa place.
+- ⚠️ **SE DÉCONNECTER l'a toujours fait PARTOUT** (`revoke` périme tous les
+  jetons) : le bouton le dit maintenant. Un « juste ici » serait à construire.
+- **La CSP vit dans `vercel.json`** et nomme le serveur de salons : changer
+  `VITE_WS_URL` sans elle coupe le multijoueur en PRODUCTION seulement.
+  `tests/entetes.test.ts` la compare à `fly.toml`. ⚠️ `vite` ne sert pas ces
+  en-têtes : un écran qui charge quelque chose d'ailleurs marchera en local.
+- **Le nom de règle des plaques était à opacité nulle** depuis une transition
+  jamais terminée. Remis, terrain et plaques mesurés identiques au pixel sur
+  sept formats.
+- **D1 et D7 vont monter, la session médiane baisser** au déploiement, sans que
+  les joueurs aient changé : un onglet gardé d'un jour à l'autre compte
+  désormais comme un retour, et `visit_end` part à chaque visite.
+- **Performance** : la première revendication d'un compte passe de 44 requêtes à
+  13. Côté client, rien à gagner et rien de gagné : 1,3 ms par image et premier
+  affichage inchangé à processeur ×4.
+- ⚠️ **Trois échecs du contrat sous PGlite existent aussi sur `master`** (RGPD,
+  rôles, base saturée) : ce sont des limites de PGlite. Le job `base` de la CI,
+  sur un vrai PostgreSQL, tranche.
+- ⚠️ **Git Bash réécrit `VITE_COLLECT_URL=/api/collect`** en chemin Windows : le
+  paquet construit ainsi n'est pas celui de production. Poser
+  `MSYS2_ENV_CONV_EXCL='*'` avant de construire à la main.
+
 ### Second audit Data Engineer de la base (16/12/2026 au soir) — six branches
 
 Audit de `master` @ `aabae4a`, en rejouant les migrations sur un
@@ -837,7 +897,7 @@ Ce qui ne se lit pas dans les commits :
 (RGPD : `appareil` est un identifiant pseudonyme, `avis_mot` du texte
 libre) ; limite de débit sur `/api/collect` (des lignes injectées sont
 désormais archivées pour toujours) ; retrait d'`ancien_id` et de sa
-séquence ; record sans preuve ; carnet à double source.
+séquence ; carnet à double source.
 
 ### ⚠️ Plus rien ne remontait au compte depuis le 25/11 (16/12/2026)
 
@@ -875,11 +935,9 @@ grand livre, record et statistique ↔ performances, collection ↔ carnet) ;
 - **Erreur** (rouge) = impossible par construction ; **avertissement** =
   écart expliqué. Un compte qui a tout écrit par le dépôt ne lève RIEN,
   sinon le contrôle crierait au loup chaque matin (testé).
-- ⚠️ **Trouvé en l'écrivant, NON corrigé — une décision** : un run meilleur
-  mais DOUTEUX écrase la performance humaine du jour (une ligne par compte
-  et par jour). Le record garde la valeur humaine sans plus rien pour la
-  prouver, et le joueur SORT du podium de ce jour. Le test le fige : il
-  tombera le jour où c'est corrigé.
+- **Trouvé en l'écrivant, corrigé le 27/12** : un run meilleur mais DOUTEUX
+  écrasait la performance humaine du jour. Le contrôle « record sans preuve »
+  peut encore trouver des écarts d'avant cette date.
 - Ce qu'un CHECK tient déjà n'est pas recontrôlé (`runs_verifies ≥
   jours_classes` : mon premier test l'a appris en se faisant refuser).
 - Dents : chaque copie faussée à la main tombe sous SON code ; un contrôle
@@ -2319,8 +2377,7 @@ rejouait dans le catalogue complet sous la règle brute. Mesuré sur 200 graines
 divergence dès la manche 3 (au plus tard la 7), 200 sur 200 — **tout run du
 jour mobile avait un score vérifié faux**, donc podium et amis faux. La
 revendication porte `capacites: { clavier, maintien, encre }` (absent = clavier,
-comme avant). Reste une direction : la clé de comparabilité ne sépare pas
-téléphone et clavier, qui ne jouent pas les mêmes manches.
+comme avant). La clé de comparabilité les sépare depuis le 27/12/2026.
 
 ### Le double appui — première consigne neuve, multijoueur seulement (25/09/2026)
 

@@ -37,6 +37,7 @@ export function Classement() {
                Le podium se TAIT plutôt que de montrer un cadre vide.
             */}
             <div className="podium hidden" id="murPodium">
+              <p className="eyebrow" id="murPodiumTitre" />
               <ol className="podium__liste" id="murPodiumListe" />
               <p className="podium__moi" id="murPodiumMoi" />
             </div>

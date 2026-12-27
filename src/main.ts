@@ -31,6 +31,7 @@ import { exploitDuRun } from "./render/exploit";
 import { actionsDeFin } from "./render/finactions";
 import { dessineCarte, donneesCarte } from "./render/partage";
 import { estMaitrisee, resteAMaitriser } from "./game/maitrise";
+import { TOUCH_ONLY } from "./appareil";
 import { classementDuJour, scoresDuJour } from "./compte";
 import { etatCarte, imageDeCarte } from "./render/carte";
 import type { EtatCarte } from "./render/carte";
@@ -93,7 +94,6 @@ import {
 import type { MancheTuto, Temps } from "./game/onboarding";
 import { cleanEnv } from "./env";
 import {
-  changeIdentite,
   compte,
   connexion,
   deconnexion,
@@ -110,13 +110,13 @@ import { ajouteAmi, annuleDemande, cercle, reponds, retireAmi } from "./compte/a
 import { lignesRecords } from "./game/murRecords";
 import { eclatBattement, palierTension, periodeCoeur } from "./render/tension";
 import { brancheProfil, rendProfil } from "./profil";
-import type { Cercle } from "./compte/amis";
+import type { Cercle, RefusAmi } from "./compte/amis";
 import { carteValide } from "../shared/profil";
 import { codeAmiValide } from "../shared/amis";
 import type { Demandeur } from "../shared/amis";
 import type { Resultat } from "./compte/file";
 import type { RetourConnexion } from "./compte";
-import { revendiqueSiNecessaire, signeAffiche, synchronise } from "./compte/revendication";
+import { appareilAMoi, envoieIdentite, revendiqueSiNecessaire, signeAffiche, synchronise } from "./compte/revendication";
 import { glyphFromIndex, glyphSvg } from "./net/glyph";
 import { briefCourtDeRegle, composePhrase, poseDebout, tp } from "./i18n";
 import { CATALOGUE_SOLO } from "./engine/instructions";
@@ -133,7 +133,7 @@ import {
   paysageSerre,
 } from "./render/orientation";
 import { musicApi, setEnabled, setMusicEnabled, sfx, unlock } from "./audio";
-import { flush, initAnalytics, setAnalyticsEnabled, track } from "./analytics";
+import { flush, initAnalytics, setAnalyticsDay, setAnalyticsEnabled, track } from "./analytics";
 import { identifiantDuJour } from "./analytics/identifiant";
 import { initMulti, readInvite } from "./multi";
 import {
@@ -154,14 +154,6 @@ import {
 import type { Lang } from "./i18n";
 
 const $ = <T extends HTMLElement>(id: string): T => document.getElementById(id) as T;
-
-/**
- * Téléphone : on retire les consignes clavier du tirage. Perdre une manche
- * qu'on ne pouvait matériellement pas jouer est la pire chose qu'un jeu de
- * réflexes puisse faire.
- */
-const TOUCH_ONLY =
-  typeof matchMedia !== "undefined" && matchMedia("(hover: none) and (pointer: coarse)").matches;
 
 /** Le clavier est un organe de jeu. Dès qu'une saisie a le focus, plus aucune
  *  touche ne l'atteint — pas même l'espace. */
@@ -409,6 +401,8 @@ let lastRun: {
   end: NonNullable<Session["end"]>;
   rule: OneRule;
   mode: Mode;
+  /** L'allure du run, pas celle du réglage. */
+  pace: number;
   seed: number;
 } | null = null;
 /** Défi reçu par lien : on rejoue exactement la même partie contre ce run. */
@@ -442,7 +436,13 @@ let day = dayIndex();
  * appareil.
  */
 let compteBootFini = false;
-let attenteCompte = false;
+/** `setupAnalytics` est passé : avant lui, il n'y a rien à redater. */
+let mesurePrete = false;
+/** L'attente en cours (son numéro), ou 0 : tout changement d'écran l'annule. */
+let attenteCompte = 0;
+let attentesCompte = 0;
+/** Au-delà, le run du jour part en local : jouer ne dépend jamais du compte (n°12). */
+const ATTENTE_COMPTE_MS = 4000;
 let bootCompte: Promise<void> | null = null;
 
 /* ------------------------------------------------------------------ *
@@ -532,7 +532,14 @@ function peintVitrine(now: number): void {
  * du moment où on montre le score.
  */
 function rafraichitJour(): void {
+  const hier = day;
   day = dayIndex();
+  // Un onglet gardé d'un jour à l'autre est un RETOUR, et la mesure doit le
+  // dater d'aujourd'hui : sinon la rétention ne voit que les rechargements.
+  if (day !== hier && mesurePrete) {
+    setAnalyticsDay(day);
+    noteVisite();
+  }
   const s = P.load();
   ensureDay(s, day);
   P.save(s);
@@ -587,6 +594,22 @@ function show(id: ScreenId): void {
   // Même doctrine pour l'annonce de fin d'échauffement : quitter l'écran de
   // jeu l'éteint, sans rien enchaîner derrière le dos du joueur.
   if (id !== null) oublieAnnonce();
+  /*
+   * ⚠️ LE TUTORIEL AUSSI, et il ne s'éteignait nulle part : PRÉCÉDENT ramenait
+   * à l'accueil, et la boucle continuait de le jouer derrière. La manche
+   * suivante s'ouvrait seule quelques secondes plus tard, par-dessus l'écran
+   * où l'on était allé — y compris un salon, dont le tutoriel prenait les clics.
+   */
+  if (tuto && id !== null) {
+    fermeTuto();
+    modeApresTuto = null;
+  }
+  // Et l'attente du compte : COMMENCER ne lance rien derrière un écran quitté.
+  attenteCompte = 0;
+  // L'invitation d'après la première partie couvre l'écran qui l'a ouverte.
+  $("invite").classList.add("hidden");
+  // Les notes d'étoiles qui n'ont pas encore sonné, elles, se taisent.
+  for (const s of sonsNiveau.splice(0)) clearTimeout(s);
   /*
    * Le jour se relit ICI, pas une fois au chargement. Sauf le jeu et
    * l'écran de fin : voir `rafraichitJour`.
@@ -1058,7 +1081,7 @@ function renderParcours(): void {
   };
   pastille("pstatEtoiles", PC.totalEtoiles(e, jouables));
   pastille("pstatPieces", s.coins);
-  pastille("pstatSerie", s.streak.count);
+  pastille("pstatSerie", P.serieVivante(s, day));
 
   const prochain = PC.prochainNiveau(e, chapitreJouable, PC.CHAPITRES, reglesConnues());
   const ch =
@@ -1209,11 +1232,7 @@ function renderParcours(): void {
       : ouvert || fini
         ? nomDeRegleId(cid)
         : tp().inconnue;
-    b.querySelector<HTMLElement>(".chap__etoiles")!.textContent = ouvert
-      ? fini
-        ? `★ ${tp().etoilesSur(et, 15)}`
-        : `★ ${tp().etoilesSur(et, 15)}`
-      : "🔒";
+    b.querySelector<HTMLElement>(".chap__etoiles")!.textContent = ouvert ? `★ ${tp().etoilesSur(et, 15)}` : "🔒";
     b.addEventListener("click", () => {
       sfx.ui();
       chapitreVu = i;
@@ -1464,6 +1483,7 @@ function choisitLangue(lang: Lang): void {
   // Le multi ne se repeint pas tout seul : ses ecrans attendent le serveur.
   multi.onLangue();
   if (screen === "codex") renderCodex();
+  if (screen === "reglages") renderReglages();
   // La vitrine relit la langue à chaque changement de texte (`vitrineCle`).
   vitrineCle = "";
 }
@@ -1490,7 +1510,8 @@ function renderSolo(): void {
   };
   const j = jetons();
   // Une pastille à ZÉRO se tait : « SÉRIE 0 · PIÈCES 0 » ne dit rien à lire.
-  if (s.streak.count > 0) chip(`${j.serie} <b>${s.streak.count}</b>`, s.streak.count >= 3);
+  const serie = P.serieVivante(s, day);
+  if (serie > 0) chip(`${j.serie} <b>${serie}</b>`, serie >= 3);
   if (s.coins > 0) chip(`${j.pieces} <b>${s.coins}</b>`);
   chip(`${j.regles} <b>${Object.keys(s.encountered).length}/${ONE_RULES.length}</b>`);
   // Le nom de la règle ne se traduit pas : « LE SANG » est un nom, et son
@@ -2183,7 +2204,11 @@ function ligneCompte(quoi: string, valeur: string, signe?: string): HTMLElement 
   return el;
 }
 
+/** Le numéro de la dernière peinture du compte : une réponse d'une peinture passée se jette. */
+let peintureCompte = 0;
+
 function renderCompte(): void {
+  const peinture = ++peintureCompte;
   rafraichitJour();
   const s = P.load();
   const c = compte();
@@ -2283,7 +2308,7 @@ function renderCompte(): void {
       [String(monRecord), t("cptMeilleur")],
       [`${vues} / ${ONE_RULES.length}`, t("cptRegleCarnet")],
       [String(maitriseesN), t("cptMaitrisees")],
-      [t("cptEnJours")(s.streak.count), t("cptSerieEnCours")],
+      [t("cptEnJours")(P.serieVivante(s, day)), t("cptSerieEnCours")],
     ]);
 
     /*
@@ -2301,7 +2326,7 @@ function renderCompte(): void {
     $("cptJourNote").textContent = "";
     $("cptOpposable").classList.add("hidden");
     void classementDuJour(day).then((cl) => {
-      if (screen !== "compte" || !cl) return;
+      if (screen !== "compte" || !cl || peinture !== peintureCompte) return;
       const moi = cl.moi ?? cl.top?.find((e) => e.moi) ?? null;
       if (!moi) return;
       $("cptJourNote").textContent = t("cptJourRang")(moi.rang);
@@ -2312,7 +2337,7 @@ function renderCompte(): void {
     hote.innerHTML = "";
     hote.appendChild(ligneCompte(t("cptCarnet"), t("cptRegles")(vues, ONE_RULES.length)));
     hote.appendChild(
-      ligneCompte(t("cptSerie"), t("cptJours")(s.streak.count)),
+      ligneCompte(t("cptSerie"), t("cptJours")(P.serieVivante(s, day))),
     );
     /*
      * ⚠️ UNE SEULE SOURCE POUR « TON RECORD ».
@@ -2336,7 +2361,9 @@ function renderCompte(): void {
      */
     const jourDemande = day;
     void mesPerfs().then((perfs) => {
-      if (screen !== "compte" || jourDemande !== day) return;
+      // L'écran se peint deux fois (local, puis après la synchro) : sans ce
+      // numéro, chaque peinture ajoutait ses lignes et l'historique doublait.
+      if (screen !== "compte" || jourDemande !== day || peinture !== peintureCompte) return;
       /*
        * ⚠️ ON NE GARDE QUE LE RUN DU JOUR, et les deux lignes le disent.
        *
@@ -2397,7 +2424,7 @@ function renderCompte(): void {
   grille($("cptGrilleAnon"), [
     [String(monRecord), t("cptCourtRecord")],
     [String(vues), t("cptCourtCartes")],
-    [t("cptEnJours")(s.streak.count), t("cptCourtSerie")],
+    [t("cptEnJours")(P.serieVivante(s, day)), t("cptCourtSerie")],
   ]);
   $("compteLede").textContent = t("cptSansCompte");
 
@@ -2697,6 +2724,7 @@ function peintPodium(quoi: string, ecran: ScreenId): void {
     if (!c || screen !== ecran || jourDemande !== day) return;
     if (!c.top.length) return;
 
+    $(enfant("Titre")).textContent = t("podiumTitre")(TOUCH_ONLY);
     const liste = $(enfant("Liste"));
     liste.innerHTML = "";
     for (const e of c.top) {
@@ -2935,7 +2963,8 @@ function ligneDemande(d: Demandeur, boutons: HTMLButtonElement[]): HTMLLIElement
   return li;
 }
 
-function bouton(txt: string, cls: string, aria: string, fait: () => void): HTMLButtonElement {
+/** Un bouton d'action réseau : verrouillé pendant l'appel, rendu à la fin quoi qu'il arrive. */
+function bouton(txt: string, cls: string, aria: string, fait: () => Promise<unknown>): HTMLButtonElement {
   const b = document.createElement("button");
   b.type = "button";
   b.className = cls;
@@ -2944,14 +2973,20 @@ function bouton(txt: string, cls: string, aria: string, fait: () => void): HTMLB
   b.addEventListener("click", () => {
     sfx.ui();
     b.disabled = true;
-    fait();
+    void fait().finally(() => {
+      b.disabled = false;
+    });
   });
   return b;
 }
 
-/** Repeint après une action réseau, si l'on regarde encore l'écran. */
-function apres(n: Cercle | null): void {
-  if (!n) return;
+/** Repeint après une action réseau, si l'on regarde encore l'écran — ou dit l'échec. */
+function apres(n: Cercle | null, refus: RefusAmi = "reseau"): void {
+  $("amisErr").classList.toggle("hidden", !!n);
+  if (!n) {
+    $("amisErr").textContent = t("amisErr")[refus];
+    return;
+  }
   cercleAmis = n;
   majPastilleAmis(n);
   if (screen === "amis") peintCercle(n);
@@ -2968,16 +3003,16 @@ function peintCercle(c: Cercle): void {
     const nom = d.pseudo || t("cptSansNom");
     recues.appendChild(
       ligneDemande(d, [
-        bouton(t("amisAccepter"), "btn btn--primary btn--mini", t("ariaAccepterAmi")(nom), () => {
-          void reponds(d.code, true).then((r) => {
-            if (!r.ok) return;
+        bouton(t("amisAccepter"), "btn btn--primary btn--mini", t("ariaAccepterAmi")(nom), () =>
+          reponds(d.code, true).then((r) => {
+            if (!r.ok) return apres(null, r.refus);
             apres(r.cercle);
             montreOkAmis(t("amisLie")(nom));
-          });
-        }),
-        bouton(t("amisRefuser"), "btn btn--ghost btn--mini", t("ariaRefuserAmi")(nom), () => {
-          void reponds(d.code, false).then((r) => apres(r.ok ? r.cercle : null));
-        }),
+          }),
+        ),
+        bouton(t("amisRefuser"), "btn btn--ghost btn--mini", t("ariaRefuserAmi")(nom), () =>
+          reponds(d.code, false).then((r) => (r.ok ? apres(r.cercle) : apres(null, r.refus))),
+        ),
       ]),
     );
   }
@@ -2989,9 +3024,9 @@ function peintCercle(c: Cercle): void {
   for (const d of c.envoyees) {
     const nom = d.pseudo || t("cptSansNom");
     const li = ligneDemande(d, [
-      bouton(t("amisAnnuler"), "btn btn--ghost btn--mini", `${t("amisAnnuler")} ${nom}`, () => {
-        void annuleDemande(d.code).then(apres);
-      }),
+      bouton(t("amisAnnuler"), "btn btn--ghost btn--mini", `${t("amisAnnuler")} ${nom}`, () =>
+        annuleDemande(d.code).then((n) => apres(n)),
+      ),
     ]);
     const attente = document.createElement("span");
     attente.className = "demande__attente";
@@ -3029,13 +3064,16 @@ function peintCercle(c: Cercle): void {
     // `textContent` et jamais `innerHTML` : un pseudo vient d'un joueur.
     const nom = a.pseudo || t("cptSansNom");
     li.querySelector<HTMLElement>(".ami__nom")!.textContent = nom;
-    // La ligne du dessous dit ce qui compte AUJOURD'HUI : qu'on n'a pas encore
-    // joué — c'est ce qui donne envie de relancer quelqu'un — sinon le mois.
-    li.querySelector<HTMLElement>(".ami__meilleur")!.textContent = !a.aujourdhui
-      ? t("amisPasJoue")
-      : a.meilleur !== null
+    // La ligne du dessous dit ce qui compte AUJOURD'HUI : qu'il a joué, mais sur
+    // l'autre appareil ; qu'il n'a pas encore joué — c'est ce qui donne envie de
+    // relancer quelqu'un ; sinon le mois.
+    li.querySelector<HTMLElement>(".ami__meilleur")!.textContent = a.aujourdhui
+      ? a.meilleur !== null
         ? t("amisMeilleur")(a.meilleur)
-        : "";
+        : ""
+      : a.ailleurs != null
+        ? t("amisAilleurs")(a.ailleurs, !TOUCH_ONLY)
+        : t("amisPasJoue");
     const semaine = li.querySelector<HTMLElement>(".ami__semaine")!;
     semaine.setAttribute(
       "aria-label",
@@ -3058,7 +3096,7 @@ function peintCercle(c: Cercle): void {
       x.setAttribute("aria-label", t("ariaRetirerAmi")(nom));
       x.addEventListener("click", () => {
         sfx.ui();
-        void retireAmi(a.code).then(apres);
+        void retireAmi(a.code).then((n) => apres(n));
       });
       li.appendChild(x);
     }
@@ -3427,9 +3465,17 @@ function openBrief(mode: Mode): void {
    * ESCALADE ou une carte SOLO entrait en vraie partie sans avoir appris le
    * piège — et brûlait un essai du jour à l'aveugle. La leçon est celle du
    * REJOUER muet : la prochaine porte oubliera de poser le garde-fou.
-   * Un défi reçu passe : il rejoue la graine d'un autre et se lance d'un lien.
    */
-  if (estNouveau() && !challenge && mode !== "ranked") {
+  /*
+   * ⚠️ UN DÉFI NE SURVIT PAS AU LANCEMENT D'AUTRE CHOSE. Un défi et un match
+   * classé ont leur propre ouverture (`loadChallenge`, `openRanked`) et leur
+   * revanche ne passe pas par ici : tout ce qui y passe est une partie à soi.
+   * Resté armé, le lien d'un ami ouvert puis quitté faisait jouer le RUN DU
+   * JOUR sur SA graine — un essai perdu, un score du jour faux.
+   */
+  challenge = null;
+  ranked = null;
+  if (estNouveau() && mode !== "ranked") {
     /*
      * ⚠️ LE TUTORIEL EST LA PREMIÈRE PARTIE, PAS UNE PORTE.
      *
@@ -3454,7 +3500,7 @@ function openBrief(mode: Mode): void {
    * parcours porte son niveau, et TOUT autre run — entraînement libre, run du
    * jour, pile, défi — repart forcément à `null`.
    */
-  niveauEnCours = mode === "training" && !challenge ? niveauDemande : null;
+  niveauEnCours = mode === "training" ? niveauDemande : null;
   niveauDemande = null;
 
   const regleNiveau = niveauEnCours ? ONE_RULES.find((r) => r.id === niveauEnCours!.ruleId) : undefined;
@@ -3509,6 +3555,7 @@ function openBrief(mode: Mode): void {
   }
 
   $("briefMeme").classList.toggle("hidden", mode !== "daily");
+  $("briefMeme").textContent = t("briefMeme")(TOUCH_ONLY);
   $("briefEyebrow").textContent =
     mode === "daily" ? t("modeDaily")(day) : mode === "escalade" ? t("modeEscalade") : t("modeTraining");
   const cameleon = mode === "escalade" && P.load().pileCameleon;
@@ -3525,7 +3572,7 @@ function openBrief(mode: Mode): void {
   // La grille ne vit QUE sur l'entraînement : le run du jour et l'escalade
   // n'offrent aucun choix de règle, et en montrer un là serait un mensonge.
   // Un niveau du parcours non plus : sa règle EST le chapitre.
-  if (mode === "daily" && !challenge) chargeRival();
+  if (mode === "daily") chargeRival();
   if (mode === "training" && !niveauEnCours) renderPick();
   else $("briefPick").classList.add("hidden");
   if (niveauEnCours) {
@@ -3706,10 +3753,20 @@ function startRun(avecLecture = true): void {
     bootCompte
   ) {
     if (attenteCompte) return;
-    attenteCompte = true;
+    const numero = (attenteCompte = ++attentesCompte);
     $<HTMLButtonElement>("btnGo").disabled = true;
-    void bootCompte.finally(() => {
-      attenteCompte = false;
+    /*
+     * ⚠️ BORNÉE, et annulée si l'on s'en va. Un réseau qui ne répond pas
+     * laissait COMMENCER mort sans un mot ; et quand il finissait par
+     * répondre, la partie se lançait par-dessus l'écran où le joueur était
+     * allé entre-temps, en prenant un essai.
+     */
+    const delai = new Promise((ok) => setTimeout(ok, ATTENTE_COMPTE_MS));
+    void Promise.race([bootCompte, delai]).finally(() => {
+      if (attenteCompte !== numero) return;
+      attenteCompte = 0;
+      compteBootFini = true;
+      $<HTMLButtonElement>("btnGo").disabled = false;
       startRun(avecLecture);
     });
     return;
@@ -3866,7 +3923,12 @@ function lanceRun(): void {
    */
   recordAvantRun = niveauDemandeOuEnCours() || pendingMode === "escalade"
     ? 0
-    : pendingMode === "daily" ? (s.daily.score ?? 0) : P.recordDeSonAllure(s);
+    : pendingMode === "daily"
+      ? (s.daily.score ?? 0)
+      // Un duel se joue à l'allure de référence, quoi qu'ait réglé le joueur.
+      : challenge || ranked
+        ? s.bestTraining
+        : P.recordDeSonAllure(s);
   pastilleDite = false;
   rivalVu = 0;
   /**
@@ -4069,19 +4131,11 @@ window.addEventListener("resize", () => poseBarre());
 
 function majNav(): void {
   const s = P.load();
-  const vue = vueDuJour(s, day);
 
   // MULTI se grise plutôt que de disparaître : un trou dans une barre de
   // cinq se lit comme une panne, un bouton éteint se lit comme un état.
   $<HTMLButtonElement>("navMulti").disabled = !multi.available;
 
-  /*
-   * La pastille du run du jour : il reste quelque chose à y faire aujourd'hui.
-   *
-   * Elle s'éteint dès que le run est TERMINÉ ou les essais épuisés — c'est la
-   * même vue que la carte SOLO, donc les deux ne peuvent pas se contredire.
-   */
-  void vue;
   /*
    * Le COMPTEUR de cartes et la PASTILLE du jour vivent dans la destination
    * elle-meme (`CARTES 7/16`, `DAILY •`), comme dans la source de la maquette.
@@ -4162,6 +4216,8 @@ let recordDuJour: number | null = null;
 let recordDuJourVu = 0;
 /** La demande EN VOL, partagee — voir `rafraichitClassement`. */
 let demandeClassement: Promise<void> | null = null;
+/** La relance forcée qui attend derrière elle, s'il y en a une. */
+let demandeSuivante: Promise<void> | null = null;
 
 /**
  * Au-dela de ce delai, le classement est redemande a l'ouverture d'un ecran
@@ -4251,7 +4307,16 @@ async function rafraichitClassement(force = false): Promise<void> {
    * lancer une seconde requete, et la fraicheur mesure alors quelque chose de
    * vrai.
    */
-  if (demandeClassement) return demandeClassement;
+  if (demandeClassement) {
+    if (!force) return demandeClassement;
+    // ⚠️ Une demande FORCÉE veut l'état d'APRÈS (un run vient d'être accepté) :
+    // celle en vol est partie avant lui. Une seule relance, derrière elle.
+    demandeSuivante ??= demandeClassement.then(() => {
+      demandeSuivante = null;
+      return rafraichitClassement(true);
+    });
+    return demandeSuivante;
+  }
   demandeClassement = (async () => {
     const c = await classementDuJour(day);
     // ⚠️ On note l'heure meme quand la reponse est VIDE : sans compte
@@ -5027,7 +5092,7 @@ function finishRun(): void {
   // La manche fatale, pour la PREUVE de la carte de relance (lot C).
   const mortRound = session.round;
   const pace = session.pace;
-  lastRun = { end, rule, mode, seed: session.seed };
+  lastRun = { end, rule, mode, pace, seed: session.seed };
   // Les VRAIES règles de la pile, avant que la session ne soit libérée.
   const reglesTenues = session.reglesTenues;
   niveauDuDernierRun = niveauEnCours;
@@ -5061,9 +5126,6 @@ function finishRun(): void {
     st.coins += credit.pieces;
     piecesPartie = credit.pieces;
     partiePlafonnee = credit.plafonne;
-    // La MÊME formule que `recordRun`, et une seule fois écrite : les deux
-    // copies avaient chacune leur `pieges` à tenir à jour, et seule celle-ci
-    // tourne vraiment.
     /*
      * Ce que ce run apprend sur la règle, pour l'échelle de maîtrise.
      *
@@ -5547,7 +5609,7 @@ function finishRun(): void {
   bilan.innerHTML = "";
   for (const [valeur, libelle] of [
     [`${quetesFaites}/${quetes.length}`, t("bilanQuetes")],
-    [t("finJours")(s.streak.count), t("bilanSerie")],
+    [t("finJours")(P.serieVivante(s, day)), t("bilanSerie")],
     [`${carnetVues}/${ONE_RULES.length}`, t("bilanCarnet")],
   ] as const) {
     const cel = document.createElement("div");
@@ -5918,32 +5980,14 @@ function peintAvance(
   allure: number,
   score: number,
 ): { franchi: boolean; nom: string } {
-  /*
-   * ⚠️ L'ÉCHELLE À SIX CASES N'EST PLUS UNE MAÎTRISE — c'est le parcours qui
-   * l'est. Annoncer « 3 cases sur 6 » après un run libre ferait revivre la
-   * troisième jauge qu'on vient de retirer. Le bloc se tait ; la découverte
-   * d'une règle, elle, garde son annonce.
-   */
-  if (!AVANCE_ECHELLE) {
-    $("avance").classList.add("hidden");
-    return { franchi: false, nom: nomDeRegle(regle.id, regle.name) };
-  }
   const rec = apres.encountered[regle.id];
-  const echelle = echelleMaitrise(regle, rec);
-  const casesAvant = franchies(echelleMaitrise(regle, avant));
-  const casesApres = franchies(echelle);
-  /*
-   * Le total vient de l'ECHELLE, jamais d'un 6 ecrit ici. Elle en produit six
-   * aujourd'hui ; le jour ou elle en produira dix — l'escalier de maitrise est
-   * au programme — cette jauge suivra sans qu'on y pense, et une jauge qui
-   * ment sur son propre total est pire que pas de jauge.
-   */
-  const totalCases = echelle.length;
-
   /*
    * UNE RÈGLE DÉCOUVERTE est un événement à part : c'est une carte de plus dans
    * la collection, et la seule chose du jeu qui ne se rejoue pas. On l'annonce
    * séparément, pas comme un progrès parmi d'autres.
+   *
+   * ⚠️ AVANT la sortie ci-dessous : placé après elle, ce bloc ne s'exécutait
+   * plus depuis le retrait de l'échelle, et aucune découverte n'était annoncée.
    */
   const neuve = !avant && !!rec;
   derniereDecouverte = neuve ? regle.id : derniereDecouverte;
@@ -5954,6 +5998,27 @@ function peintAvance(
     $("decouverteNom").textContent = nomDeRegle(regle.id, regle.name);
     $("decouverteNote").textContent = t("decouverteNote")(score, vues, ONE_RULES.length);
   }
+
+  /*
+   * ⚠️ L'ÉCHELLE À SIX CASES N'EST PLUS UNE MAÎTRISE — c'est le parcours qui
+   * l'est. Annoncer « 3 cases sur 6 » après un run libre ferait revivre la
+   * troisième jauge qu'on vient de retirer. Le bloc se tait ; la découverte
+   * d'une règle, elle, garde son annonce.
+   */
+  if (!AVANCE_ECHELLE) {
+    $("avance").classList.add("hidden");
+    return { franchi: false, nom: nomDeRegle(regle.id, regle.name) };
+  }
+  const echelle = echelleMaitrise(regle, rec);
+  const casesAvant = franchies(echelleMaitrise(regle, avant));
+  const casesApres = franchies(echelle);
+  /*
+   * Le total vient de l'ECHELLE, jamais d'un 6 ecrit ici. Elle en produit six
+   * aujourd'hui ; le jour ou elle en produira dix — l'escalier de maitrise est
+   * au programme — cette jauge suivra sans qu'on y pense, et une jauge qui
+   * ment sur son propre total est pire que pas de jauge.
+   */
+  const totalCases = echelle.length;
 
   // Ce qui a bougé, dans l'ordre où ça compte : une case franchie d'abord, les
   // pièges ensuite, le record d'allure en dernier.
@@ -6323,16 +6388,36 @@ window.addEventListener("keydown", (e) => {
     }
     return;
   }
+  /*
+   * ⚠️ UN RACCOURCI N'EST PAS UNE RÉPONSE. Ctrl+C en pleine partie tuait sur
+   * « mauvaise touche », et Ctrl+R sur la carte de relance relançait un run au
+   * lieu de recharger la page.
+   */
+  if (e.ctrlKey || e.metaKey || e.altKey) return;
   if (e.key === "Enter" && multi.chatAvailable()) {
     e.preventDefault();
     multi.focusChat();
     return;
   }
   if (e.key === " ") {
-    e.preventDefault();
+    /*
+     * Sur un écran de menu, ESPACE appuie sur le bouton qui a le focus, comme
+     * partout ailleurs. Le brief garde la sienne (elle lance), et l'écran de
+     * jeu aussi (elle se tient).
+     */
+    const surBouton =
+      screen !== null && screen !== "brief" && e.target instanceof Element && !!e.target.closest("button, summary");
+    if (!surBouton) e.preventDefault();
     spaceDown = true;
   }
   unlock();
+
+  // La carte « Raté » du tutoriel ne répondait qu'au pointeur.
+  if (tuto?.rate && (e.key === "Enter" || e.key === " ") && !e.repeat) {
+    e.preventDefault();
+    rejoueTempsTuto();
+    return;
+  }
 
   // L'annonce de fin d'échauffement se referme aussi à ENTRÉE — jamais à
   // ESPACE, qu'une règle à maintien fait tenir enfoncée et dont la répétition
@@ -6395,6 +6480,11 @@ window.addEventListener("keydown", (e) => {
   }
   if (e.key === "Escape") {
     abandon();
+    return;
+  }
+  if (e.repeat) {
+    // Une touche restée enfoncée répondrait à la manche SUIVANTE.
+    if (e.key.startsWith("Arrow")) e.preventDefault();
     return;
   }
   if (e.key.length === 1 && /[a-zA-Z]/.test(e.key)) {
@@ -6499,7 +6589,8 @@ function loadChallenge(r: Replay): void {
   // était tout simplement impossible à lancer. La comparaison de scores perd
   // en rigueur avec une autre règle, mais un duel approximatif vaut mieux
   // qu'un bouton COMMENCER qui ne répond pas.
-  const rule = regleJouableIci(ruleOfReplay(r)!);
+  const regleDuLien = ruleOfReplay(r)!;
+  const rule = regleJouableIci(regleDuLien);
   if (!rule) return;
   // Le cran qui compte : quelqu'un est arrivé PAR un lien de défi. Émis après
   // le décodage, donc jamais sur un lien trafiqué — un lien mort mesure le
@@ -6512,9 +6603,13 @@ function loadChallenge(r: Replay): void {
   $("briefName").textContent = nomDeRegle(rule.id, rule.name);
   $("briefText").textContent = briefDeRegle(rule.id, rule.brief);
   const warn = $("briefWarn");
-  warn.textContent = t("defiMemeOrdre")(ghostFinal(r));
+  // ⚠️ Pas « MÊME PARTIE » : le lien ne porte ni l'allure ni l'appareil, et l'un
+  // comme l'autre changent les manches.
+  warn.textContent = t("defiATenu")(ghostFinal(r), rule.id === regleDuLien.id);
   warn.classList.remove("hidden");
   $("btnGo").textContent = rule.watchRelease === " " ? t("goMaintiens") : t("goDefi");
+  // Le run du jour clos laissait COMMENCER verrouillé : un défi n'a pas d'essais.
+  $<HTMLButtonElement>("btnGo").disabled = false;
   renderPace();
   show("brief");
 }
@@ -7334,7 +7429,7 @@ async function partageCarte(): Promise<void> {
     setTimeout(() => (btn.textContent = t("finCarte")), 1800);
   };
 
-  const { end, rule, mode } = lastRun;
+  const { end, rule, mode, pace } = lastRun;
   const d = donneesCarte({
     mode: mode === "escalade" || mode === "ranked" || mode === "daily" ? mode : "training",
     jour: day,
@@ -7342,7 +7437,8 @@ async function partageCarte(): Promise<void> {
     score: end.score,
     cleared: end.cleared,
     marks: end.marks,
-    allure: P.load().trainingPace,
+    // Celle du RUN : le réglage a pu changer depuis, et un duel se joue à ×1.
+    allure: pace,
     avance: avanceDuRun,
     url: location.protocol === "file:" ? "theonerule.party" : location.origin,
   });
@@ -7437,7 +7533,11 @@ $("btnShare").addEventListener("click", async () => {
   if (!lastRun) return;
   const { end, rule, mode } = lastRun;
   const head =
-    mode === "daily" ? t("partageTitreJour")(day) : t("partageTitreEntrainement");
+    mode === "daily"
+      ? t("partageTitreJour")(day)
+      : mode === "escalade"
+        ? `THE ONE RULE · ${t("modeEscalade")}`
+        : t("partageTitreEntrainement");
   const tail = end.cleared ? t("partageTenu")(DAILY_LENGTH) : t("partageRompu")(end.score);
   const text = `${head}\n${nomDeRegle(rule.id, rule.name)}\n${marksToString(end.marks)}\n${tail}`;
   try {
@@ -7636,8 +7736,13 @@ function loop(now: number): void {
     if (outcome) react(outcome, combo, manche);
 
     if (session.phase === "over") {
-      finishRun();
-      session = null;
+      try {
+        finishRun();
+      } finally {
+        // Sans ce `finally`, une exception ici rejouerait la fin à CHAQUE image :
+        // un essai et des pièces de plus soixante fois par seconde.
+        session = null;
+      }
       $("gout").classList.add("hidden");
     } else if (session.phase === "playing") {
       const key = `${session.mode}:${runId}:${session.level}`;
@@ -8061,7 +8166,24 @@ function fondOpaque(el: HTMLElement): boolean {
  * Quatre chiffres, et rien d'autre : D1, D7, durée médiane de session,
  * taux de partage. Ce sont eux qui décident si le projet continue.
  * ------------------------------------------------------------------ */
-const visitStart = performance.now();
+let visitStart = performance.now();
+
+/** Première ouverture, ou retour un autre jour. */
+function noteVisite(): void {
+  P.mutate((st) => {
+    if (st.metrics.firstDay < 0) {
+      st.metrics.firstDay = day;
+      track("first_open", {});
+    } else if (st.metrics.lastDay !== day) {
+      // sinceFirst permet de reconstruire la courbe de rétention côté rapport
+      track("day_return", {
+        sinceFirst: day - st.metrics.firstDay,
+        streak: st.streak.count,
+      });
+    }
+    st.metrics.lastDay = day;
+  });
+}
 
 function setupAnalytics(): void {
   const s = P.load();
@@ -8106,24 +8228,19 @@ function setupAnalytics(): void {
     enabled: s.metrics.on,
   });
 
-  P.mutate((st) => {
-    if (st.metrics.firstDay < 0) {
-      st.metrics.firstDay = day;
-      track("first_open", {});
-    } else if (st.metrics.lastDay !== day) {
-      // sinceFirst permet de reconstruire la courbe de rétention côté rapport
-      track("day_return", {
-        sinceFirst: day - st.metrics.firstDay,
-        streak: st.streak.count,
-      });
-    }
-    st.metrics.lastDay = day;
-  });
+  mesurePrete = true;
+  noteVisite();
 
-  // pagehide plutôt que unload : c'est le seul événement fiable sur mobile
+  // pagehide plutôt que unload : c'est le seul événement fiable sur mobile.
+  // ⚠️ Il peut tomber PLUSIEURS FOIS pour une même page (retour par le bouton
+  // précédent) : chaque visite compte son propre temps, pas le cumul.
   window.addEventListener("pagehide", () => {
     track("visit_end", { ms: Math.round(performance.now() - visitStart) });
+    visitStart = performance.now();
     flush();
+  });
+  window.addEventListener("pageshow", (e) => {
+    if (e.persisted) visitStart = performance.now();
   });
   document.addEventListener("visibilitychange", () => {
     if (document.visibilityState === "hidden") flush();
@@ -8247,7 +8364,7 @@ async function demarreCompte(): Promise<void> {
     const jour = dayIndex();
     const perfs = await mesPerfs();
     const preuve = perfs.find((p) => p.mode === "daily" && p.jour === jour);
-    if (preuve) P.mutate((st) => P.posePreuveDuJour(st, jour, preuve.valeur));
+    if (preuve && appareilAMoi()) P.mutate((st) => P.posePreuveDuJour(st, jour, preuve.valeur));
     // Ce qui attendait dans la file part maintenant : un run joué hors ligne,
     // ou joué avant que le compte n'existe.
     traiteEnvois(await vide());
@@ -8383,10 +8500,10 @@ brancheProfil(() => {
   peintBoutonProfil();
 });
 
-multi.onIdentite((nom, glyphe) => {
+multi.onIdentite(() => {
   peintBoutonProfil();
   if (!estConnecte()) return;
-  void changeIdentite(nom, glyphe, P.load().profil.carte ?? null).then((moi) => {
+  void envoieIdentite().then((moi) => {
     if (!moi) {
       // On ne le dit QUE si le joueur regarde l'écran du compte : ailleurs, ce
       // serait une alerte sur un problème qui ne l'empêche de rien faire.
@@ -8405,6 +8522,7 @@ const invite = readInvite();
 
 // Un lien de défi ouvre directement l'annonce de la règle : celui qui clique
 // vient pour affronter quelqu'un, pas pour lire un menu.
+const lienDeDefi = /[#&]d=/.test(location.hash);
 const incoming = readChallenge();
 /*
  * PAR OÙ L'ON ENTRE — et l'ordre EST la priorité.
@@ -8438,7 +8556,28 @@ poseArrivee(arrivee);
 if (incoming) loadChallenge(incoming);
 else if (invite && multi.available) multi.openFromInvite(invite);
 else ouvreAdresse(arrivee);
+if (lienDeDefi && !incoming) montreToast(t("defiIllisible"), t("defiIllisibleQuoi"), 4000);
 requestAnimationFrame(loop);
+
+/*
+ * UN LIEN COLLÉ DANS UN ONGLET DÉJÀ OUVERT ne recharge pas la page : seul le
+ * fragment change, et rien ne le lisait — l'ami collait l'invitation et restait
+ * sur l'accueil. Jamais pendant une partie ni depuis un salon : on y quitterait
+ * sa table sans l'avoir demandé.
+ */
+window.addEventListener("hashchange", () => {
+  if (session || tuto || multi.isPlayingMulti() || screen === null) return;
+  if (screen === "multi-lobby" || screen === "multi-end") return;
+  const code = readInvite();
+  if (code && multi.available) {
+    multi.openFromInvite(code);
+    return;
+  }
+  if (!/[#&]d=/.test(location.hash)) return;
+  const defi = readChallenge();
+  if (defi) loadChallenge(defi);
+  else montreToast(t("defiIllisible"), t("defiIllisibleQuoi"), 4000);
+});
 
 /*
  * ⚠️ CROCHET DE VÉRIFICATION — DEV SEULEMENT, jamais dans le bundle livré

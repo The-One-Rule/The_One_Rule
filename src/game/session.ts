@@ -88,7 +88,21 @@ export class Session {
   /** Palier franchi à la manche précédente, pour l'annoncer une seule fois. */
   tierJustCrossed = false;
 
-  private roundStart = 0;
+  /**
+   * L'ouverture de la manche, en ms DEPUIS LE DÉBUT DU RUN — l'unité du journal
+   * et du rejeu, pas l'horloge de la page.
+   *
+   * ⚠️ L'ÉCRAN ET `verifyRun` DOIVENT JUGER LA MÊME PARTIE, et ils divergeaient
+   * de trois façons (audit du 27/12 : 2 à 9 % des runs du jour simulés, cinq
+   * manches perdues en moyenne entre l'écran et le classement) :
+   *   · le journal arrondit à la milliseconde, l'écran jugeait en fractions ;
+   *   · un clic arrivé APRÈS l'échéance mais avant l'image suivante était
+   *     accepté ici, et compté « temps écoulé » là-bas ;
+   *   · une manche échue ouvrait la suivante à l'instant de l'IMAGE ici, à
+   *     l'instant de l'ÉCHÉANCE là-bas (voir `tick`).
+   * D'où : tout ce qui juge lit ce temps-là, avec les mêmes nombres que le rejeu.
+   */
+  private debutManche = 0;
   private freezeUntil = 0;
   private lastDeath: { cause: SessionEnd["cause"]; reason: string } = { cause: "wrong", reason: "" };
   /** manches d'échauffement restantes : elles ne tuent pas */
@@ -212,7 +226,7 @@ export class Session {
     this.longueur = opts.longueur;
     this.forcePiege = opts.forcePiege;
     this.majRegle();
-    this.nextRound(opts.now);
+    this.nextRound(0);
   }
 
   /**
@@ -282,7 +296,7 @@ export class Session {
   }
 
   elapsed(now: number): number {
-    return now - this.roundStart;
+    return this.runTime(now) - this.debutManche;
   }
 
   /** Le geste en cours (MAINTENIR, GLISSER), pour que la scène le dessine. */
@@ -304,7 +318,8 @@ export class Session {
     return Math.min(1, this.elapsed(now) / this.round.durationMs);
   }
 
-  private nextRound(now: number): void {
+  /** @param t l'instant d'ouverture, depuis le début du run — comme tout ce qui conclut une manche. */
+  private nextRound(t: number): void {
     // L'ordre compte : la règle du palier doit être à jour AVANT de bâtir la
     // manche, sinon le premier tour d'un nouveau palier se jouerait encore
     // sous l'ancienne pile — et le piège annoncé ne serait pas celui posé.
@@ -322,16 +337,16 @@ export class Session {
       apresPiege,
     );
     this.progress = { step: 0 };
-    this.roundStart = now;
+    this.debutManche = t;
   }
 
   /**
    * UNE PAUSE HORS MANCHE — l'écran « Échauffement terminé » (maquette 2.6).
    *
-   * Le run est décalé de `ms` : le DÉBUT du run et celui de la manche bougent
-   * ENSEMBLE, donc la manche ouverte reprend avec tout son temps, et le journal
-   * — mesuré depuis `runStart` — ne voit aucun trou. `verifyRun` rejoue donc
-   * exactement la partie qu'on aurait jouée sans pause (testé).
+   * Le DÉBUT du run est décalé de `ms`, et la manche ouverte avec lui puisqu'elle
+   * se compte depuis ce début : elle reprend avec tout son temps, et le journal
+   * ne voit aucun trou. `verifyRun` rejoue donc exactement la partie qu'on
+   * aurait jouée sans pause (testé).
    *
    * ⚠️ Seulement entre deux manches, jamais pendant : Pierre avait fait
    * retirer un plein cadre qui tombait PENDANT une manche.
@@ -339,7 +354,6 @@ export class Session {
   decale(ms: number): void {
     if (!(ms > 0)) return;
     this.runStart += ms;
-    this.roundStart += ms;
   }
 
   /** Temps écoulé depuis le début du run — repère du duel asynchrone. */
@@ -347,8 +361,8 @@ export class Session {
     return now - this.runStart;
   }
 
-  private survive(now: number): void {
-    this.splits.push(Math.round(now - this.runStart));
+  private survive(t: number): void {
+    this.splits.push(Math.round(t));
     this.marks.push(this.round.trap ? "🟦" : "🟩");
     if (this.round.trap) this.trapsSurvived++;
     this.level++;
@@ -357,12 +371,12 @@ export class Session {
       this.finish("complete", "TENU JUSQU'AU BOUT", true);
       return;
     }
-    this.nextRound(now);
+    this.nextRound(t);
   }
 
   private die(
     outcome: Extract<Outcome, { kind: "death" }>,
-    now: number,
+    t: number,
     /**
      * L'action fautive, quand il y en a une.
      *
@@ -376,8 +390,11 @@ export class Session {
     // `pardonnable`, engine/difficulty.ts).
     if (this.inGrace && (!action || pardonnable(this.rule, action))) {
       this.marks.push("🟨");
+      // Une manche d'échauffement ratée est FRANCHIE : sans son temps de
+      // passage, un défi lancé après « 12 manches » en annonçait 11.
+      this.splits.push(Math.round(t));
       this.level++;
-      this.nextRound(now);
+      this.nextRound(t);
       return;
     }
     // Parcours : une vie de moins, et on continue — sauf la dernière.
@@ -390,14 +407,14 @@ export class Session {
         this.finish("complete", "TENU JUSQU'AU BOUT", true);
         return;
       }
-      this.nextRound(now);
+      this.nextRound(t);
       return;
     }
     if (this.vies === 1) this.vies = 0;
     this.marks.push("🟥");
     this.lastDeath = { cause: outcome.cause, reason: outcome.reason };
     this.phase = "freeze";
-    this.freezeUntil = now + FREEZE_MS;
+    this.freezeUntil = this.runStart + t + FREEZE_MS;
   }
 
   private finish(cause: SessionEnd["cause"], reason: string, cleared: boolean): void {
@@ -418,22 +435,28 @@ export class Session {
   /** Une action du joueur. Retourne le verdict pour que l'UI puisse réagir. */
   input(action: Action, now: number): Outcome {
     if (this.phase !== "playing") return { kind: "pending" };
+    // L'instant JOURNALISÉ est celui qui juge. Vers le haut, jamais au plus
+    // proche : une entrée ne peut pas précéder l'ouverture de sa manche.
+    const t = Math.ceil(this.runTime(now));
+    // Trop tard : la manche est échue, seule l'image manquait pour le dire.
+    // L'action ne répond à aucune manche, elle n'entre pas au journal.
+    if (t - this.debutManche >= this.round.durationMs) return this.tick(now) ?? { kind: "pending" };
     if (action.kind === "key") this.usedKeyboard = true;
     // Un lever ne se journalise que s'il RÉPOND à quelque chose : chaque clic
     // se lève aussi, et journaliser tous les levers doublerait le journal.
-    if (action.kind !== "lift" || leverAttendu(this.round, this.progress)) this.record(action, now);
+    if (action.kind !== "lift" || leverAttendu(this.round, this.progress)) this.record(action, t);
 
     const { outcome, progress } = resolveAction(
       this.round,
       this.progress,
       action,
-      this.elapsed(now),
+      t - this.debutManche,
       this.rule.judge,
     );
     this.progress = progress;
 
-    if (outcome.kind === "survive") this.survive(now);
-    else if (outcome.kind === "death") this.die(outcome, now, action);
+    if (outcome.kind === "survive") this.survive(t);
+    else if (outcome.kind === "death") this.die(outcome, t, action);
     return outcome;
   }
 
@@ -444,8 +467,7 @@ export class Session {
    * serveur reconstruit la scène depuis la graine et n'a aucune idée de la
    * résolution du joueur.
    */
-  private record(action: Action, now: number): void {
-    const t = Math.round(now - this.runStart);
+  private record(action: Action, t: number): void {
     if (this.log.length > 3900) return;
     if (action.kind === "click") {
       if (action.ent) this.log.push({ t, k: "c", i: action.ent.idx });
@@ -460,7 +482,13 @@ export class Session {
     }
   }
 
-  /** Avance le temps. Retourne le verdict si la manche s'est conclue seule. */
+  /**
+   * Avance le temps. Retourne le verdict si la manche s'est conclue seule.
+   *
+   * ⚠️ Une manche échue se conclut à son ÉCHÉANCE, jamais à l'image qui la
+   * découvre. Le retard — une image, ou huit secondes d'onglet masqué — sort du
+   * run par `decale`, comme une pause entre deux manches.
+   */
   tick(now: number): Outcome | null {
     if (this.phase === "freeze") {
       if (now >= this.freezeUntil) {
@@ -469,11 +497,14 @@ export class Session {
       return null;
     }
     if (this.phase !== "playing") return null;
-    if (this.elapsed(now) < this.round.durationMs) return null;
+    const retard = this.elapsed(now) - this.round.durationMs;
+    if (retard < 0) return null;
+    this.decale(retard);
 
+    const echeance = this.debutManche + this.round.durationMs;
     const outcome = resolveTimeout(this.round, this.progress);
-    if (outcome.kind === "survive") this.survive(now);
-    else if (outcome.kind === "death") this.die(outcome, now);
+    if (outcome.kind === "survive") this.survive(echeance);
+    else if (outcome.kind === "death") this.die(outcome, echeance);
     return outcome;
   }
 }

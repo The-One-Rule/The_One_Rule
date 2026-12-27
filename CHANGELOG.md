@@ -12,6 +12,28 @@ n'ont pas toujours coïncidé.
 
 ## Non publié
 
+**Audit complet du dépôt** — branche `correctif/audit-complet`
+
+- *Sécurité* : retour de connexion lié au navigateur qui l'a demandé, codes de
+  salon tirés d'une source imprévisible, connexions limitées par réseau, quota
+  d'API qui ne se contourne plus, en-têtes de sécurité, quinze avis de
+  dépendances à zéro, flyctl épinglé.
+- *Scores* : le serveur retrouve le score affiché, y compris après un onglet
+  masqué.
+- *Compte* : un appareil partagé ne mélange plus deux joueurs ; un nom qui
+  s'allonge en majuscules (« ß ») n'empêche plus de créer un compte.
+- *Classement* : téléphones et claviers ont chacun le leur ; un run jugé
+  douteux n'efface plus la performance humaine du jour.
+- *Textes* : la mesure, la connexion (cookie, déconnexion partout) et les défis
+  disent ce qui est vrai.
+- *Multi* : plus d'écran mort après une coupure, un départ ou une invitation ;
+  les règles des adversaires s'affichent de nouveau.
+- *Solo* : quitter un défi ou le tutoriel les quitte vraiment ; l'annonce d'une
+  règle découverte reparaît.
+- *Mesure* : l'archive ne s'arrête plus sur une ligne, l'extraction ne lit plus
+  un refus comme une base vide, le rapport résiste aux horloges fausses.
+- *Performance* : première connexion d'un compte, 44 requêtes → 13.
+
 **Audit d'architecture, phases 3 à 7** — [#18](https://github.com/The-One-Rule/The_One_Rule/pull/18)
 
 - *Tests* : requêtes Supabase figées, entrées malformées, concurrence, coupure
