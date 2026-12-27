@@ -1121,6 +1121,8 @@ export function initMulti(show: ShowFn, hud: Hud): MultiApi {
    * instable pour de l'affluence.
    */
   let entreeSalon: "cree" | "rejoint" | "rapide" | null = null;
+  /** Le joueur a QUITTÉ : ce qui arrive encore de l'ancienne table se jette. */
+  let horsSalon = false;
   /*
    * LA TABLE PUBLIQUE — voir `server/rapide.ts`. Le serveur dit si le salon
    * l'est (absent vaut non) et quand il partira (`autoAt`, heure serveur).
@@ -1524,8 +1526,11 @@ export function initMulti(show: ShowFn, hud: Hud): MultiApi {
        * incompréhensibles, et aucune erreur nulle part.
        *
        * Un champ vide est un mauvais moment ; une scène fausse est un mensonge.
+       * Le bandeau aussi : il gardait la règle d'AVANT la rotation.
        */
       match.round = null;
+      match.rule = null;
+      hud.setRule(null);
       return;
     }
     match.rule = rule;
@@ -1836,6 +1841,12 @@ export function initMulti(show: ShowFn, hud: Hud): MultiApi {
   function onScreen(id: string | null): void {
     uiScreen = id;
     syncChatChrome();
+    // Une invitation arrivée pendant une partie solo attendait ce moment.
+    if (id !== null && invitationDifferee) {
+      const { de, salon } = invitationDifferee;
+      invitationDifferee = null;
+      recoisInvitation(de, salon);
+    }
   }
 
   function onLangue(): void {
@@ -1964,25 +1975,6 @@ export function initMulti(show: ShowFn, hud: Hud): MultiApi {
     });
   }
 
-  function swapRuleText(el: HTMLElement, next: string): void {
-    if (el.textContent === next) return;
-    const reduced =
-      typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
-    if (reduced) {
-      el.textContent = next;
-      el.classList.remove("is-fading");
-      return;
-    }
-    el.classList.add("is-fading");
-    const done = (ev: TransitionEvent): void => {
-      if (ev.propertyName !== "opacity") return;
-      el.removeEventListener("transitionend", done);
-      el.textContent = next;
-      el.classList.remove("is-fading");
-    };
-    el.addEventListener("transitionend", done);
-  }
-
   function renderPlates(): void {
     if (!match || !net) {
       clearPlateCols();
@@ -2074,7 +2066,10 @@ export function initMulti(show: ShowFn, hud: Hud): MultiApi {
       const liveTxt = acte === "acted" ? tr("plaqueAgi") : acte === "wait" ? tr("plaqueRien") : null;
       if (compact) el.title = liveTxt ?? ruleName;
       else el.removeAttribute("title");
-      swapRuleText(ruleText, liveTxt ?? ruleName);
+      // ⚠️ Écrit TOUT DE SUITE. Il attendait la fin d'un fondu, or une plaque
+      // neuve ou rattachée ne joue aucune transition : `transitionend` ne venait
+      // jamais et le nom restait vide pendant tout le match.
+      ruleText.textContent = liveTxt ?? ruleName;
       if (liveTxt) el.setAttribute("aria-label", `${p.name} · ${liveTxt}`);
       else el.removeAttribute("aria-label");
       el.querySelector<HTMLElement>(".plate__lives")!.innerHTML = match!.modeCoop
@@ -2218,8 +2213,11 @@ export function initMulti(show: ShowFn, hud: Hud): MultiApi {
     const cible = lastPlayers.find((p) => p.lives > 0 && p.id !== net!.myId);
     const ruleId = msg.rules[net.myId] ?? (cible ? msg.rules[cible.id] : undefined);
     const rule = ruleId ? ruleById(ruleId) : undefined;
-    // Plus personne d'observable : il n'y a vraiment rien à montrer.
-    if (!rule) return;
+    // Plus personne d'observable : il n'y a vraiment rien à montrer. ⚠️ Une
+    // règle NOMMÉE mais absente de ce bundle n'est pas ce cas : le match se
+    // joue, et `syncFrame` dit au joueur de recharger au lieu de le laisser
+    // devant un salon figé.
+    if (!ruleId) return;
 
     hideObserve();
     endScreenOpen = false;
@@ -2276,7 +2274,7 @@ export function initMulti(show: ShowFn, hud: Hud): MultiApi {
       startAt: 0,
       deadline: 0,
       round: null,
-      rule,
+      rule: rule ?? null,
       progress: { step: 0 },
       localDone: true,
       preview: null,
@@ -2317,7 +2315,7 @@ export function initMulti(show: ShowFn, hud: Hud): MultiApi {
     hud.hideStamp();
     hud.clearRound();
     if (jeSuisImposteur) hud.setRule(null, { vide: true });
-    else hud.setRule(rule);
+    else hud.setRule(rule ?? null);
     if (match.modeCoop) {
       const n = lastPlayers.filter((p) => !p.spectator).length;
       match.maxLives = Math.max(match.maxLives, viesInitialesCoop(n));
@@ -2424,7 +2422,8 @@ export function initMulti(show: ShowFn, hud: Hud): MultiApi {
 
     const mine = msg.outcomes[net.myId];
     match.authority = mine ?? null;
-    if (mine) manchesJoueesMoi++;
+    // `idle` = regarder : les pièces se gagnent en JOUANT.
+    if (mine && mine.kind !== "idle") manchesJoueesMoi++;
     const myDeathSfx = mine?.kind === "death";
 
     if (mine?.kind === "survive") {
@@ -2569,7 +2568,9 @@ export function initMulti(show: ShowFn, hud: Hud): MultiApi {
      */
     const duelPrevu = pauseMs <= 800 && alive.length === 2 && !match.duelAnnounced;
 
-    if (pauseMs > 1800 && victims.length > 0) {
+    // Arrivé ou revenu en cours de manche : je n'ai pas la scène de ce verdict
+    // (`match.idx` vaut encore -1), donc rien à rejouer.
+    if (pauseMs > 1800 && victims.length > 0 && match.idx === msg.idx) {
       const focus = victims[0]!;
       const rid = reglesJugees[focus.player.id] ?? focus.player.ruleId;
       const focusRule = ruleById(rid);
@@ -2822,9 +2823,12 @@ export function initMulti(show: ShowFn, hud: Hud): MultiApi {
     // Une partie terminée, quel qu'en soit le résultat : on n'est plus
     // nouveau. Compté à la FIN et non au lancement, pour qu'un salon quitté
     // pendant le compte à rebours ne consomme pas l'accueil.
-    P.mutate((st) => {
-      st.multi.matches++;
-    });
+    // Regarder la fin d'un match n'est pas en avoir joué un.
+    if (!msg.players.find((p) => p.id === net!.myId)?.spectator) {
+      P.mutate((st) => {
+        st.multi.matches++;
+      });
+    }
 
     /*
      * LE MATCH SE TERMINE — et c'est ici que se lit l'abandon.
@@ -3109,9 +3113,16 @@ export function initMulti(show: ShowFn, hud: Hud): MultiApi {
     );
   }
 
+  /** Arrivée pendant une partie SOLO : elle se montre à la sortie du terrain. */
+  let invitationDifferee: { de: string; salon: string } | null = null;
+
   function recoisInvitation(de: string, salon: string): void {
     // Jamais par-dessus une manche, ni pour le salon où l'on est déjà.
     if (isPlayingMulti() || salon === roomCode) return;
+    if (uiScreen === null) {
+      invitationDifferee = { de, salon };
+      return;
+    }
     invitationRecue = salon;
     $("invitamiTexte").textContent = tr("invitamiTexte")(de, salon);
     $("invitationAmi").classList.remove("hidden");
@@ -3131,13 +3142,16 @@ export function initMulti(show: ShowFn, hud: Hud): MultiApi {
     void (async () => {
       const client = await ensureConnected({ anonyme: true });
       if (!client) {
-        await openJoin(salon);
+        repliSaisie(salon);
         return;
       }
-      // On QUITTE le salon où l'on attendait : on ne joue qu'à une table.
+      // On QUITTE le salon où l'on attendait : on ne joue qu'à une table. Et on
+      // en oublie tout — son écran de fin et son chat restaient sinon affichés
+      // par-dessus la table de l'ami.
       if (roomCode && roomCode !== salon) client.leave();
+      oublieSalon();
       setJoinErr(null);
-      entreeSalon = "rejoint";
+      viseSalon("rejoint");
       client.joinRoom(salon);
     })();
   });
@@ -3156,6 +3170,12 @@ export function initMulti(show: ShowFn, hud: Hud): MultiApi {
       peintAmisSalon();
       return;
     }
+    /*
+     * ⚠️ PARTI, on n'écoute plus la table quittée. Un `room` ou un
+     * `match_start` déjà en route arrivait après QUITTER et ramenait le joueur
+     * dans un salon où le serveur ne le compte plus.
+     */
+    if (horsSalon && msg.t !== "error") return;
     if (msg.t === "photos") {
       // Revalidées ici aussi : ce qui entre dans un `src` ne se fie à personne.
       for (const [id, brute] of Object.entries(msg.photos ?? {})) {
@@ -3188,9 +3208,16 @@ export function initMulti(show: ShowFn, hud: Hud): MultiApi {
       roomSettings = msg.settings ?? roomSettings;
       lobbyInMatch = msg.inMatch;
       lastPlayers = mergePlayers(lastPlayers, msg.players);
-      if (match) {
+      if (match && msg.inMatch) {
         applyPlayers(msg.players);
         return;
+      }
+      if (match) {
+        // Le match s'est terminé pendant une coupure : `match_end` est passé
+        // sans nous, et rien d'autre ne viendra. Retour au salon, sinon l'écran
+        // de jeu reste figé — et l'hôte ne peut plus relancer.
+        musicApi.stop();
+        clearMatch();
       }
       if (endScreenOpen) {
         paintLobby();
@@ -3310,16 +3337,16 @@ export function initMulti(show: ShowFn, hud: Hud): MultiApi {
           coupe ? tr("errDeconnecte") : tr("errSalonInconnu"),
           coupe ? [] : [sortieRetaper(), sortieOuvrir()],
         );
-        if (roomCode) {
-          roomCode = "";
-          endScreenOpen = false;
-          muted.clear();
-          clearChat();
-          clearMatch();
+        // Le message vit sur l'écran d'entrée : refusé depuis un salon, depuis
+        // l'accueil (invitation d'un ami) ou en revenant d'une coupure, on y va.
+        if (!coupe || roomCode) {
+          oublieSalon();
           show("multi-join");
         }
       } else if (msg.code === "room_full") {
         setJoinErr(tr("errSalonComplet")(MAX_PLAYERS), [sortieOuvrir()]);
+        oublieSalon();
+        show("multi-join");
       } else if (msg.code === "not_host") {
         setJoinErr(tr("errPasHote"));
       } else if (msg.code === "in_match") {
@@ -3334,20 +3361,7 @@ export function initMulti(show: ShowFn, hud: Hud): MultiApi {
         departSubi = true;
         setJoinErr(msg.code === "kicked" ? tr("errExclu") : tr("errRemplace"), [sortieOuvrir()]);
         // Départ subi mais définitif : surtout ne pas revenir tout seul.
-        lastRoomCode = "";
-        roomCode = "";
-        lastPlayers = [];
-        endScreenOpen = false;
-        muted.clear();
-        clearEmoteTimers();
-        clearChat();
-        if (match) {
-          musicApi.stop();
-          clearMatch();
-        } else {
-          setPlatesVisible(false);
-          clearPlateCols();
-        }
+        oublieSalon();
         show("multi-join");
       } else if (msg.code === "need_players") {
         const el = $("multiStartErr");
@@ -3516,6 +3530,11 @@ export function initMulti(show: ShowFn, hud: Hud): MultiApi {
 
   async function attemptRejoin(): Promise<void> {
     if (!lastRoomCode || rejoining) return;
+    const vise = lastRoomCode;
+    // ⚠️ PARTIR ANNULE LA REPRISE. La boucle continuait derrière : vingt
+    // secondes plus tard elle arrachait le joueur à sa partie solo pour le
+    // ramener au salon, ou à « CONNEXION PERDUE ».
+    const abandonnee = (): boolean => lastRoomCode !== vise;
     rejoining = true;
     setJoinErr(null);
     hud.setMeta(tr("reconnexion"));
@@ -3532,22 +3551,22 @@ export function initMulti(show: ShowFn, hud: Hud): MultiApi {
          * ; ici on reprend un siège qu'on tient déjà.
          */
         const client = await ensureConnected({ anonyme: true });
+        if (abandonnee()) return;
         if (client) {
-          client.joinRoom(lastRoomCode);
+          client.joinRoom(vise);
           return;
         }
         const attente = ATTENTES_REPRISE_MS[essai];
         if (attente === undefined) break;
         await new Promise((r) => setTimeout(r, attente));
+        if (abandonnee()) return;
       }
       // Échec : on rend la main, code déjà saisi pour que ce soit un geste.
-      $<HTMLInputElement>("multiCode").value = lastRoomCode;
-      syncJoinAccent();
+      // Le salon est oublié : sinon le retour sur l'onglet relançait la reprise
+      // tout seul, où que le joueur soit allé entre-temps.
       setJoinErr(tr("errConnexionPerdue"), [sortieOuvrir()]);
-      setPlatesVisible(false);
-      clearPlateCols();
-      clearMatch();
-      show("multi-join");
+      oublieSalon();
+      repliSaisie(vise);
     } finally {
       rejoining = false;
       hud.setMeta("");
@@ -3701,16 +3720,29 @@ export function initMulti(show: ShowFn, hud: Hud): MultiApi {
     $("btnMultiCreate").classList.toggle("btn--primary", !pret);
   }
 
-  async function openJoin(prefill?: string): Promise<void> {
+  /**
+   * L'écran de saisie, code pré-rempli, SANS retenter la connexion ni effacer
+   * l'erreur que `ensureConnected` vient d'écrire. Passer par `openJoin`
+   * laissait l'invité sans nom devant un écran muet.
+   */
+  function repliSaisie(code: string): void {
+    $<HTMLInputElement>("multiCode").value = code;
+    syncJoinAccent();
+    show("multi-join");
+  }
+
+  /** Rend `false` si la connexion a échoué : l'erreur est déjà affichée. */
+  async function openJoin(prefill?: string): Promise<boolean> {
     sfx.ui();
     setJoinErr(null);
     const codeInput = $<HTMLInputElement>("multiCode");
     if (prefill) codeInput.value = prefill;
     syncJoinAccent();
     const client = await ensureConnected();
-    if (!client) return;
+    if (!client) return false;
     show("multi-join");
     codeInput.focus();
+    return true;
   }
 
   /**
@@ -3733,28 +3765,32 @@ export function initMulti(show: ShowFn, hud: Hud): MultiApi {
     const client = await ensureConnected({ anonyme: true });
     if (!client) {
       setJoinErr(tr("errReconnexion"));
-      await openJoin(code);
+      repliSaisie(code);
       return;
     }
-    entreeSalon = "rejoint";
+    viseSalon("rejoint");
     client.joinRoom(code);
   }
 
-  function exitToMenu(): void {
-    endScreenOpen = false;
-    if (net?.connected) net.leave();
-    // Partir est volontaire : la reprise automatique ne doit pas y ramener.
+  /**
+   * TOUT CE QUI APPARTIENT À UN SALON, remis à zéro au même endroit.
+   *
+   * Quatre sorties (quitter, exclu, code inconnu, reprise ratée) en vidaient
+   * chacune une partie différente : le salon suivant héritait du chat, des
+   * photos ou de l'écran de fin du précédent.
+   */
+  function oublieSalon(): void {
     lastRoomCode = "";
     roomCode = "";
     lastPlayers = [];
-    // Le salon suivant repart de zero : sans ca, entrer ailleurs marquerait
-    // tout le monde comme « vient d'arriver ».
+    endScreenOpen = false;
+    // Sans ça, entrer ailleurs marquerait tout le monde « vient d'arriver ».
     connusDuSalon = null;
     photosSalon.clear();
     muted.clear();
     clearEmoteTimers();
     clearChat();
-    setJoinErr(null);
+    cacheCoupure();
     if (match) {
       musicApi.stop();
       clearMatch();
@@ -3762,6 +3798,20 @@ export function initMulti(show: ShowFn, hud: Hud): MultiApi {
       setPlatesVisible(false);
       clearPlateCols();
     }
+  }
+
+  /** On demande une place : ce que le serveur enverra ensuite nous concerne. */
+  function viseSalon(comment: NonNullable<typeof entreeSalon>): void {
+    horsSalon = false;
+    entreeSalon = comment;
+  }
+
+  function exitToMenu(): void {
+    if (net?.connected) net.leave();
+    // Partir est volontaire : la reprise automatique ne doit pas y ramener.
+    horsSalon = true;
+    oublieSalon();
+    setJoinErr(null);
   }
 
   function isPlayingMulti(): boolean {
@@ -3988,7 +4038,14 @@ export function initMulti(show: ShowFn, hud: Hud): MultiApi {
       hud.setMeta("");
     }
 
-    if (!match.round && match.drama !== "killcam") {
+    /*
+     * Rien à dessiner : arrivée en cours de manche, pause. ⚠️ SAUF une manche
+     * OUVERTE sans scène — sa règle manque à ce bundle — qui doit descendre
+     * jusqu'au message et à la mesure plus bas. Cette sortie les rendait
+     * inatteignables : « aucune manche illisible » ne prouvait rien.
+     */
+    const illisible = !match.round && match.phase === "round" && match.idx >= 0;
+    if (!match.round && match.drama !== "killcam" && !illisible) {
       return { round: null, rule: match.rule, reveal: false };
     }
 
@@ -4238,7 +4295,7 @@ export function initMulti(show: ShowFn, hud: Hud): MultiApi {
     // RIEN, silencieusement — c'était le « je clique, pas de réponse ».
     const client = await ensureConnected();
     if (!client) return;
-    entreeSalon = "cree";
+    viseSalon("cree");
     client.createRoom();
     if (mode !== "classique") client.setSettings({ mode });
   }
@@ -4260,7 +4317,7 @@ export function initMulti(show: ShowFn, hud: Hud): MultiApi {
     if (needIdentity(() => void partieRapide())) return;
     const client = await ensureConnected();
     if (!client) return;
-    entreeSalon = "rapide";
+    viseSalon("rapide");
     client.quickRoom();
     if (rapideAttente) clearTimeout(rapideAttente);
     rapideAttente = setTimeout(() => {
@@ -4287,7 +4344,7 @@ export function initMulti(show: ShowFn, hud: Hud): MultiApi {
       // l'aller-retour — il est dans le champ, et `needIdentity` n'y touche pas.
       if (needIdentity(() => $("btnMultiJoin").click())) return;
       const client = await ensureConnected();
-      entreeSalon = "rejoint";
+      viseSalon("rejoint");
       client?.joinRoom(code);
     })();
   });
@@ -4500,11 +4557,11 @@ export function initMulti(show: ShowFn, hud: Hud): MultiApi {
       void (async () => {
         const client = await ensureConnected({ anonyme: true });
         if (!client) {
-          await openJoin(code);
+          repliSaisie(code);
           return;
         }
         setJoinErr(null);
-        entreeSalon = "rejoint";
+        viseSalon("rejoint");
         client.joinRoom(code);
       })();
     },
@@ -4529,7 +4586,8 @@ export function initMulti(show: ShowFn, hud: Hud): MultiApi {
     },
     depuisAccueil: (action, code) => {
       const agir = async (): Promise<void> => {
-        await openJoin(action === "rejoindre" ? code : undefined);
+        // Serveur injoignable : c'est dit, inutile d'attendre une seconde fois.
+        if (!(await openJoin(action === "rejoindre" ? code : undefined))) return;
         if (action === "creer") void ouvreSalon("classique");
         else if (action === "rapide") void partieRapide();
         else {
