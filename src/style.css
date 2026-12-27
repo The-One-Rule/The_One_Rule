@@ -1789,8 +1789,9 @@ body {
   color: inherit;
 }
 
+/* EN LIGNE : en bloc, un nom trop long serait tranché net au lieu de finir par « … ». */
 .plate__rule-text {
-  display: inline-block;
+  display: inline;
 }
 
 .plate__row {
