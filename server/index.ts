@@ -19,6 +19,7 @@
 
 import { choisitTable, echeanceDepart, RAPIDE_MIN } from "./rapide";
 import { adresseDe, EchecsParAdresse, REFUS_AVANT_COUPURE, SEAU_CAPACITE, SEAU_PAR_SECONDE, Seau } from "./debit";
+import { codeBienForme, nouveauCode, nouvelIdentifiant, nouvelleGraine } from "./code";
 import { createServer } from "node:http";
 import { WebSocketServer, WebSocket } from "ws";
 import type { RawData } from "ws";
@@ -97,7 +98,7 @@ const STARTED_AT = Date.now();
  * et « SALON INTROUVABLE » ressemble à une faute de frappe sur le code. Ce
  * champ la rend décidable en une commande (scripts/check-salons.mjs).
  */
-const INSTANCE = Math.random().toString(36).slice(2, 10);
+const INSTANCE = nouvelIdentifiant();
 
 /* ------------------------------------------------------------------ *
  * État
@@ -281,18 +282,6 @@ process.on("unhandledRejection", (err) => {
   console.error(`crash_evite ${err instanceof Error ? (err.stack ?? err.message) : String(err)}`);
 });
 
-const CODE_ALPHABET = "ABCDEFGHJKMNPQRSTUVWXYZ23456789"; // sans I/L/O/0/1 : un code se dicte à voix haute
-function newCode(): string {
-  for (let tries = 0; tries < 50; tries++) {
-    let c = "";
-    for (let i = 0; i < 4; i++) c += CODE_ALPHABET[Math.floor(Math.random() * CODE_ALPHABET.length)];
-    if (!rooms.has(c)) return c;
-  }
-  throw new Error("plus de codes disponibles");
-}
-
-const uid = (): string => Math.random().toString(36).slice(2, 10);
-
 /* ------------------------------------------------------------------ *
  * Diffusion
  * ------------------------------------------------------------------ */
@@ -462,7 +451,7 @@ function planifieDepart(room: Room, apresMatch = false): void {
 
 function nouveauSalon(client: Client, publique: boolean): Room {
   const room: Room = {
-    code: newCode(),
+    code: nouveauCode((c) => rooms.has(c)),
     clients: new Map([[client.id, client]]),
     hostId: client.id,
     match: null,
@@ -512,7 +501,7 @@ function startMatch(room: Room): void {
     return;
   }
   const ids = idsAssis(room);
-  const seed = (Math.random() * 2 ** 31) | 0;
+  const seed = nouvelleGraine();
   /*
    * Accueil du débutant. Le serveur n'a aucune mémoire entre les salons : il
    * ne peut donc pas VÉRIFIER qu'un joueur est nouveau, seulement le croire.
@@ -594,7 +583,7 @@ function startMatch(room: Room): void {
 
 function startMatchCoop(room: Room): void {
   const ids = idsAssis(room);
-  const seed = (Math.random() * 2 ** 31) | 0;
+  const seed = nouvelleGraine();
   room.coop = new MatchCoop(seed, ids);
   room.cursorPos.clear();
   const rules = room.coop.reglesPubliques();
@@ -1022,7 +1011,7 @@ metricsServer.on("error", (err) => {
 
 wss.on("connection", (ws, req) => {
   const client: Client = {
-    id: uid(),
+    id: nouvelIdentifiant(),
     name: "ANONYME",
     ws,
     room: null,
@@ -1222,8 +1211,7 @@ wss.on("connection", (ws, req) => {
          * hostile (le corpus de l'e2e, un client bricolé) bloquerait le vrai
          * code tapé juste après par quelqu'un du même réseau.
          */
-        const bienForme = code.length === 4 && [...code].every((ch) => CODE_ALPHABET.includes(ch));
-        if (!bienForme || echecsJoin.bloquee(client.adresse, t)) {
+        if (!codeBienForme(code) || echecsJoin.bloquee(client.adresse, t)) {
           send(client, { t: "error", code: "room_unknown" });
           return;
         }
@@ -1287,7 +1275,7 @@ wss.on("connection", (ws, req) => {
          déterministe, le spectateur la reconstruit lui-même. On ne fait
          qu'enregistrer son choix pour l'afficher aux autres. */
       case "watch": {
-        // Borné : un identifiant fait 8 caractères, et cette valeur est
+        // Borné : un identifiant fait 12 caractères, et cette valeur est
         // retenue par connexion. Sans borne, chaque client pourrait faire
         // stocker au serveur près de 4 Ko à volonté.
         client.watching = String(msg.playerId ?? "").slice(0, 16) || null;

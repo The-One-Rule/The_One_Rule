@@ -130,12 +130,18 @@ async function cercle(depot: Depot, u: Utilisateur, codeP: string | Promise<stri
   ]);
 }
 
+/**
+ * Un nombre dans [0, 1), tiré dans la source cryptographique : un code d'ami
+ * ouvre une demande, il ne doit pas se déduire de ceux qu'on a déjà vus.
+ */
+const hasardSur = (): number => crypto.getRandomValues(new Uint32Array(1))[0]! / 2 ** 32;
+
 export async function traite(
   req: Request,
   env: Record<string, string | undefined>,
   depotInjecte?: Depot,
   maintenant: number = Date.now(),
-  hasard: () => number = Math.random,
+  hasard: () => number = hasardSur,
 ): Promise<Response> {
   const secret = cleanEnv(env.TOR_AUTH_SECRET);
   const depot = depotInjecte ?? depotConfigure(env);

@@ -279,9 +279,17 @@ export interface Save {
   };
 }
 
+/**
+ * L'identifiant d'appareil. ⚠️ C'est aussi la CLÉ DU SIÈGE en multijoueur : qui
+ * la connaît reprend la place, même encore occupée (`rejoindre`, serveur). Elle
+ * se tire donc comme une clé, pas comme un dé.
+ */
+const nouvelleCle = (): string =>
+  Array.from(crypto.getRandomValues(new Uint8Array(10)), (o) => (o % 36).toString(36)).join("");
+
 const fresh = (): Save => ({
   v: 1,
-  anonId: Math.random().toString(36).slice(2, 12),
+  anonId: nouvelleCle(),
   encountered: {},
   streak: { count: 0, lastDay: -99, graceWeek: -1, graceLeft: 1 },
   recent: [],
