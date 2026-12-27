@@ -6591,7 +6591,8 @@ function loadChallenge(r: Replay): void {
   // était tout simplement impossible à lancer. La comparaison de scores perd
   // en rigueur avec une autre règle, mais un duel approximatif vaut mieux
   // qu'un bouton COMMENCER qui ne répond pas.
-  const rule = regleJouableIci(ruleOfReplay(r)!);
+  const regleDuLien = ruleOfReplay(r)!;
+  const rule = regleJouableIci(regleDuLien);
   if (!rule) return;
   // Le cran qui compte : quelqu'un est arrivé PAR un lien de défi. Émis après
   // le décodage, donc jamais sur un lien trafiqué — un lien mort mesure le
@@ -6604,7 +6605,9 @@ function loadChallenge(r: Replay): void {
   $("briefName").textContent = nomDeRegle(rule.id, rule.name);
   $("briefText").textContent = briefDeRegle(rule.id, rule.brief);
   const warn = $("briefWarn");
-  warn.textContent = t("defiMemeOrdre")(ghostFinal(r));
+  // ⚠️ Pas « MÊME PARTIE » : le lien ne porte ni l'allure ni l'appareil, et l'un
+  // comme l'autre changent les manches.
+  warn.textContent = t("defiATenu")(ghostFinal(r), rule.id === regleDuLien.id);
   warn.classList.remove("hidden");
   $("btnGo").textContent = rule.watchRelease === " " ? t("goMaintiens") : t("goDefi");
   // Le run du jour clos laissait COMMENCER verrouillé : un défi n'a pas d'essais.

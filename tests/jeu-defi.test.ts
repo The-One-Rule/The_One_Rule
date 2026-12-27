@@ -41,6 +41,8 @@ describe("un lien collé dans un onglet déjà ouvert", () => {
     expect(el("briefName").textContent).toBe("LA POINTE");
     expect(bouton("btnGo").disabled).toBe(false);
     expect(location.hash).toBe("");
+    // ⚠️ Pas « MÊME PARTIE » : le lien ne porte ni l'allure ni l'appareil.
+    expect(el("briefWarn").textContent).toBe("MÊME RÈGLE · L'ADVERSAIRE A TENU 4 MANCHES");
   });
 
   it("dit qu'un défi abîmé ne s'ouvre pas, au lieu de ne rien faire", async () => {

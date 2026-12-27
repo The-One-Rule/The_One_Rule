@@ -160,7 +160,7 @@ export function Reglages() {
             <Reglage
               id="btnMetrics"
               nom={["rgl.compter", "COUNT MY GAMES"]}
-              quoi={["rgl.compterQuoi", " A random local id. No account, no cookie, nothing sold. "]}
+              quoi={["rgl.compterQuoi", " A random local id. Measuring uses no account and no cookie, nothing is sold. "]}
             />
           </div>
         </div>

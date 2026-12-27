@@ -351,7 +351,8 @@ async function renouvelle(maintenant: number): Promise<void> {
 }
 
 /**
- * Se déconnecter sur CET appareil.
+ * Se déconnecter PARTOUT : `revoke` périme tous les jetons du compte, sur tous
+ * les appareils. Le bouton le dit.
  *
  * On efface d'abord, on prévient le serveur ensuite : si le réseau tombe, le
  * joueur doit tout de même être déconnecté ici. L'inverse laisserait quelqu'un

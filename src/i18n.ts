@@ -172,7 +172,7 @@ const STATIQUE: Record<Lang, Record<string, string>> = {
     "aide.verdictOk": "→ Clique-le. Le carré bleu n'enfreint rien.",
     "aide.verdictPiege": "→ Ne fais rien. Obéir enfreindrait la règle.",
     "mesure.texte":
-      "Ce jeu compte les parties jouées, les scores et les jours de retour, sous un identifiant aléatoire. Pas de compte, pas de cookie, pas de revente, aucune donnée personnelle. Ça sert uniquement à savoir si le jeu mérite d'être continué.",
+      "Ce jeu compte les parties jouées, les scores et les jours de retour, sous un identifiant aléatoire. Cette mesure se passe de compte et de cookie : rien n'est vendu, aucune donnée personnelle. Elle sert uniquement à savoir si le jeu mérite d'être continué.",
     "hud.regle": "RÈGLE UNIQUE",
     "hud.fantome": "FANTÔME",
     "hud.regarde": "JE REGARDE",
@@ -276,7 +276,7 @@ const STATIQUE: Record<Lang, Record<string, string>> = {
     "rgl.langue": "LANGUE",
     "rgl.mesure": "MESURE",
     "rgl.compter": "COMPTER MES PARTIES",
-    "rgl.compterQuoi": "Identifiant aléatoire local. Aucun compte, aucun cookie, rien de vendu.",
+    "rgl.compterQuoi": "Identifiant aléatoire local. La mesure n'utilise ni compte ni cookie, rien n'est vendu.",
     "compte.eyebrow": "COMPTE",
     "cpt.collection": "TA COLLECTION",
     "cpt.jour": "RUN DU JOUR",
@@ -308,7 +308,7 @@ const STATIQUE: Record<Lang, Record<string, string>> = {
     "fiche.retour": "‹ LA COLLECTION",
     "compte.nom": "NOM ET SIGNE",
     "profil.eyebrow": "PROFIL",
-    "compte.deconnexion": "SE DÉCONNECTER",
+    "compte.deconnexion": "SE DÉCONNECTER PARTOUT",
     "compte.supprimer": "SUPPRIMER LE COMPTE",
     "multi.eyebrow": "MULTIJOUEUR",
     "multi.signe": "TON SIGNE",
@@ -388,7 +388,7 @@ const STATIQUE: Record<Lang, Record<string, string>> = {
     "aide.verdictOk": "→ Click it. The blue square breaks no rule.",
     "aide.verdictPiege": "→ Do nothing. Obeying would break the rule.",
     "mesure.texte":
-      "This game counts games played, scores and return days, under a random identifier. No account, no cookie, nothing sold, no personal data. It only serves to know whether the game deserves to go on.",
+      "This game counts games played, scores and return days, under a random identifier. This measurement uses no account and no cookie: nothing sold, no personal data. It only serves to know whether the game deserves to go on.",
     "hud.regle": "ONE RULE",
     "hud.fantome": "GHOST",
     "hud.regarde": "WATCHING",
@@ -492,7 +492,7 @@ const STATIQUE: Record<Lang, Record<string, string>> = {
     "rgl.langue": "LANGUAGE",
     "rgl.mesure": "METRICS",
     "rgl.compter": "COUNT MY GAMES",
-    "rgl.compterQuoi": "A random local id. No account, no cookie, nothing sold.",
+    "rgl.compterQuoi": "A random local id. Measuring uses no account and no cookie, nothing is sold.",
     "compte.eyebrow": "ACCOUNT",
     "cpt.collection": "YOUR COLLECTION",
     "cpt.jour": "DAILY RUN",
@@ -524,7 +524,7 @@ const STATIQUE: Record<Lang, Record<string, string>> = {
     "fiche.retour": "‹ COLLECTION",
     "compte.nom": "NAME AND SIGN",
     "profil.eyebrow": "PROFILE",
-    "compte.deconnexion": "SIGN OUT",
+    "compte.deconnexion": "SIGN OUT EVERYWHERE",
     "compte.supprimer": "DELETE ACCOUNT",
     "multi.eyebrow": "MULTIPLAYER",
     "multi.signe": "YOUR SIGN",
@@ -746,7 +746,8 @@ type Dyn = {
   defiIllisible: string;
   defiIllisibleQuoi: string;
   defiDe: (qui: string) => string;
-  defiMemeOrdre: (manches: number) => string;
+  /** `memeRegle` faux : la règle du lien était injouable ici, une autre la remplace. */
+  defiATenu: (manches: number, memeRegle: boolean) => string;
   defierAmi: string;
   defierHorsLigne: string;
   lienCopie: string;
@@ -1403,7 +1404,7 @@ const DYN: Record<Lang, Dyn> = {
     defiIllisible: "CE DÉFI NE S'OUVRE PAS",
     defiIllisibleQuoi: "Le lien est coupé ou abîmé. Redemande-le.",
     defiDe: (q) => `DÉFI DE ${q}`,
-    defiMemeOrdre: (m) => `MÊME PARTIE, MÊME ORDRE · L'ADVERSAIRE A TENU ${m} MANCHES`,
+    defiATenu: (m, meme) => `${meme ? "MÊME RÈGLE · " : ""}L'ADVERSAIRE A TENU ${m} MANCHE${m > 1 ? "S" : ""}`,
     defierAmi: "DÉFIER UN AMI",
     defierHorsLigne: "OUVRE LE JEU EN LIGNE POUR DÉFIER",
     lienCopie: "LIEN COPIÉ ✓",
@@ -1722,7 +1723,7 @@ const DYN: Record<Lang, Dyn> = {
     cptSansCompte:
       "Le jeu marche sans. Un compte ne sert qu'à garder ce que tu fais quand tu changes de navigateur ou d'appareil.",
     cptCeQuiSerait:
-      "CE QUI SERAIT ENREGISTRÉ : TON CARNET, TA SÉRIE ET TES RECORDS. RIEN D'AUTRE.",
+      "CE QUI SERAIT ENREGISTRÉ : TON NOM, TON SIGNE, TON CARNET, TA SÉRIE ET TES RECORDS. LA CONNEXION POSE UN COOKIE TECHNIQUE, EFFACÉ AU RETOUR.",
     cptGoogle: "CONTINUER AVEC GOOGLE",
     cptDiscord: "CONTINUER AVEC DISCORD",
     cptSupprimerAvert1: "TON COMPTE, TON HISTORIQUE ET TES RUNS ENREGISTRÉS SERONT EFFACÉS. ",
@@ -1970,7 +1971,7 @@ const DYN: Record<Lang, Dyn> = {
     defiIllisible: "THIS CHALLENGE WON'T OPEN",
     defiIllisibleQuoi: "The link is cut or damaged. Ask for it again.",
     defiDe: (q) => `CHALLENGE FROM ${q}`,
-    defiMemeOrdre: (m) => `SAME RUN, SAME ORDER · THEY HELD ${m} ROUNDS`,
+    defiATenu: (m, meme) => `${meme ? "SAME RULE · " : ""}THEY HELD ${m} ROUND${m === 1 ? "" : "S"}`,
     defierAmi: "CHALLENGE A FRIEND",
     defierHorsLigne: "OPEN THE GAME ONLINE TO CHALLENGE",
     lienCopie: "LINK COPIED ✓",
@@ -2253,7 +2254,7 @@ const DYN: Record<Lang, Dyn> = {
     cptSansCompte:
       "The game works without one. An account only keeps what you do when you switch browser or device.",
     cptCeQuiSerait:
-      "WHAT WOULD BE SAVED: YOUR RULE BOOK, YOUR STREAK AND YOUR BESTS. NOTHING ELSE.",
+      "WHAT WOULD BE SAVED: YOUR NAME, YOUR SIGN, YOUR RULE BOOK, YOUR STREAK AND YOUR BESTS. SIGNING IN SETS A TECHNICAL COOKIE, REMOVED WHEN YOU RETURN.",
     cptGoogle: "CONTINUE WITH GOOGLE",
     cptDiscord: "CONTINUE WITH DISCORD",
     cptSupprimerAvert1: "YOUR ACCOUNT, YOUR HISTORY AND YOUR SAVED RUNS WILL BE ERASED. ",
