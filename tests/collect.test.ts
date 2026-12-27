@@ -1,5 +1,5 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
-import handler, { ALLOWED, dayKey } from "../api/collect";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import handler, { ALLOWED, dayKey, MAX_LIGNE, MAX_PAR_APPAREIL, MAX_PAR_JOUR } from "../api/collect";
 import { EVENT_NAMES } from "../src/analytics";
 
 /* ------------------------------------------------------------------ *
@@ -36,6 +36,9 @@ function upstash(status = 200) {
 }
 
 const bodyOf = (call: { init: RequestInit }) => JSON.parse(String(call.init.body));
+/** Le premier appel compte l'appareil (`INCRBY`) ; celui-ci écrit les lignes. */
+const ecriture = (calls: { url: string; init: RequestInit }[]) =>
+  calls.find((c) => bodyOf(c)[0][0] === "RPUSH")!;
 
 afterEach(() => {
   vi.unstubAllEnvs();
@@ -44,18 +47,19 @@ afterEach(() => {
 });
 
 describe("collecteur d'événements", () => {
-  it("pousse tout le lot en un seul aller-retour", async () => {
+  it("compte l'appareil, puis pousse tout le lot en un seul aller-retour", async () => {
     // Le quota gratuit se compte en commandes, pas en octets : un RPUSH par
     // événement épuiserait la réserve d'une soirée de test.
     const calls = upstash();
     const res = await handler(post(lot("first_open", "run_end")));
 
     expect(res.status).toBe(204);
-    expect(calls).toHaveLength(1);
-    expect(calls[0]!.url).toBe("https://redis.test/pipeline");
-    expect(calls[0]!.init.headers).toMatchObject({ Authorization: "Bearer jeton" });
+    expect(calls).toHaveLength(2);
+    expect(bodyOf(calls[0]!)[0].slice(0, 1)).toEqual(["INCRBY"]);
+    expect(calls[1]!.url).toBe("https://redis.test/pipeline");
+    expect(calls[1]!.init.headers).toMatchObject({ Authorization: "Bearer jeton" });
 
-    const [push, expire] = bodyOf(calls[0]!);
+    const [push, expire] = bodyOf(calls[1]!);
     expect(push[0]).toBe("RPUSH");
     expect(push).toHaveLength(4); // commande, clé, deux lignes
     expect(expire[0]).toBe("EXPIRE");
@@ -68,7 +72,7 @@ describe("collecteur d'événements", () => {
     const calls = upstash();
     await handler(post(lot("visit_end")));
 
-    const line = JSON.parse(bodyOf(calls[0]!)[0][2]);
+    const line = JSON.parse(bodyOf(ecriture(calls))[0][2]);
     expect(line).toMatchObject({ id: "abc123", day: 3, ev: "visit_end" });
     expect(typeof line.at).toBe("number");
   });
@@ -80,7 +84,7 @@ describe("collecteur d'événements", () => {
     const calls = upstash();
     const avant = Date.now();
     await handler(post({ id: "abc123", day: 3, batch: [{ ev: "run_start", ts: 1, id: "quelqu-un", day: 1, at: 0 }] }));
-    const line = JSON.parse(bodyOf(calls[0]!)[0][2]);
+    const line = JSON.parse(bodyOf(ecriture(calls))[0][2]);
     expect(line).toMatchObject({ id: "abc123", day: 3, ev: "run_start" });
     expect(line.at).toBeGreaterThanOrEqual(avant);
   });
@@ -94,7 +98,7 @@ describe("collecteur d'événements", () => {
         batch: [{ ev: "avis_mot", ts: 1, note: 5, texte: "a".repeat(279) + "😀", "cle\u0000": 1, "a b": 2, rule: "sa\u0000ng" }],
       }),
     );
-    const brute = bodyOf(calls[0]!)[0][2] as string;
+    const brute = bodyOf(ecriture(calls))[0][2] as string;
     expect(JSON.parse(brute)).toMatchObject({ id: "abc123", note: 5, texte: "a".repeat(279), rule: "sang" });
     expect(brute).not.toMatch(/\\u0000|\\ud[89ab]/i);
     expect(Object.keys(JSON.parse(brute)).sort()).toEqual(["at", "day", "ev", "id", "note", "rule", "texte"]);
@@ -138,7 +142,7 @@ describe("collecteur d'événements", () => {
     const calls = upstash();
     await handler(post(lot("duel_sent", "duel_opened", "invite_sent", "invite_opened")));
 
-    const lignes = bodyOf(calls[0]!)[0]
+    const lignes = bodyOf(ecriture(calls))[0]
       .slice(2)
       .map((l: string) => JSON.parse(l).ev);
     expect(lignes).toEqual(["duel_sent", "duel_opened", "invite_sent", "invite_opened"]);
@@ -150,7 +154,8 @@ describe("collecteur d'événements", () => {
     const calls = upstash(500);
     const res = await handler(post(lot("run_end")));
     expect(res.status).toBe(204);
-    expect(calls).toHaveLength(1);
+    // Le compteur en panne n'empêche pas d'essayer d'écrire.
+    expect(calls).toHaveLength(2);
   });
 
   it("accepte les DEUX conventions de nommage Upstash", async () => {
@@ -169,7 +174,7 @@ describe("collecteur d'événements", () => {
 
     const res = await handler(post(lot("first_open")));
     expect(res.status).toBe(204);
-    expect(calls).toHaveLength(1);
+    expect(calls).toHaveLength(2);
     expect(calls[0]!.url).toBe("https://marketplace.test/pipeline");
     expect(calls[0]!.init.headers).toMatchObject({ Authorization: "Bearer jeton-kv" });
   });
@@ -190,5 +195,124 @@ describe("collecteur d'événements", () => {
     const mauvais = new Request("https://exemple.test/api/collect", { method: "POST", body: "{" });
     expect((await handler(mauvais)).status).toBe(400);
     expect((await handler(post({ id: 7, day: 1, batch: [] }))).status).toBe(400);
+  });
+});
+
+/* ------------------------------------------------------------------ *
+ * Ce qu'un jour peut recevoir
+ * ------------------------------------------------------------------ */
+
+/** Un Redis factice qui TIENT ses comptes : les quatre commandes de la collecte. */
+function redis() {
+  vi.stubEnv("UPSTASH_REDIS_REST_URL", "https://redis.test");
+  vi.stubEnv("UPSTASH_REDIS_REST_TOKEN", "jeton");
+  const nombres = new Map<string, number>();
+  const listes = new Map<string, string[]>();
+  const expire = new Set<string>();
+  const corps: string[] = [];
+  const execute = ([nom, cle, ...args]: string[]): unknown => {
+    if (nom === "INCRBY") return nombres.set(cle!, (nombres.get(cle!) ?? 0) + Number(args[0])).get(cle!);
+    if (nom === "EXPIRE") return expire.add(cle!) && 1;
+    const l = listes.get(cle!) ?? listes.set(cle!, []).get(cle!)!;
+    if (nom === "RPUSH") return l.push(...args);
+    if (nom === "LTRIM") return listes.set(cle!, l.slice(Number(args[0]), Number(args[1]) + 1)) && "OK";
+    throw new Error(`commande inattendue : ${nom}`);
+  };
+  vi.stubGlobal("fetch", (_url: string, init: RequestInit) => {
+    corps.push(String(init.body));
+    const rep = (JSON.parse(String(init.body)) as string[][]).map((c) => ({ result: execute(c) }));
+    return Promise.resolve(new Response(JSON.stringify(rep)));
+  });
+  return { nombres, listes, expire, corps };
+}
+
+describe("ce qu'un jour peut recevoir", () => {
+  const JOUR = Date.UTC(2026, 11, 27, 12);
+  const cle = dayKey(JOUR);
+  const envoie = (id: string, n = 1) => handler(post({ ...lot(...Array<string>(n).fill("run_start")), id }));
+
+  beforeEach(() => {
+    vi.useFakeTimers({ now: JOUR, toFake: ["Date"] });
+    vi.spyOn(console, "log").mockImplementation(() => {});
+  });
+  afterEach(() => vi.useRealTimers());
+
+  it("un appareil au-delà de sa part est ignoré en silence, et lui seul", async () => {
+    const r = redis();
+    r.nombres.set("deb:mesure:2026-12-27:fou", MAX_PAR_APPAREIL - 1);
+    await envoie("fou"); // le dernier admis
+    expect(r.listes.get(cle)).toHaveLength(1);
+
+    const res = await envoie("fou");
+    expect(res.status, "le joueur ne doit rien en savoir").toBe(204);
+    expect(r.listes.get(cle), "et rien n'est écrit").toHaveLength(1);
+
+    await envoie("autre");
+    expect(r.listes.get(cle), "un autre appareil passe").toHaveLength(2);
+  });
+
+  it("la part se compte en ÉVÉNEMENTS, pas en envois, et repart le lendemain", async () => {
+    const r = redis();
+    await envoie("abc", 20);
+    expect(r.nombres.get("deb:mesure:2026-12-27:abc")).toBe(20);
+    expect(r.expire.has("deb:mesure:2026-12-27:abc"), "le compteur s'efface seul").toBe(true);
+
+    r.nombres.set("deb:mesure:2026-12-27:abc", MAX_PAR_APPAREIL);
+    vi.setSystemTime(JOUR + 86_400_000);
+    await envoie("abc");
+    expect(r.listes.get(dayKey(JOUR + 86_400_000))).toHaveLength(1);
+  });
+
+  it("⚠️ le plafond du jour garde les PREMIERS arrivés : l'archive les repère par leur rang", async () => {
+    const r = redis();
+    r.listes.set(cle, Array.from({ length: MAX_PAR_JOUR - 2 }, (_, i) => `ancien-${i}`));
+    for (let i = 0; i < 3; i++) await envoie(`nouveau-${i}`, 5);
+    const l = r.listes.get(cle)!;
+    expect(l).toHaveLength(MAX_PAR_JOUR);
+    expect(l[0]).toBe("ancien-0");
+    expect(l[MAX_PAR_JOUR - 3]).toBe(`ancien-${MAX_PAR_JOUR - 3}`);
+    expect(l.slice(-2).every((x) => x.includes("nouveau-0"))).toBe(true);
+  });
+
+  it("chaque plafond atteint se dit UNE fois au journal, sans nommer l'appareil", async () => {
+    const r = redis();
+    r.nombres.set("deb:mesure:2026-12-27:fou", MAX_PAR_APPAREIL);
+    r.listes.set(cle, Array<string>(MAX_PAR_JOUR - 1).fill("x"));
+    for (let i = 0; i < 3; i++) await envoie("fou");
+    for (let i = 0; i < 3; i++) await envoie("abc", 2);
+    const dit = vi.mocked(console.log).mock.calls.map((c) => String(c[0]));
+    expect(dit).toEqual(["collect_quota_appareil", `collect_plafond_jour ${cle}`]);
+  });
+
+  it("une ligne démesurée est jetée ; le plus long avis possible passe", async () => {
+    const r = redis();
+    const gonfle = Object.fromEntries(Array.from({ length: 60 }, (_, i) => [`champ${i}`, "x".repeat(40)]));
+    await handler(post({ id: "abc", day: 1, batch: [{ ev: "run_start", ts: 1, ...gonfle }] }));
+    expect(r.listes.get(cle)).toBeUndefined();
+
+    // 280 guillemets : le pire cas, chacun en prend deux une fois encodé.
+    await handler(post({ id: "abc", day: 1, batch: [{ ev: "avis_mot", ts: 1, note: 5, texte: '"'.repeat(280) }] }));
+    const [ligne] = r.listes.get(cle)!;
+    expect(JSON.parse(ligne!).texte).toHaveLength(280);
+    expect(ligne!.length).toBeLessThan(MAX_LIGNE);
+  });
+
+  it("un compteur en panne laisse passer : on ne perd pas la mesure de tous pour ça", async () => {
+    const r = redis();
+    const marche = globalThis.fetch;
+    vi.stubGlobal("fetch", (url: string, init: RequestInit) =>
+      String(init.body).includes("INCRBY") ? Promise.reject(new Error("panne")) : marche(url, init),
+    );
+    await envoie("abc");
+    expect(r.listes.get(cle)).toHaveLength(1);
+  });
+
+  it("⚠️ aucune adresse IP ne sort de la fonction", async () => {
+    const r = redis();
+    const req = post(lot("run_start"));
+    for (const h of ["x-forwarded-for", "x-real-ip", "x-vercel-forwarded-for"]) req.headers.set(h, "203.0.113.7");
+    await handler(req);
+    expect(r.corps).toHaveLength(2);
+    expect(r.corps.join("")).not.toContain("203.0.113.7");
   });
 });
