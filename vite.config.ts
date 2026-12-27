@@ -59,9 +59,9 @@ export default defineConfig({
      * LA COUVERTURE (`npm run coverage`) — un CLIQUET, pas un objectif.
      *
      * Relevé du 08/10 : 51 % des lignes au total, mais la moyenne ne dit rien.
-     * Les couches PURES sont couvertes à 85-98 % ; les trous sont `main.ts`
-     * (45 %) et `multi.ts` (7 %), deux fichiers qui touchent le DOM et le
-     * réseau. `server/index.ts` lit 0 % ici et 92 % sous l'e2e, qui l'exerce
+     * Les couches PURES sont couvertes à 85-98 % ; les trous sont le client
+     * (`main.ts`, 45 %, devenu `src/app/`) et `multi.ts` (7 %), qui touchent
+     * le DOM et le réseau. `server/index.ts` lit 0 % ici et 92 % sous l'e2e, qui l'exerce
      * en vrai : vitest ne compte pas l'e2e.
      *
      * Les seuils ne portent donc que là où une baisse veut dire « de la

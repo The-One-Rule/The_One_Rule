@@ -101,7 +101,7 @@ export const NIVEAU_BOSS = NIVEAUX.length;
 export const niveauN = (n: number): NiveauDef | undefined => NIVEAUX[n - 1];
 
 /**
- * La forme qu'attend la plomberie des runs bornés (`Session`, `main.ts`).
+ * La forme qu'attend la plomberie des runs bornés (`Session`, `app/partie.ts`).
  *
  * `n` y est l'identifiant global du niveau (chapitre × 10 + niveau) : il n'est
  * lu que pour l'affichage, et deux niveaux ne doivent jamais se confondre.

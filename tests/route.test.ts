@@ -24,6 +24,7 @@ import {
   parentDe,
 } from "../src/route";
 import type { EcranId } from "../src/route";
+import { sourceClient } from "./helpers/client";
 
 const ECRANS: EcranId[] = [
   "home", "fiche", "solo", "brief", "over", "codex",
@@ -168,7 +169,7 @@ describe("les autres orthographes qu'on peut taper", () => {
 });
 
 describe("le précédent suit l'adresse", () => {
-  const main = readFileSync("src/main.ts", "utf8");
+  const main = sourceClient();
 
   it("⚠️ ABANDONNER UNE PARTIE N'ÉJECTE PLUS À L'ACCUEIL", () => {
     /*

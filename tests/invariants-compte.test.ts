@@ -19,6 +19,7 @@ import { join } from "node:path";
 import { PROTOCOL_VERSION } from "../shared/protocol";
 import { verifieJeton } from "../server/jeton";
 import { pageHtml } from "./helpers/page";
+import { FICHIERS_CLIENT, sourceClient } from "./helpers/client";
 
 const lit = (f: string): string => readFileSync(f, "utf8");
 
@@ -139,7 +140,7 @@ describe("aucun texte de joueur n'est injecté en HTML", () => {
 
   it("ni main.ts ni multi.ts n'interpolent de texte joueur en innerHTML", () => {
     const fautes: string[] = [];
-    for (const f of ["src/main.ts", "src/multi.ts"]) {
+    for (const f of [...FICHIERS_CLIENT, "src/multi.ts"]) {
       const src = lit(f)
         .replace(/\/\*[\s\S]*?\*\//g, "")
         .replace(/^\s*\/\/.*$/gm, "");
@@ -159,7 +160,7 @@ describe("aucun texte de joueur n'est injecté en HTML", () => {
     // Garde-fou : si l'extraction cassait, `fautes` serait vide et le test
     // précédent passerait pour de mauvaises raisons.
     let interpolations = 0;
-    for (const f of ["src/main.ts", "src/multi.ts"]) {
+    for (const f of [...FICHIERS_CLIENT, "src/multi.ts"]) {
       for (const m of lit(f).matchAll(/\.innerHTML\s*=\s*([^;]+);/g)) {
         interpolations += [...m[1]!.matchAll(/\$\{([^}]*)\}/g)].length;
       }
@@ -196,7 +197,7 @@ describe("le nom du joueur", () => {
    * n'avertit, et la fonction se lit parfaitement.
    */
   it("l'écran d'identité est atteignable depuis le COMPTE", () => {
-    const src = lit("src/main.ts");
+    const src = sourceClient();
     expect(src, "le bouton CHANGER DE NOM doit être câblé").toMatch(/btnCompteNom/);
     expect(src, "il rouvre l'écran NOM ET SIGNE existant").toMatch(/ouvreIdentite/);
     expect(pageHtml()).toMatch(/id="btnCompteNom"/);
@@ -206,7 +207,7 @@ describe("le nom du joueur", () => {
     // `changeIdentite` a existé des mois sans appelant. `envoieIdentite`, qui
     // la porte (et la retient hors ligne), ne doit pas y retourner : sans lui, un joueur connecté se renomme pour lui seul et le
     // classement garde l'ancien nom, en silence.
-    const src = lit("src/main.ts");
+    const src = sourceClient();
     expect(src).toMatch(/onIdentite\(/);
     expect(src).toMatch(/envoieIdentite\(/);
   });
@@ -221,7 +222,7 @@ describe("le nom du joueur", () => {
      * On le vérifie par la structure : `envoieIdentite` doit être appelée dans
      * le corps de `onIdentite`, pas dans celui du gestionnaire du bouton.
      */
-    const src = lit("src/main.ts");
+    const src = sourceClient();
     const i = src.indexOf("onIdentite(");
     const j = src.indexOf("envoieIdentite(", i);
     expect(i, "onIdentite doit être posé").toBeGreaterThan(-1);
@@ -239,7 +240,7 @@ describe("le nom du joueur", () => {
      * Concrètement : l'appel est en `void` — personne ne l'attend — et l'écran
      * d'identité n'a aucune raison de le savoir.
      */
-    const src = lit("src/main.ts");
+    const src = sourceClient();
     expect(src).toMatch(/void envoieIdentite\(/);
     expect(lit("src/multi.ts"), "le multi ne connaît pas le compte").not.toMatch(
       /envoieIdentite|changeIdentite/,
@@ -249,7 +250,7 @@ describe("le nom du joueur", () => {
 
 describe("l'écran de compte", () => {
   it("n'est jamais ouvert automatiquement", () => {
-    const src = lit("src/main.ts")
+    const src = sourceClient()
       .replace(/\/\*[\s\S]*?\*\//g, "")
       .replace(/^\s*\/\/.*$/gm, "");
     // `show("compte")` ne doit apparaître que dans `ouvreCompte`. L'adresse
@@ -271,7 +272,7 @@ describe("l'écran de compte", () => {
     const html = pageHtml();
     expect(html).toMatch(/id="btnTopCompte"/);
     expect(html).toMatch(/id="profilCompte"/);
-    expect(lit("src/main.ts")).toMatch(
+    expect(sourceClient()).toMatch(
       /\$\("profilCompte"\)\.classList\.toggle\("hidden", !connecte && !comptesPossibles\(\)\)/,
     );
   });
@@ -294,7 +295,7 @@ describe("l'écran de compte", () => {
      * d'invariant qui casse sur un renommage de variable locale ne protege
      * pas l'invariant : il decourage de toucher au fichier.
      */
-    const src = lit("src/main.ts");
+    const src = sourceClient();
     expect(src).toMatch(/classList\.toggle\(\s*"hidden"\s*,\s*!barre\s*\)/);
     expect(src).toMatch(/classList\.toggle\(\s*"has-topbar"\s*,\s*barre\s*\)/);
 

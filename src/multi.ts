@@ -4100,7 +4100,7 @@ export function initMulti(show: ShowFn, hud: Hud): MultiApi {
      * ouvert depuis la veille, page en cache — reçoit alors le nom d'une règle
      * qu'il ne connaît pas.
      *
-     * La boucle de `main.ts` replanifie son `requestAnimationFrame` AVANT son
+     * La boucle de `app/boucle.ts` replanifie son `requestAnimationFrame` AVANT son
      * corps, donc elle ne meurt pas : elle tourne à vide, ce qui rend la panne
      * silencieuse dans les journaux et totale à l'écran. Le pire des deux.
      *

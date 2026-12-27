@@ -49,7 +49,9 @@ ou dans `CHROMIUM_PATH`.
 ```
 src/       le client (Vite, TypeScript)
   ui/      le balisage, en composants React STATIQUES (docs/adr/0010) ;
-           `main.ts` pilote ce DOM à la main
+           `app/` pilote ce DOM à la main
+  app/     les écrans du client, un module par sujet (docs/adr/0014)
+  main.ts  le démarrage, dans l'ordre
   entry.tsx  importe `monte.tsx` (rend `src/ui/`) puis `main.ts`, dans cet ordre
   engine/  moteur PUR : aucun DOM, aucune horloge, aucun hasard non seedé
 server/    serveur de salons WebSocket (Fly.io)

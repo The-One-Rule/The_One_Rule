@@ -2,11 +2,11 @@ import type { Libelle } from "../libelle";
 import { Screen } from "./Screen";
 
 interface ReglageProps {
-  /** Id du bouton : c'est lui que `main.ts` branche et dont il pose `aria-checked`. */
+  /** Id du bouton : c'est lui que `app/reglages.ts` branche et dont il pose `aria-checked`. */
   id: string;
   nom: Libelle;
   quoi: Libelle;
-  /** État affiché avant que `main.ts` ne lise la sauvegarde. */
+  /** État affiché avant que `app/reglages.ts` ne lise la sauvegarde. */
   coche?: boolean;
 }
 

@@ -21,6 +21,7 @@
 import { beforeAll, describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
 import { pageHtml } from "./helpers/page";
+import { FICHIERS_CLIENT } from "./helpers/client";
 
 /*
  * Deux familles, meme piege.
@@ -41,7 +42,7 @@ const CARTES = ["btnDaily", "btnTraining", "btnRanked", "btnEscalade"];
  * un `textContent` posé sur le bouton les détruirait.
  */
 const PORTES = ["profJour", "profClassement", "btnMulti", "profEscalade", "profCartes"];
-const SOURCES = ["src/main.ts", "src/multi.ts", "src/i18n.ts"];
+const SOURCES = [...FICHIERS_CLIENT, "src/multi.ts", "src/i18n.ts"];
 
 beforeAll(() => {
   const html = pageHtml();
