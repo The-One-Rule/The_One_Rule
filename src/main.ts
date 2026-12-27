@@ -1077,7 +1077,7 @@ function renderParcours(): void {
   };
   pastille("pstatEtoiles", PC.totalEtoiles(e, jouables));
   pastille("pstatPieces", s.coins);
-  pastille("pstatSerie", s.streak.count);
+  pastille("pstatSerie", P.serieVivante(s, day));
 
   const prochain = PC.prochainNiveau(e, chapitreJouable, PC.CHAPITRES, reglesConnues());
   const ch =
@@ -1509,7 +1509,8 @@ function renderSolo(): void {
   };
   const j = jetons();
   // Une pastille à ZÉRO se tait : « SÉRIE 0 · PIÈCES 0 » ne dit rien à lire.
-  if (s.streak.count > 0) chip(`${j.serie} <b>${s.streak.count}</b>`, s.streak.count >= 3);
+  const serie = P.serieVivante(s, day);
+  if (serie > 0) chip(`${j.serie} <b>${serie}</b>`, serie >= 3);
   if (s.coins > 0) chip(`${j.pieces} <b>${s.coins}</b>`);
   chip(`${j.regles} <b>${Object.keys(s.encountered).length}/${ONE_RULES.length}</b>`);
   // Le nom de la règle ne se traduit pas : « LE SANG » est un nom, et son
@@ -2306,7 +2307,7 @@ function renderCompte(): void {
       [String(monRecord), t("cptMeilleur")],
       [`${vues} / ${ONE_RULES.length}`, t("cptRegleCarnet")],
       [String(maitriseesN), t("cptMaitrisees")],
-      [t("cptEnJours")(s.streak.count), t("cptSerieEnCours")],
+      [t("cptEnJours")(P.serieVivante(s, day)), t("cptSerieEnCours")],
     ]);
 
     /*
@@ -2335,7 +2336,7 @@ function renderCompte(): void {
     hote.innerHTML = "";
     hote.appendChild(ligneCompte(t("cptCarnet"), t("cptRegles")(vues, ONE_RULES.length)));
     hote.appendChild(
-      ligneCompte(t("cptSerie"), t("cptJours")(s.streak.count)),
+      ligneCompte(t("cptSerie"), t("cptJours")(P.serieVivante(s, day))),
     );
     /*
      * ⚠️ UNE SEULE SOURCE POUR « TON RECORD ».
@@ -2422,7 +2423,7 @@ function renderCompte(): void {
   grille($("cptGrilleAnon"), [
     [String(monRecord), t("cptCourtRecord")],
     [String(vues), t("cptCourtCartes")],
-    [t("cptEnJours")(s.streak.count), t("cptCourtSerie")],
+    [t("cptEnJours")(P.serieVivante(s, day)), t("cptCourtSerie")],
   ]);
   $("compteLede").textContent = t("cptSansCompte");
 
@@ -5600,7 +5601,7 @@ function finishRun(): void {
   bilan.innerHTML = "";
   for (const [valeur, libelle] of [
     [`${quetesFaites}/${quetes.length}`, t("bilanQuetes")],
-    [t("finJours")(s.streak.count), t("bilanSerie")],
+    [t("finJours")(P.serieVivante(s, day)), t("bilanSerie")],
     [`${carnetVues}/${ONE_RULES.length}`, t("bilanCarnet")],
   ] as const) {
     const cel = document.createElement("div");

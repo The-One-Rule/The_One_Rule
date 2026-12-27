@@ -94,6 +94,32 @@ describe("série et jour de grâce", () => {
     expect(s.streak.count).toBe(1);
   });
 
+  it("⚠️ une horloge qui recule ne casse pas la série", () => {
+    const s = reset();
+    P.touchStreak(s, 10);
+    P.touchStreak(s, 11);
+    expect(P.touchStreak(s, 10).kept).toBe(true);
+    expect(s.streak.count).toBe(2);
+  });
+
+  it("⚠️ la série AFFICHÉE est celle que jouer aujourd'hui prolongerait", () => {
+    // Le compteur brut restait à 30 douze jours après le dernier run. Comparé
+    // ici à la loi elle-même, sur toutes les absences et tous les états de grâce.
+    for (let absence = 0; absence <= 15; absence++) {
+      for (const graceLeft of [0, 1]) {
+        for (const semaine of [7, 8]) {
+          const s = reset();
+          const dernier = 57;
+          const jour = dernier + absence;
+          s.streak = { ...s.streak, count: 30, lastDay: dernier, graceWeek: semaine, graceLeft };
+          const affichee = P.serieVivante(s, jour);
+          const tenue = P.touchStreak(s, jour).kept;
+          expect(affichee, `absence ${absence}, grâce ${graceLeft}, semaine ${semaine}`).toBe(tenue ? 30 : 0);
+        }
+      }
+    }
+  });
+
   it("recharge la grâce à la semaine suivante", () => {
     const s = reset();
     P.touchStreak(s, 1);
@@ -122,6 +148,23 @@ describe("quêtes", () => {
     // un seuil fixe serait un mur pour l'un et une formalité pour l'autre
     expect(debutant.target).toBeLessThan(10);
     expect(bon.target).toBeGreaterThan(40);
+  });
+
+  it("⚠️ la cible affichée le matin est celle qu'on juge le soir", () => {
+    // Elle se recalculait APRÈS le run : au premier run d'un joueur, aucun
+    // score ne pouvait la valider.
+    const s = P.load();
+    s.recent = [];
+    Q.ensureDay(s, 5);
+    const affichee = Q.questsOfDay(5, s).find((q) => q.metric === "best")!.target;
+    Q.bump(s, "best", 60, "max");
+    s.recent = [60];
+    const jugee = Q.viewQuests(s, 5).find((q) => q.metric === "best")!;
+    expect(jugee.target).toBe(affichee);
+    expect(jugee.done).toBe(true);
+    // Le lendemain, elle suit le niveau.
+    Q.ensureDay(s, 6);
+    expect(Q.questsOfDay(6, s).find((q) => q.metric === "best")!.target).toBeGreaterThan(60);
   });
 
   it("donne toujours trois quêtes dont une toujours faisable", () => {
