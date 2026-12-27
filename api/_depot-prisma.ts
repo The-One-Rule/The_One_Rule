@@ -274,14 +274,16 @@ export class DepotPrisma implements Depot {
           (await tx.carteUtilisateur.findMany({ where: { utilisateurId: id, carteId: { in: cartes.map((c) => c.id) } } }))
             .map((x) => [x.carteId, x]),
         );
+        // Les lignes NEUVES partent en une seule requête : une première
+        // revendication (16 cartes, 16 chapitres) en enchaînait 44, l'une
+        // après l'autre, dans une transaction bornée à 4 s.
+        const neuves: Prisma.CarteUtilisateurCreateManyInput[] = [];
         for (const c of p.cartes) {
           const carteId = idDe.get(c.regle);
           if (!carteId) continue;
           const x = avant.get(carteId);
           if (!x) {
-            await tx.carteUtilisateur.create({
-              data: { utilisateurId: id, carteId, meilleur: c.meilleur, pieges: c.pieges, runs: c.runs, maitrisee: c.maitrisee },
-            });
+            neuves.push({ utilisateurId: id, carteId, meilleur: c.meilleur, pieges: c.pieges, runs: c.runs, maitrisee: c.maitrisee });
             continue;
           }
           const neuf = {
@@ -297,6 +299,7 @@ export class DepotPrisma implements Depot {
             data: { ...neuf, majLe: maintenant },
           });
         }
+        if (neuves.length) await tx.carteUtilisateur.createMany({ data: neuves });
       }
 
       if (p.chapitres.length > 0) {
@@ -309,6 +312,7 @@ export class DepotPrisma implements Depot {
           (await tx.progressionChapitre.findMany({ where: { utilisateurId: id, chapitreId: { in: chapitres.map((c) => c.id) } } }))
             .map((x) => [x.chapitreId, x]),
         );
+        const neuves: Prisma.ProgressionChapitreCreateManyInput[] = [];
         for (const c of p.chapitres) {
           const chapitreId = idDe.get(c.regle);
           if (!chapitreId) continue;
@@ -317,7 +321,7 @@ export class DepotPrisma implements Depot {
           // Terminé = le boss (5e niveau) a une étoile ; la date se pose une fois.
           const termineLe = x?.termineLe ?? ((etoiles[4] ?? 0) > 0 ? maintenant : null);
           if (!x) {
-            await tx.progressionChapitre.create({ data: { utilisateurId: id, chapitreId, etoiles, termineLe } });
+            neuves.push({ utilisateurId: id, chapitreId, etoiles, termineLe });
             continue;
           }
           if (etoiles.every((v, k) => v === x.etoiles[k])) continue;
@@ -326,6 +330,7 @@ export class DepotPrisma implements Depot {
             data: { etoiles, termineLe, majLe: maintenant },
           });
         }
+        if (neuves.length) await tx.progressionChapitre.createMany({ data: neuves });
       }
       return true;
     }, TX);

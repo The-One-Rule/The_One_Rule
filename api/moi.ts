@@ -212,18 +212,20 @@ export function litAgregats(brut: unknown): Agregats {
  */
 async function fusionneEtEcrit(
   depot: Depot,
-  id: string,
+  /** Le compte que la route vient de lire : le premier essai part de lui. */
+  lu: Utilisateur,
   apport: Agregats,
 ): Promise<Utilisateur | null> {
-  for (let essai = 0; essai < 3; essai++) {
-    const u = await depot.parId(id);
-    if (!u) return null;
+  let u: Utilisateur | null = lu;
+  for (let essai = 0; essai < 3 && u; essai++) {
     const cible = fusionne(u.agregats, apport);
-    if (await depot.majAgregats(id, u.revision, cible)) {
+    if (await depot.majAgregats(u.id, u.revision, cible)) {
       return { ...u, agregats: cible, revision: u.revision + 1 };
     }
+    // Quelqu'un est passé entre-temps : la révision a bougé, on relit.
+    u = await depot.parId(lu.id);
   }
-  return depot.parId(id);
+  return u;
 }
 
 /* ------------------------------------------------------------------ *
@@ -343,7 +345,7 @@ export async function traite(
 
   /* --- la revendication : une progression d'appareil rejoint un compte --- */
   if (action === "fusion") {
-    const apres = await fusionneEtEcrit(depot, u.id, litAgregats(corps.agregats));
+    const apres = await fusionneEtEcrit(depot, u, litAgregats(corps.agregats));
     if (!apres) return json({ error: "inconnu" }, 401);
     u = apres;
 
