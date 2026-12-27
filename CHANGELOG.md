@@ -18,6 +18,8 @@ n'ont pas toujours coïncidé.
   salon tirés d'une source imprévisible, connexions limitées par réseau, quota
   d'API qui ne se contourne plus, en-têtes de sécurité, quinze avis de
   dépendances à zéro, flyctl épinglé.
+- *Collecte* : l'adresse publique de la mesure a trois limites (par appareil, par
+  jour, par ligne). Un joueur ne les voit jamais.
 - *Scores* : le serveur retrouve le score affiché, y compris après un onglet
   masqué.
 - *Compte* : un appareil partagé ne mélange plus deux joueurs ; un nom qui

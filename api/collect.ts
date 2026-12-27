@@ -112,6 +112,30 @@ const MAX_BATCH = 50;
 const RESERVES = new Set(["ev", "ts", "id", "day", "at"]);
 const MAX_BODY = 16_000;
 
+/**
+ * CE QU'UN JOUR PEUT RECEVOIR — au-delà, l'événement est ignoré, en silence.
+ *
+ * L'adresse est publique et sans compte : n'importe qui peut y écrire, et tout
+ * ce qui y entre est ensuite archivé en base. Relevé du 27/12/2026 sur 40 jours
+ * réels : 48 événements au plus pour un appareil dans une journée, 112 pour
+ * tout le site, 153 octets pour la plus longue ligne.
+ *
+ *   · PAR APPAREIL, contre un onglet devenu fou. Trois heures de parties
+ *     enchaînées font environ 500 événements : aucun joueur n'y touche. ⚠️
+ *     L'identifiant vient du client, donc quelqu'un qui en change à chaque envoi
+ *     passe à côté — c'est la limite suivante qui l'arrête.
+ *   · POUR TOUT LE SITE : ce que le stockage accepte de porter en un jour. Son
+ *     prix est écrit : la remplir exprès prive de mesure le reste du jour.
+ *   · PAR LIGNE : sans elle, la précédente compterait des lignes de 16 Ko.
+ *
+ * Le flot de REQUÊTES, lui, s'arrête au pare-feu de Vercel, avant d'arriver ici
+ * (docs/DEPLOIEMENT.md §7) : le compter par IP dans ce fichier voudrait dire
+ * manipuler une IP, ce que cette collecte ne fait jamais.
+ */
+export const MAX_PAR_APPAREIL = 2_000;
+export const MAX_PAR_JOUR = 50_000;
+export const MAX_LIGNE = 1_000;
+
 /* ------------------------------------------------------------------ *
  * Stockage
  * ------------------------------------------------------------------ */
@@ -126,48 +150,103 @@ const TTL_S = 40 * 24 * 60 * 60;
  */
 export const dayKey = (at: number): string => `ev:${new Date(at).toISOString().slice(0, 10)}`;
 
+interface Upstash {
+  url: string;
+  token: string;
+}
+
 /**
- * Un seul aller-retour par requête, quel que soit le nombre d'événements :
+ * Les identifiants, lus à chaque appel plutôt que figés à l'import : c'est ce
+ * qui rend la fonction testable sans réinitialiser le module.
+ *
+ * DEUX jeux de noms, parce que Vercel n'injecte pas les mêmes selon le chemin
+ * d'installation : l'intégration Marketplace « Upstash for Redis » pose
+ * KV_REST_API_URL / KV_REST_API_TOKEN, l'intégration Upstash directe pose
+ * UPSTASH_REDIS_REST_*. Même API REST derrière, seuls les noms changent.
+ *
+ * N'en lire qu'un seul était une panne muette de plus : sans correspondance, on
+ * retombe sur console.log, la fonction répond 204, et il n'y a jamais de D7 —
+ * ce qui ne se découvre qu'une semaine trop tard.
+ *
+ * ⚠️ Par `cleanEnv`, comme `_debit.ts` : un BOM ou un blanc collé devant la
+ * valeur (CLAUDE.md §3) faisait tout tomber dans le journal de la fonction, en
+ * silence — exactement la panne décrite juste au-dessus.
+ */
+function upstash(): Upstash | null {
+  const url = cleanEnv(process.env.UPSTASH_REDIS_REST_URL) ?? cleanEnv(process.env.KV_REST_API_URL);
+  const token = cleanEnv(process.env.UPSTASH_REDIS_REST_TOKEN) ?? cleanEnv(process.env.KV_REST_API_TOKEN);
+  return url && token ? { url, token } : null;
+}
+
+/**
+ * Plusieurs commandes en un aller-retour ; rend leurs résultats, lève sur une
+ * panne. Le joueur n'attend pas la réponse, mais l'instance, elle, la paie : une
+ * panne d'Upstash ne doit pas tenir la fonction ouverte, d'où le délai.
+ */
+async function pipeline(conf: Upstash, commandes: string[][], delaiMs: number): Promise<unknown[]> {
+  const res = await fetch(`${conf.url}/pipeline`, {
+    method: "POST",
+    headers: { Authorization: `Bearer ${conf.token}`, "Content-Type": "application/json" },
+    body: JSON.stringify(commandes),
+    signal: AbortSignal.timeout(delaiMs),
+  });
+  if (!res.ok) throw new Error(`upstash ${res.status}`);
+  // Une réponse illisible n'annule pas ce qui vient d'être écrit.
+  const lu = (await res.json().catch(() => [])) as { result?: unknown }[];
+  return Array.isArray(lu) ? lu.map((r) => r?.result) : [];
+}
+
+/**
+ * Cet appareil a-t-il dépassé sa part du jour ? Compte, puis répond.
+ *
+ * Une panne laisse PASSER, comme `_debit.ts` : perdre une protection vaut mieux
+ * que perdre les mesures de tout le monde.
+ */
+async function appareilEpuise(id: string, combien: number, at: number): Promise<boolean> {
+  const conf = upstash();
+  if (!conf) return false;
+  const cle = `deb:mesure:${new Date(at).toISOString().slice(0, 10)}:${id}`;
+  try {
+    const [compte] = await pipeline(conf, [["INCRBY", cle, String(combien)], ["EXPIRE", cle, "90000"]], 1000);
+    const total = Number(compte ?? 0);
+    // Une fois par appareil et par jour, et sans dire lequel.
+    if (total > MAX_PAR_APPAREIL && total - combien <= MAX_PAR_APPAREIL) console.log("collect_quota_appareil");
+    return total > MAX_PAR_APPAREIL;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Écrit le lot en un aller-retour, quel que soit le nombre d'événements :
  * `RPUSH` accepte toutes les lignes d'un coup, et le pipeline y ajoute
  * l'expiration. Le quota gratuit se compte en commandes.
+ *
+ * `LTRIM` porte le plafond du jour. Il garde la TÊTE de la liste : ce qui est
+ * déjà entré ne bouge pas, et l'archive repère un événement par son rang
+ * (`scripts/archive-evenements.mjs`).
  */
 export async function sink(lines: string[], at: number): Promise<void> {
   if (!lines.length) return;
-  // Lus à chaque appel plutôt que figés à l'import : c'est ce qui rend la
-  // fonction testable sans réinitialiser le module.
-  //
-  // DEUX jeux de noms, parce que Vercel n'injecte pas les mêmes selon le
-  // chemin d'installation : l'intégration Marketplace « Upstash for Redis »
-  // pose KV_REST_API_URL / KV_REST_API_TOKEN, l'intégration Upstash directe
-  // pose UPSTASH_REDIS_REST_*. Même API REST derrière, seuls les noms changent.
-  //
-  // N'en lire qu'un seul était une panne muette de plus : sans correspondance,
-  // on retombe sur console.log, la fonction répond 204, et il n'y a jamais de
-  // D7 — ce qui ne se découvre qu'une semaine trop tard.
-  //
-  // ⚠️ Par `cleanEnv`, comme `_debit.ts` : un BOM ou un blanc collé devant la
-  // valeur (CLAUDE.md §3) faisait tout tomber dans le journal de la fonction,
-  // en silence — exactement la panne décrite juste au-dessus.
-  const url = cleanEnv(process.env.UPSTASH_REDIS_REST_URL) ?? cleanEnv(process.env.KV_REST_API_URL);
-  const token = cleanEnv(process.env.UPSTASH_REDIS_REST_TOKEN) ?? cleanEnv(process.env.KV_REST_API_TOKEN);
-  if (!url || !token) {
+  const conf = upstash();
+  if (!conf) {
     for (const line of lines) console.log(line);
     return;
   }
   const key = dayKey(at);
   try {
-    const res = await fetch(`${url}/pipeline`, {
-      method: "POST",
-      headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
-      body: JSON.stringify([
+    const [longueur] = await pipeline(
+      conf,
+      [
         ["RPUSH", key, ...lines],
         ["EXPIRE", key, String(TTL_S)],
-      ]),
-      // Le joueur n'attend pas cette réponse, mais l'instance, elle, la paie :
-      // une panne d'Upstash ne doit pas tenir la fonction ouverte.
-      signal: AbortSignal.timeout(2000),
-    });
-    if (!res.ok) throw new Error(`upstash ${res.status}`);
+        ["LTRIM", key, "0", String(MAX_PAR_JOUR - 1)],
+      ],
+      2000,
+    );
+    // Une seule fois : quand le plafond vient d'être atteint, pas à chaque refus.
+    const total = Number(longueur ?? 0);
+    if (total >= MAX_PAR_JOUR && total - lines.length < MAX_PAR_JOUR) console.log(`collect_plafond_jour ${key}`);
   } catch (err) {
     // Perdre une mesure ne doit jamais casser une partie. On tombe dans les
     // logs — au moins la soirée en cours reste lisible — et on répond 204.
@@ -232,9 +311,10 @@ export default async function handler(req: Request): Promise<Response> {
       const c = clean(v, e.ev, k);
       if (c !== undefined) out[k] = c;
     }
-    lines.push(JSON.stringify(out));
+    const ligne = JSON.stringify(out);
+    if (ligne.length <= MAX_LIGNE) lines.push(ligne);
   }
-  await sink(lines, received);
+  if (lines.length && !(await appareilEpuise(id, lines.length, received))) await sink(lines, received);
 
   // 204 : le client n'attend rien et ne doit rien avoir à traiter
   return new Response(null, { status: 204 });

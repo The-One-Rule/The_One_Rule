@@ -27,7 +27,8 @@ function upstash() {
   const pousses: string[] = [];
   vi.stubGlobal("fetch", (_url: string, init: RequestInit) => {
     const [push] = JSON.parse(String(init.body));
-    pousses.push(...push.slice(2));
+    // Le premier appel compte l'appareil (`INCRBY`), le second écrit.
+    if (push[0] === "RPUSH") pousses.push(...push.slice(2));
     return Promise.resolve(new Response("[]", { status: 200 }));
   });
   return pousses;

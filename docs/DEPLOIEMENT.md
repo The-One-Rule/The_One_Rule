@@ -383,6 +383,7 @@ d'exécution, et `api/collect.ts` a trois comportements distincts :
 | Upstash OK | **rien** — les événements partent en Redis, silencieusement |
 | Upstash absent | **une ligne JSON par événement** (repli `console.log`) |
 | Upstash en échec | `collect_sink_error …` puis les lignes |
+| Une limite atteinte | `collect_quota_appareil` ou `collect_plafond_jour …`, une fois (§7) |
 
 Laisser le flux ouvert, ouvrir le jeu dans un onglet, et lire. Le silence est
 la bonne réponse.
@@ -578,3 +579,20 @@ tout `/api/`, couvre aussi la collecte. Le 429 du pare-feu a son propre
 corps : le client du jeu ne lit que le statut, rien à changer. **C'est une
 décision d'équipe** (un réglage de production, pas du code) : la poser, et
 choisir le seuil.
+
+### Ce que la collecte accepte en un jour
+
+`/api/collect` est public et sans compte, et tout ce qui y entre est archivé en
+base. Trois limites dans `api/collect.ts`, en plus du pare-feu ; au-delà,
+l'événement est ignoré, la réponse reste 204 et le jeu ne voit rien :
+
+| limite | valeur | relevé réel (40 jours, 27/12/2026) |
+|---|---|---|
+| par appareil et par jour | 2 000 événements | 48 au plus |
+| pour tout le site et par jour | 50 000 événements | 112 au plus |
+| par ligne | 1 000 caractères | 153 au plus |
+
+L'identifiant d'appareil vient du client : quelqu'un qui en change à chaque
+envoi n'est arrêté que par le plafond du site et par le pare-feu. Si le jeu
+approche des 50 000 un jour ordinaire (environ 1 700 joueurs actifs), relever
+`MAX_PAR_JOUR` : le journal dit `collect_plafond_jour` ce jour-là.

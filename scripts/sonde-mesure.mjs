@@ -84,7 +84,8 @@ async function principal() {
       "  Causes connues : Vercel n'a pas KV_REST_API_URL / KV_REST_API_TOKEN en Production\n" +
       "  (la collecte retombe alors sur console.log), ou ils désignent une AUTRE base\n" +
       "  Upstash que celle-ci. Les journaux de /api/collect le diront : des lignes\n" +
-      "  JSON = identifiants absents ; « collect_sink_error » = identifiants refusés.",
+      "  JSON = identifiants absents ; « collect_sink_error » = identifiants refusés ;\n" +
+      "  « collect_plafond_jour » ou « collect_quota_appareil » = une limite est atteinte (§7).",
   );
   process.exit(1);
 }
