@@ -82,7 +82,7 @@ jobs:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
-      - uses: actions/setup-node@v6
+      - uses: actions/setup-node@v7
         with:
           node-version: 22
           cache: npm
@@ -152,7 +152,7 @@ jobs:
           shred -u "$RUNNER_TEMP/s/base.dump"
           echo "Sauvegarde chiffrée : $(du -h "$RUNNER_TEMP/s/base.dump.age" | cut -f1)" >> "$GITHUB_STEP_SUMMARY"
 
-      - uses: actions/upload-artifact@v5
+      - uses: actions/upload-artifact@v7
         with:
           name: base-${{ github.run_id }}
           path: ${{ runner.temp }}/s/base.dump.age
